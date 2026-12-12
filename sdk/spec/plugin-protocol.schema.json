@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.3.0/sdk/spec/plugin-protocol.schema.json",
+  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.4.0/sdk/spec/plugin-protocol.schema.json",
   "title": "FocusRGB newline JSON-RPC message",
   "oneOf": [
     { "$ref": "#/$defs/requests" },
@@ -8,13 +8,13 @@
     { "$ref": "#/$defs/response" }
   ],
   "$defs": {
-    "request": { "properties": { "method": { "enum": ["initialize", "status/get", "catalog/list", "binding/apply", "binding/release", "shutdown"] } } },
+    "request": { "properties": { "method": { "enum": ["initialize", "status/get", "catalog/list", "binding/apply", "binding/release", "plugin/deactivate", "shutdown"] } } },
     "notification": { "properties": { "method": { "enum": ["status/changed", "$/cancel"] } } },
     "requests": {
       "anyOf": [
         { "$ref": "#/$defs/initializeRequest" }, { "$ref": "#/$defs/statusGetRequest" },
         { "$ref": "#/$defs/catalogListRequest" }, { "$ref": "#/$defs/bindingApplyRequest" },
-        { "$ref": "#/$defs/bindingReleaseRequest" }, { "$ref": "#/$defs/shutdownRequest" }
+        { "$ref": "#/$defs/bindingReleaseRequest" }, { "$ref": "#/$defs/pluginDeactivateRequest" }, { "$ref": "#/$defs/shutdownRequest" }
       ]
     },
     "initializeRequest": {
@@ -37,6 +37,10 @@
       "type": "object", "additionalProperties": false, "required": ["jsonrpc", "id", "method", "params"],
       "properties": { "jsonrpc": { "const": "2.0" }, "id": { "type": "integer" }, "method": { "const": "binding/release" }, "params": { "$ref": "#/$defs/bindingReleaseParameters" } }
     },
+    "pluginDeactivateRequest": {
+      "type": "object", "additionalProperties": false, "required": ["jsonrpc", "id", "method", "params"],
+      "properties": { "jsonrpc": { "const": "2.0" }, "id": { "type": "integer" }, "method": { "const": "plugin/deactivate" }, "params": { "$ref": "#/$defs/emptyObject" } }
+    },
     "shutdownRequest": {
       "type": "object", "additionalProperties": false, "required": ["jsonrpc", "id", "method", "params"],
       "properties": { "jsonrpc": { "const": "2.0" }, "id": { "type": "integer" }, "method": { "const": "shutdown" }, "params": { "$ref": "#/$defs/emptyObject" } }
@@ -54,7 +58,7 @@
         "result": { "anyOf": [
           { "$ref": "#/$defs/initializeResult" }, { "$ref": "#/$defs/pluginStatusResult" },
           { "$ref": "#/$defs/pluginCatalogResult" }, { "$ref": "#/$defs/bindingApplyResult" },
-          { "$ref": "#/$defs/bindingReleaseResult" }, { "$ref": "#/$defs/emptyObject" }
+          { "$ref": "#/$defs/bindingReleaseResult" }, { "$ref": "#/$defs/pluginDeactivateResult" }, { "$ref": "#/$defs/emptyObject" }
         ] },
         "error": { "$ref": "#/$defs/rpcError" }
       },
@@ -68,12 +72,12 @@
     "pluginHostInfo": { "type": "object", "additionalProperties": false, "required": ["name", "version"], "properties": { "name": { "type": "string" }, "version": { "type": "string" } } },
     "initializeParameters": {
       "type": "object", "additionalProperties": false, "required": ["contractVersion", "host"],
-      "properties": { "contractVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" }, "host": { "$ref": "#/$defs/pluginHostInfo" } }
+      "properties": { "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4"] }, "host": { "$ref": "#/$defs/pluginHostInfo" } }
     },
     "initializeResult": {
       "type": "object", "additionalProperties": false, "required": ["pluginId", "pluginVersion", "contractVersion", "capabilities"],
       "properties": {
-        "pluginId": { "type": "string" }, "pluginVersion": { "type": "string" }, "contractVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+        "pluginId": { "type": "string" }, "pluginVersion": { "type": "string" }, "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4"] },
         "capabilities": { "type": "array", "items": { "$ref": "#/$defs/pluginCapability" } },
         "sdk": { "$ref": "#/$defs/pluginSdkInfo" }
       }
@@ -86,7 +90,7 @@
         "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
       }
     },
-    "pluginCapability": { "type": "object", "additionalProperties": false, "required": ["id", "support"], "properties": { "id": { "type": "string" }, "support": { "type": "string" }, "reason": { "$ref": "#/$defs/pluginReason" } } },
+    "pluginCapability": { "description": "Open capability ID, including plugin.deactivate in 1.4.", "type": "object", "additionalProperties": false, "required": ["id", "support"], "properties": { "id": { "type": "string" }, "support": { "type": "string" }, "reason": { "$ref": "#/$defs/pluginReason" } } },
     "pluginReason": { "type": "object", "additionalProperties": false, "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } } },
     "pluginStatusResult": { "type": "object", "additionalProperties": false, "required": ["availability"], "properties": { "availability": { "type": "string" }, "reason": { "$ref": "#/$defs/pluginReason" }, "current": { "$ref": "#/$defs/pluginSelection" } } },
     "pluginSelection": { "type": "object", "additionalProperties": false, "properties": { "effect": { "$ref": "#/$defs/pluginResourceReference" }, "layout": { "$ref": "#/$defs/pluginResourceReference" } } },
@@ -110,6 +114,10 @@
     "bindingApplyResult": { "type": "object", "additionalProperties": false, "required": ["outcome"], "properties": { "outcome": { "type": "string" }, "reason": { "$ref": "#/$defs/pluginReason" }, "actual": { "$ref": "#/$defs/pluginSelection" } } },
     "bindingReleaseParameters": { "type": "object", "additionalProperties": false, "required": ["profile", "bindingId"], "properties": { "profile": { "type": "string" }, "bindingId": { "type": "string" } } },
     "bindingReleaseResult": { "type": "object", "additionalProperties": false, "required": ["outcome"], "properties": { "outcome": { "type": "string" } } },
+    "pluginDeactivateResult": {
+      "type": "object", "additionalProperties": false, "required": ["outcome"],
+      "properties": { "outcome": { "type": "string", "enum": ["deactivated", "still-running", "nothing-to-deactivate", "unavailable"] }, "reason": { "$ref": "#/$defs/pluginReason" } }
+    },
     "cancelParameters": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "integer" } } }
   }
 }

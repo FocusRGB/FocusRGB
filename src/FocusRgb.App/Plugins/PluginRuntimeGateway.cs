@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using FocusRgb.App.Diagnostics;
 using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Coordination;
 
@@ -94,6 +95,27 @@ namespace FocusRgb.App.Plugins
             return result.IsSuccess
                 ? new PluginGatewayResult<BindingReleaseResult>(result.Value!)
                 : new PluginGatewayResult<BindingReleaseResult>(result.ErrorCode!, result.ErrorMessage!);
+        }
+
+        public async Task<PluginDeactivateResult?> DeactivateAsync(
+            string pluginId,
+            CancellationToken cancellationToken = default)
+        {
+            if (!_entries.TryGetValue(pluginId, out var entry) || !entry.IsRunning
+                || entry.Handshake is not { ContractVersion: "1.4" } handshake
+                || !handshake.Capabilities.Any(capability => capability is
+                    { Id: "plugin.deactivate", Support: "supported" or "unverified" }))
+            {
+                return null;
+            }
+
+            var result = await entry.Client!.DeactivateAsync(cancellationToken).ConfigureAwait(false);
+            if (!result.IsSuccess || result.Value!.Outcome == "unavailable")
+            {
+                AppLog.Write($"Plugin {pluginId} deactivation failed ({result.ErrorCode ?? "unavailable"}).",
+                    "warning", "plugin");
+            }
+            return result.Value;
         }
 
         private PluginProcessClient? Client(string pluginId) =>

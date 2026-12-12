@@ -67,6 +67,13 @@ namespace FocusRgb.App.Plugins
             }
         }
 
+        internal static string DisplayNameFor(string pluginId) => pluginId switch
+        {
+            "steam" => "Steam",
+            "signalrgb" => "SignalRGB",
+            _ => pluginId
+        };
+
         private InstalledPluginInfo CreateInfo(
             string pluginId,
             HashSet<string> enabled,
@@ -77,12 +84,7 @@ namespace FocusRgb.App.Plugins
             return new InstalledPluginInfo
             {
                 Id = pluginId,
-                DisplayName = pluginId switch
-                {
-                    "steam" => "Steam",
-                    "signalrgb" => "SignalRGB",
-                    _ => package.Manifest?.Id ?? pluginId
-                },
+                DisplayName = DisplayNameFor(pluginId),
                 Version = package.Manifest?.Version,
                 Manifest = package.Manifest,
                 HasConfiguration = PluginConfigurationStore.TryReadSchema(

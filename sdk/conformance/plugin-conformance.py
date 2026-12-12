@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive a plugin executable through the FocusRGB 1.2 protocol using only Python's standard library."""
+"""Drive a plugin executable through the FocusRGB 1.4 protocol using only Python's standard library."""
 
 import argparse
 import json
@@ -103,11 +103,15 @@ def require_string(value: object, path: str) -> str:
     return value
 
 
-def require_contract_major(value: object, expected: int, path: str) -> None:
-    version = require_string(value, path)
-    parts = version.split(".")
-    if len(parts) != 2 or not all(part.isdigit() for part in parts) or int(parts[0]) != expected:
-        raise ProtocolError(f"{path} must use compatible major {expected}")
+def require_deactivation(result: dict) -> None:
+    if set(result) - {"outcome", "reason"} or result.get("outcome") not in (
+            "deactivated", "still-running", "nothing-to-deactivate", "unavailable"):
+        raise ProtocolError("invalid plugin/deactivate result")
+    if "reason" in result:
+        reason = result["reason"]
+        if (not isinstance(reason, dict) or set(reason) != {"code", "message"}
+                or not all(isinstance(value, str) for value in reason.values())):
+            raise ProtocolError("invalid plugin/deactivate reason")
 
 
 def require_catalog_metadata(catalog: dict) -> None:
@@ -129,12 +133,14 @@ def run(plugin_id: str, timeout: float, command: list[str]) -> None:
     session = Session(command, timeout)
     try:
         initialized = session.call(1, "initialize", {
-            "contractVersion": "1.2",
+            "contractVersion": "1.4",
             "host": {"name": "FocusRGB Conformance", "version": "1.0.0"},
         })
         if require_string(initialized.get("pluginId"), "initialize.pluginId") != plugin_id:
             raise ProtocolError("initialize.pluginId did not match the expected plugin ID")
-        require_contract_major(initialized.get("contractVersion"), 1, "initialize.contractVersion")
+        version = initialized.get("contractVersion")
+        if version not in ("1.0", "1.1", "1.2", "1.4"):
+            raise ProtocolError("unsupported initialize.contractVersion")
         require_string(initialized.get("pluginVersion"), "initialize.pluginVersion")
         capabilities = initialized.get("capabilities")
         if not isinstance(capabilities, list):
@@ -201,6 +207,7 @@ def run(plugin_id: str, timeout: float, command: list[str]) -> None:
                 if len(checked) != len(set(checked)):
                     raise ProtocolError("game catalog executables must be unique")
 
+        can_deactivate = version == "1.4" and support_by_id.get("plugin.deactivate") in {"supported", "unverified"}
         items = catalog["items"]
         can_apply = support_by_id.get("provider.effect.select") in {"supported", "unverified"}
         if catalog_support == "supported" and items and can_apply:
@@ -224,7 +231,13 @@ def run(plugin_id: str, timeout: float, command: list[str]) -> None:
                 "profile": "conformance",
                 "bindingId": "main",
             })
-            require_string(released.get("outcome"), "binding/release.outcome")
+            release = require_string(released.get("outcome"), "binding/release.outcome")
+            if can_deactivate and release not in ("released", "nothing-to-release"):
+                raise ProtocolError("binding/release must succeed before plugin/deactivate")
+            next_id += 1
+
+        if can_deactivate:
+            require_deactivation(session.call(next_id, "plugin/deactivate", {}))
             next_id += 1
 
         session.call(next_id, "shutdown", {})
@@ -239,7 +252,7 @@ def run(plugin_id: str, timeout: float, command: list[str]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the FocusRGB plugin protocol 1.2 conformance probe.")
+    parser = argparse.ArgumentParser(description="Run the FocusRGB plugin protocol 1.4 conformance probe.")
     parser.add_argument("--plugin-id", required=True)
     parser.add_argument("--timeout", type=float, default=5)
     parser.add_argument("command", nargs=argparse.REMAINDER)
