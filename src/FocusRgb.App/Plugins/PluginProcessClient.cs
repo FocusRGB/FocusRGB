@@ -197,6 +197,21 @@ namespace FocusRgb.App.Plugins
             CancellationToken cancellationToken = default) =>
             CallAsync<BindingReleaseResult>(PluginMethods.BindingRelease, parameters, DefaultTimeout, cancellationToken);
 
+        internal async Task<PluginCallResult<PluginDeactivateResult>> DeactivateAsync(
+            CancellationToken cancellationToken)
+        {
+            var result = await CallAsync<PluginDeactivateResult>(
+                PluginMethods.PluginDeactivate, new { }, DefaultTimeout, cancellationToken).ConfigureAwait(false);
+            if (result.IsSuccess && (result.Value!.Outcome is not
+                ("deactivated" or "still-running" or "nothing-to-deactivate" or "unavailable")
+                || result.Value.Reason is { Code: null } or { Message: null }))
+            {
+                return new PluginCallResult<PluginDeactivateResult>(
+                    "malformed-response", "Invalid plugin deactivation result.");
+            }
+            return result;
+        }
+
         public async ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _disposeStarted, 1) != 0)

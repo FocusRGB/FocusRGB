@@ -71,6 +71,7 @@ namespace FocusRgb.Core.Tests
             Assert.Equal("default", status.Applied!.ProfileId);
             Assert.Equal("applied", Assert.Single(status.Applied.Bindings).Outcome);
             Assert.Equal("device-owned-elsewhere", Assert.Single(status.Effective.Skipped).ReasonCode);
+            Assert.DoesNotContain("deactivate plugin-a", gateway.Calls);
             Assert.DoesNotContain(gateway.Applied, request => request.Profile == "movie");
         }
 
@@ -442,6 +443,82 @@ namespace FocusRgb.Core.Tests
             Assert.Null(status);
         }
 
+        [Theory]
+        [InlineData("deactivated", false)]
+        [InlineData("still-running", true)]
+        [InlineData("nothing-to-deactivate", false)]
+        [InlineData("unavailable", false)]
+        [InlineData(null, false)]
+        public async Task ApplyAsync_CompletesSwitchAfterRelease_WhenDeactivationReturns(
+            string? outcome, bool expectPrompt)
+        {
+            var gateway = new FakeGateway("plugin-a", "plugin-b") { DeactivationOutcome = outcome };
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault());
+            var prompts = new List<string>();
+            coordinator.ExternalApplicationStillRunning += (_, notice) =>
+                prompts.Add($"{notice.PluginId} {notice.Reason?.Message}");
+            var settings = Settings(
+                ("default", "plugin-a", "provider-managed", null),
+                ("movie", "plugin-b", "provider-managed", null));
+            var token = TestContext.Current.CancellationToken;
+            await coordinator.ApplyAsync(settings, State("default"), SelectionReason.Manual(), token);
+            var status = await coordinator.ApplyAsync(settings, State("movie"), SelectionReason.Manual(), token);
+
+            Assert.Equal(["apply plugin-a", "release plugin-a", "deactivate plugin-a", "apply plugin-b"], gateway.Calls);
+            Assert.Equal("movie", status.Applied!.ProfileId);
+            Assert.Empty(status.Notifications);
+            if (expectPrompt)
+            {
+                Assert.Equal("plugin-a Still open.", Assert.Single(prompts));
+            }
+            else
+            {
+                Assert.Empty(prompts);
+            }
+        }
+
+        [Theory]
+        [InlineData("plugin-a", false)]
+        [InlineData("plugin-b", true)]
+        public async Task ApplyAsync_DeactivatesOnlyDifferentPlugin_WhenDeviceScopesAreDisjoint(
+            string incoming, bool expected)
+        {
+            var gateway = new FakeGateway("plugin-a", "plugin-b");
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault());
+            var settings = Settings(
+                ("default", "plugin-a", "devices", "desk"),
+                ("movie", incoming, "devices", "wall"));
+            var token = TestContext.Current.CancellationToken;
+            await coordinator.ApplyAsync(settings, State("default"), SelectionReason.Manual(), token);
+            await coordinator.ApplyAsync(settings, State("movie"), SelectionReason.Manual(), token);
+
+            Assert.Empty(gateway.Released);
+            Assert.Equal(expected, gateway.Calls.Contains("deactivate plugin-a"));
+            Assert.Equal($"apply {incoming}", gateway.Calls.Last());
+        }
+
+        [Theory]
+        [InlineData("released", true)]
+        [InlineData("unsupported", false)]
+        public async Task DeactivateAsync_LeavesExternalOutputOnlyWhenReleaseConfirmed_WhenCalledExplicitly(
+            string release, bool expected)
+        {
+            var gateway = new FakeGateway("plugin-a") { ReleaseOutcome = release };
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault());
+            var token = TestContext.Current.CancellationToken;
+            await coordinator.ApplyAsync(Settings(("default", "plugin-a", "provider-managed", null)),
+                State("default"), SelectionReason.Manual(), token);
+
+            Assert.Equal(expected, await coordinator.DeactivateAsync(token));
+            Assert.Equal(expected, coordinator.CurrentOutput is null);
+            Assert.Equal(expected, gateway.Calls.Contains("deactivate plugin-a"));
+            if (expected)
+            {
+                Assert.True(await coordinator.DeactivateAsync(token));
+                Assert.Equal(["apply plugin-a", "release plugin-a", "deactivate plugin-a"], gateway.Calls);
+            }
+        }
+
         private static SelectionStateDocument State(string profile) => new()
         {
             SchemaVersion = 1,
@@ -499,6 +576,20 @@ namespace FocusRgb.Core.Tests
             private readonly HashSet<string> _enabled = new(enabled, StringComparer.Ordinal);
             public List<BindingApplyParameters> Applied { get; } = [];
             public List<BindingReleaseParameters> Released { get; } = [];
+            public List<string> Calls { get; } = [];
+            public string? DeactivationOutcome { get; init; } = "deactivated";
+
+            public Task<PluginDeactivateResult?> DeactivateAsync(
+                string pluginId, CancellationToken cancellationToken = default)
+            {
+                Calls.Add($"deactivate {pluginId}");
+                return Task.FromResult(DeactivationOutcome is null ? null : new PluginDeactivateResult
+                {
+                    Outcome = DeactivationOutcome,
+                    Reason = new PluginReason { Code = "busy", Message = "Still open." }
+                });
+            }
+
             public string ReleaseOutcome { get; init; } = "released";
             public string? ReleaseErrorCode { get; init; }
             public string? ApplyErrorCode { get; set; }
@@ -539,6 +630,7 @@ namespace FocusRgb.Core.Tests
                 BindingApplyParameters parameters,
                 CancellationToken cancellationToken = default)
             {
+                Calls.Add($"apply {pluginId}");
                 ApplyCalls++;
                 if (ApplyErrorCode is not null)
                     return Task.FromResult(new PluginGatewayResult<BindingApplyResult>(
@@ -557,6 +649,7 @@ namespace FocusRgb.Core.Tests
                 BindingReleaseParameters parameters,
                 CancellationToken cancellationToken = default)
             {
+                Calls.Add($"release {pluginId}");
                 Released.Add(parameters);
                 return Task.FromResult(ReleaseErrorCode is null
                     ? new PluginGatewayResult<BindingReleaseResult>(new BindingReleaseResult

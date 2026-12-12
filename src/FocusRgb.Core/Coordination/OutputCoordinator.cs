@@ -8,6 +8,10 @@ namespace FocusRgb.Core.Coordination
     /// <summary>Provides provider-neutral plugin calls without coupling Core to process hosting.</summary>
     public interface IPluginOutputGateway
     {
+        /// <summary>Returns null when deactivation is unsupported or the advisory call failed.</summary>
+        Task<PluginDeactivateResult?> DeactivateAsync(string pluginId, CancellationToken cancellationToken = default)
+            => Task.FromResult<PluginDeactivateResult?>(null);
+
         IReadOnlyList<PluginCapability>? GetCapabilities(string pluginId);
 
         Task<PluginGatewayResult<PluginCatalogResult>> ListCatalogAsync(
@@ -71,6 +75,7 @@ namespace FocusRgb.Core.Coordination
         }
 
         public event EventHandler<SelectionRuntimeStatus>? StatusChanged;
+        public event EventHandler<(string PluginId, PluginReason? Reason)>? ExternalApplicationStillRunning;
 
         public SelectionRuntimeStatus? CurrentStatus { get; private set; }
         public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
@@ -351,7 +356,7 @@ namespace FocusRgb.Core.Coordination
                 }
             }
 
-            var ownershipFailure = await ReleaseCompetingOwnerAsync(
+            var ownershipFailure = await LeaveProviderAsync(
                 binding, approveRecovery, cancellationToken).ConfigureAwait(false);
             if (ownershipFailure is not null)
                 return ProfileAttempt.Fail(profile.Id!, binding, "device-owned-elsewhere", ownershipFailure);
@@ -403,15 +408,36 @@ namespace FocusRgb.Core.Coordination
                 failedPlugins[pluginId] = (reasonCode, message);
         }
 
-        private async Task<string?> ReleaseCompetingOwnerAsync(
-            BindingSettings incoming,
+        /// <summary>Leaves external output. False means release was unconfirmed and transfer is unsafe.</summary>
+        public async Task<bool> DeactivateAsync(CancellationToken cancellationToken = default)
+        {
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await LeaveProviderAsync(null, false, cancellationToken).ConfigureAwait(false) is null;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        private async Task<string?> LeaveProviderAsync(
+            BindingSettings? incoming,
             bool allowDeadOwnerOverride,
             CancellationToken cancellationToken)
         {
-            if (_ownedBinding is null
-                || _ownedBinding.PluginId == incoming.Plugin
-                || !ScopesOverlap(_ownedBinding.ScopeKeys, ScopeKeys(incoming)))
+            if (_ownedBinding is null || _ownedBinding.PluginId == incoming?.Plugin)
             {
+                return null;
+            }
+
+            var outgoing = _ownedBinding.PluginId;
+            if (incoming is not null && !ScopesOverlap(_ownedBinding.ScopeKeys, ScopeKeys(incoming)))
+            {
+                // No transfer is required. Keep the existing claim until the new apply succeeds.
+                await DeactivatePluginAsync(outgoing, cancellationToken).ConfigureAwait(false);
                 return null;
             }
 
@@ -440,7 +466,17 @@ namespace FocusRgb.Core.Coordination
             if (release.Value!.Outcome is not ("released" or "nothing-to-release"))
                 return "The previous writer did not confirm device release.";
             _ownedBinding = null;
+            await DeactivatePluginAsync(outgoing, cancellationToken).ConfigureAwait(false);
             return null;
+        }
+
+        private async Task DeactivatePluginAsync(string pluginId, CancellationToken cancellationToken)
+        {
+            var result = await _gateway.DeactivateAsync(pluginId, cancellationToken).ConfigureAwait(false);
+            if (result?.Outcome == "still-running")
+            {
+                ExternalApplicationStillRunning?.Invoke(this, (pluginId, result.Reason));
+            }
         }
 
         private async Task<ResolvedResource> ResolveAsync(
