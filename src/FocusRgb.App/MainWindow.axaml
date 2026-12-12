@@ -1,542 +1,692 @@
-<Window xmlns="https://github.com/avaloniaui"
+<local:ChromeWindow xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:FocusRgb.App"
         xmlns:vm="using:FocusRgb.App.ViewModels"
         x:Class="FocusRgb.App.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="FocusRGB" Width="1040" Height="680" MinWidth="820" MinHeight="560"
+        Title="FocusRGB" Width="1120" Height="720" MinWidth="880" MinHeight="600"
         WindowStartupLocation="CenterScreen">
-  <Grid RowDefinitions="Auto,Auto,Auto,*">
-    <Border Padding="22,16" BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Spacing="2">
-          <TextBlock Text="FocusRGB" FontSize="24" FontWeight="SemiBold" />
-          <TextBlock Text="Lighting profiles that follow what you do" Opacity="0.65" />
-        </StackPanel>
-        <Border Grid.Column="1" Padding="10,5" CornerRadius="12" Background="#253B82F6">
-          <TextBlock Text="Local runtime · coordinated plugin output" Foreground="{DynamicResource ThemeForegroundBrush}" />
-        </Border>
-      </Grid>
+  <local:ChromeWindow.TitleBarContent>
+    <Border Classes="chip" IsHitTestVisible="False">
+      <TextBlock Text="Local runtime · coordinated plugin output" />
     </Border>
-
-    <Border Grid.Row="1" IsVisible="{Binding HasSettingsConflict}" Margin="12,10,12,0" Padding="12"
-            CornerRadius="8" BorderBrush="#F59E0B" BorderThickness="1">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <TextBlock Text="Settings changed elsewhere. Reload before saving the current editor draft."
+  </local:ChromeWindow.TitleBarContent>
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Border Grid.Row="0" IsVisible="{Binding HasSettingsConflict}" Classes="banner warning" Margin="16,12,16,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <local:FxIcon Data="{DynamicResource Icon.Alert}" Width="18" Height="18"
+                      Foreground="{DynamicResource Fx.Warning}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="Settings changed elsewhere. Reload before saving the current editor draft."
                    TextWrapping="Wrap" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Content="Reload settings" Click="ReloadSettings_OnClick" />
+        <Button Grid.Column="2" Content="Reload settings" Click="ReloadSettings_OnClick" />
       </Grid>
     </Border>
 
-    <Border x:Name="McpApprovalPanel" Grid.Row="2" IsVisible="False" Margin="12,10,12,0" Padding="14"
-            CornerRadius="8" BorderBrush="#3B82F6" BorderThickness="1">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-        <StackPanel Spacing="5">
-          <TextBlock Text="Command approval" FontWeight="SemiBold" />
-          <TextBlock x:Name="McpApprovalDetailsText" Opacity="0.7" TextWrapping="Wrap" />
+    <Border x:Name="McpApprovalPanel" Grid.Row="1" IsVisible="False" Classes="banner" Margin="16,12,16,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+        <local:FxIcon Data="{DynamicResource Icon.Shield}" Width="20" Height="20"
+                      Foreground="{DynamicResource Fx.AccentText}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="Command approval" Classes="h2" />
+          <TextBlock x:Name="McpApprovalDetailsText" Classes="sub" />
           <TextBlock x:Name="McpApprovalSummaryText" TextWrapping="Wrap" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button Content="Decline" Click="DeclineMcpApproval_OnClick" />
-          <Button Content="Approve" Click="ApproveMcpApproval_OnClick" />
+          <Button Content="Approve" Classes="primary" Click="ApproveMcpApproval_OnClick" />
         </StackPanel>
       </Grid>
     </Border>
 
-    <TabControl Grid.Row="3" TabStripPlacement="Left" Margin="12"
-                SelectionChanged="MainTabs_OnSelectionChanged">
-      <TabItem Header="Home">
-        <Grid Margin="24,16" RowDefinitions="Auto,*" RowSpacing="16">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Home" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Border Grid.Column="1" Padding="14,8" CornerRadius="8"
-                    BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Orientation="Horizontal" Spacing="14">
-                <TextBlock Text="Mode" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <RadioButton Content="Manual" GroupName="SelectionMode"
-                             IsChecked="{Binding IsManual, Mode=OneWay}" IsCheckedChanged="ManualMode_OnClick" />
-                <RadioButton Content="Automatic" GroupName="SelectionMode"
-                             IsChecked="{Binding IsAutomatic, Mode=OneWay}" IsCheckedChanged="AutomaticMode_OnClick" />
+    <Grid Grid.Row="2">
+      <TabControl TabStripPlacement="Left" Theme="{StaticResource Fx.SidebarTabControl}"
+                  SelectionChanged="MainTabs_OnSelectionChanged">
+        <TabItem Header="Home" Theme="{StaticResource Fx.NavItem}" Tag="{DynamicResource Icon.Home}">
+          <Grid Margin="36,28,36,24" RowDefinitions="Auto,*" RowSpacing="22">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Home" Classes="h1" />
+                <TextBlock Text="Lighting profiles that follow what you do." Classes="sub" />
               </StackPanel>
-            </Border>
-          </Grid>
-
-          <ScrollViewer Grid.Row="1" IsVisible="{Binding IsManual}">
-            <StackPanel Spacing="20" MaxWidth="680" HorizontalAlignment="Left">
-              <Border Padding="20" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-                <StackPanel Spacing="14">
-                  <TextBlock Text="Profile" FontSize="18" FontWeight="SemiBold" />
-                  <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=OneWay}"
-                            IsEnabled="{Binding !IsRuntimeCommandPending}"
-                            AutomationProperties.Name="Selected lighting profile"
-                            SelectionChanged="SelectedProfile_OnSelectionChanged"
-                            PlaceholderText="No profiles available">
-                    <ComboBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
-                    </ComboBox.ItemTemplate>
-                  </ComboBox>
+              <Border Grid.Column="1" Classes="segmented" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <RadioButton Content="Manual" GroupName="SelectionMode" Theme="{StaticResource Fx.Segment}"
+                               IsChecked="{Binding IsManual, Mode=OneWay}" IsCheckedChanged="ManualMode_OnClick" />
+                  <RadioButton Content="Automatic" GroupName="SelectionMode" Theme="{StaticResource Fx.Segment}"
+                               IsChecked="{Binding IsAutomatic, Mode=OneWay}" IsCheckedChanged="AutomaticMode_OnClick" />
                 </StackPanel>
               </Border>
-              <Border Padding="20" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-                <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="150,*" RowSpacing="12">
-                  <TextBlock Text="Desired profile" Opacity="0.65" /><TextBlock Grid.Column="1" Text="{Binding DesiredProfileName}" FontWeight="SemiBold" />
-                  <TextBlock Grid.Row="1" Text="Applied profile" Opacity="0.65" /><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AppliedProfileName}" FontWeight="SemiBold" />
-                  <TextBlock Grid.Row="2" Text="Reason" Opacity="0.65" /><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectionReason}" TextWrapping="Wrap" />
-                  <TextBlock Grid.Row="3" Text="Runtime" Opacity="0.65" /><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding RuntimeStatusMessage}" TextWrapping="Wrap" />
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsManual}">
+              <StackPanel Spacing="16" MaxWidth="760" HorizontalAlignment="Stretch">
+                <Border Classes="card">
+                  <StackPanel Spacing="14">
+                    <Border Height="4" CornerRadius="2" Background="{DynamicResource Fx.BrandHorizontal}" />
+                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="150,*" RowSpacing="14">
+                      <TextBlock Grid.ColumnSpan="2" Text="Live status" Classes="h2" Margin="0,0,0,2" />
+                      <TextBlock Grid.Row="1" Text="Desired profile" Classes="label" VerticalAlignment="Center" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DesiredProfileName}" FontWeight="SemiBold" />
+                      <TextBlock Grid.Row="2" Text="Applied profile" Classes="label" VerticalAlignment="Center" />
+                      <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding AppliedProfileName}" FontWeight="SemiBold" />
+                      <TextBlock Grid.Row="3" Text="Reason" Classes="label" />
+                      <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectionReason}" TextWrapping="Wrap" />
+                      <TextBlock Grid.Row="4" Text="Runtime" Classes="label" />
+                      <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding RuntimeStatusMessage}" TextWrapping="Wrap" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="card">
+                  <StackPanel Spacing="12">
+                    <TextBlock Text="Profile" Classes="h2" />
+                    <TextBlock Text="Choose the profile to apply right now." Classes="sub" />
+                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=OneWay}"
+                              IsEnabled="{Binding !IsRuntimeCommandPending}"
+                              AutomationProperties.Name="Selected lighting profile"
+                              SelectionChanged="SelectedProfile_OnSelectionChanged"
+                              PlaceholderText="No profiles available">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                </Border>
+
+                <TextBlock Text="{Binding StartupStatusMessage}" IsVisible="{Binding HasStartupStatus}" Classes="sub" />
+
+                <Border IsVisible="{Binding HasRecoveryNotification}" Classes="banner warning">
+                  <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding RecoveryNotificationMessage}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Content="Accept" Classes="primary" Click="AcceptRecovery_OnClick" IsEnabled="{Binding !IsRuntimeCommandPending}" />
+                      <Button Content="Decline" Click="DeclineRecovery_OnClick" IsEnabled="{Binding !IsRuntimeCommandPending}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Row="1" IsVisible="{Binding IsAutomatic}" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Application and game mappings" Classes="h2" FontSize="18" />
+                  <TextBlock Text="Top row has highest priority. Drag rows or use the arrow buttons." Classes="sub" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                  <TextBlock Text="Live preview" Classes="label" VerticalAlignment="Center" />
+                  <ToggleSwitch IsChecked="{Binding MappingEditor.LivePreview}" AutomationProperties.Name="Live preview" />
+                </StackPanel>
+              </Grid>
+
+              <Grid Grid.Row="1" ColumnDefinitions="400,*" ColumnSpacing="16">
+                <Grid RowDefinitions="*,Auto" RowSpacing="12">
+                  <Border Classes="card" Padding="10">
+                    <ListBox ItemsSource="{Binding MappingEditor.Mappings}" SelectedItem="{Binding MappingEditor.SelectedMapping}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MappingEditorItemViewModel">
+                          <Grid MinHeight="38" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10"
+                                Background="Transparent"
+                                AutomationProperties.Name="{Binding AccessibleName}"
+                                PointerPressed="MappingDrag_OnPointerPressed" ToolTip.Tip="Drag this row to reorder"
+                                DragDrop.AllowDrop="True" DragDrop.DragOver="MappingRow_OnDragOver"
+                                DragDrop.Drop="MappingRow_OnDrop">
+                            <local:FxIcon Data="{DynamicResource Icon.Grip}" Width="14" Height="14"
+                                          Foreground="{DynamicResource Fx.TextFaint}" StrokeThickness="2.4" />
+                            <Border Grid.Column="1" Width="24" Height="24" CornerRadius="12"
+                                    Background="{DynamicResource Fx.Raised}" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Position}" FontSize="11" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource Fx.TextMuted}"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding SelectedTarget.DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding SelectedProfile.DisplayName}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Classes="row-actions" Orientation="Horizontal" Spacing="2">
+                              <Button Classes="ghost icon" CommandParameter="{Binding}" Click="MoveMappingUp_OnClick" ToolTip.Tip="Move up"
+                                      AutomationProperties.Name="{Binding MoveUpAccessibleName}">
+                                <local:FxIcon Data="{DynamicResource Icon.ArrowUp}" Width="14" Height="14" />
+                              </Button>
+                              <Button Classes="ghost icon" CommandParameter="{Binding}" Click="MoveMappingDown_OnClick" ToolTip.Tip="Move down"
+                                      AutomationProperties.Name="{Binding MoveDownAccessibleName}">
+                                <local:FxIcon Data="{DynamicResource Icon.ArrowDown}" Width="14" Height="14" />
+                              </Button>
+                              <Button Classes="ghost icon" CommandParameter="{Binding}" Click="EditMapping_OnClick" ToolTip.Tip="Edit"
+                                      AutomationProperties.Name="{Binding EditAccessibleName}">
+                                <local:FxIcon Data="{DynamicResource Icon.Edit}" Width="14" Height="14" />
+                              </Button>
+                              <Button Classes="ghost icon danger" CommandParameter="{Binding}" Click="RemoveMapping_OnClick" ToolTip.Tip="Remove"
+                                      AutomationProperties.Name="{Binding RemoveAccessibleName}">
+                                <local:FxIcon Data="{DynamicResource Icon.Trash}" Width="14" Height="14" />
+                              </Button>
+                            </StackPanel>
+                          </Grid>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                  <Border Grid.Row="1" Classes="card" Padding="16">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Create mapping" Classes="h2" />
+                      <ComboBox ItemsSource="{Binding MappingEditor.Targets}" SelectedItem="{Binding MappingEditor.NewTarget}"
+                                AutomationProperties.Name="New mapping target"
+                                PlaceholderText="No mapping targets available">
+                        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:MappingTargetViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding MappingEditor.NewProfile}"
+                                AutomationProperties.Name="New mapping profile"
+                                PlaceholderText="No profiles available">
+                        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Button Content="Save As" Click="SaveMappingAs_OnClick" HorizontalAlignment="Left" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+                <Border Grid.Column="1" Classes="card" VerticalAlignment="Top">
+                  <ContentControl Content="{Binding MappingEditor.SelectedMapping}">
+                    <ContentControl.ContentTemplate>
+                      <DataTemplate x:DataType="vm:MappingEditorItemViewModel">
+                        <StackPanel Spacing="8">
+                          <TextBlock Text="Mapping details" Classes="h2" Margin="0,0,0,6" />
+                          <TextBlock Text="Application or game" Classes="label" />
+                          <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}"
+                                    AutomationProperties.Name="Mapping application or game">
+                            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:MappingTargetViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                          </ComboBox>
+                          <TextBlock Text="Profile" Classes="label" Margin="0,8,0,0" />
+                          <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
+                                    AutomationProperties.Name="Mapping profile">
+                            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                          </ComboBox>
+                          <TextBlock Text="Eligibility" Classes="label" Margin="0,8,0,0" />
+                          <ComboBox ItemsSource="{Binding EligibilityOptions}" SelectedItem="{Binding Eligibility}"
+                                    AutomationProperties.Name="Mapping eligibility" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                  </ContentControl>
+                </Border>
+              </Grid>
+
+              <Border Grid.Row="2" Classes="card" Padding="16,12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding MappingEditor.PreviewStatus}" Classes="sub" VerticalAlignment="Center" />
+                    <Border Classes="chip" IsVisible="{Binding MappingEditor.IsDirty}"><TextBlock Text="Unsaved draft" /></Border>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" Click="CancelMappings_OnClick" />
+                    <Button Content="Save" Classes="primary" Click="ApplyMappings_OnClick" />
+                  </StackPanel>
                 </Grid>
               </Border>
-              <TextBlock Text="{Binding StartupStatusMessage}" IsVisible="{Binding HasStartupStatus}"
-                         Opacity="0.7" TextWrapping="Wrap" />
-              <Border IsVisible="{Binding HasRecoveryNotification}" Padding="16" CornerRadius="8"
-                      BorderBrush="#F59E0B" BorderThickness="1">
-                <StackPanel Spacing="10">
-                  <TextBlock Text="{Binding RecoveryNotificationMessage}" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="Accept" Click="AcceptRecovery_OnClick" IsEnabled="{Binding !IsRuntimeCommandPending}" />
-                    <Button Content="Decline" Click="DeclineRecovery_OnClick" IsEnabled="{Binding !IsRuntimeCommandPending}" />
+            </Grid>
+          </Grid>
+        </TabItem>
+
+        <TabItem Header="Profiles" Theme="{StaticResource Fx.NavItem}" Tag="{DynamicResource Icon.Profiles}">
+          <ScrollViewer>
+            <StackPanel Margin="36,28,36,24" Spacing="18" MaxWidth="760" HorizontalAlignment="Stretch">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Profiles" Classes="h1" />
+                  <TextBlock Text="Each profile contains exactly one effect and one layout." Classes="sub" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                  <TextBlock Text="Live preview" Classes="label" VerticalAlignment="Center" />
+                  <ToggleSwitch IsChecked="{Binding ProfileLivePreview}" AutomationProperties.Name="Live preview" />
+                </StackPanel>
+              </Grid>
+              <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding EditingProfile}"
+                        AutomationProperties.Name="Profile to edit"
+                        IsEnabled="{Binding !IsSettingsSavePending}" PlaceholderText="No profiles available">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+              <Border IsVisible="{Binding HasEditingProfile}" Classes="card">
+                <StackPanel Spacing="16">
+                  <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="12">
+                    <TextBlock Text="Name" Classes="label" VerticalAlignment="Center" /><TextBox Grid.Column="1" Text="{Binding ProfileName}" />
+                    <TextBlock Grid.Row="1" Text="Effect" Classes="label" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ProfileEffectOptions}"
+                              SelectedItem="{Binding SelectedProfileEffect}"
+                              AutomationProperties.Name="Provider effect" PlaceholderText="No provider effects available">
+                      <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Row="2" Text="Layout" Classes="label" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ProfileLayoutOptions}"
+                              SelectedItem="{Binding SelectedProfileLayout}"
+                              AutomationProperties.Name="Provider layout" PlaceholderText="No provider layouts available">
+                      <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                  <TextBlock Text="{Binding ProfileResourceStatus}" Classes="sub" />
+                  <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="12">
+                    <TextBlock Text="Fallback" Classes="label" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding ProfileFallbackKinds}" SelectedItem="{Binding ProfileFallbackKind}"
+                              AutomationProperties.Name="Fallback kind" />
+                    <TextBlock Grid.Row="1" Text="Fallback profile" Classes="label" VerticalAlignment="Center" IsVisible="{Binding IsProfileFallback}" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Profiles}"
+                              SelectedItem="{Binding ProfileFallbackProfile}" IsVisible="{Binding IsProfileFallback}"
+                              AutomationProperties.Name="Fallback profile"
+                              PlaceholderText="Select a fallback profile">
+                      <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                  <UniformGrid Columns="3" RowSpacing="8" ColumnSpacing="8" IsEnabled="{Binding !IsSettingsSavePending}">
+                    <Button Content="Save" Classes="primary" HorizontalAlignment="Stretch" Click="SaveProfile_OnClick" />
+                    <Button Content="Save As" HorizontalAlignment="Stretch" Click="SaveProfileAs_OnClick" />
+                    <Button Content="Cancel" HorizontalAlignment="Stretch" Click="CancelProfile_OnClick" />
+                    <Button Content="Preview saved output (10s)" HorizontalAlignment="Stretch" Click="PreviewProfile_OnClick" IsEnabled="{Binding HasEditingProfile}" />
+                    <Button Content="Stop output preview" HorizontalAlignment="Stretch" Click="StopPreview_OnClick" />
+                    <Button Content="Remove" Classes="danger" HorizontalAlignment="Stretch" Click="RemoveProfile_OnClick" IsEnabled="{Binding CanRemoveEditingProfile}" />
+                  </UniformGrid>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="{Binding ProfileEditorStatus}" Classes="sub" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Application Groups" Theme="{StaticResource Fx.NavItem}" Tag="{DynamicResource Icon.Groups}">
+          <ScrollViewer>
+            <StackPanel Margin="36,28,36,24" Spacing="18" MaxWidth="760" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Application Groups" Classes="h1" />
+                <TextBlock Text="Name a group and add one or more Windows executables." Classes="sub" />
+              </StackPanel>
+              <ComboBox ItemsSource="{Binding ApplicationGroups}" SelectedItem="{Binding EditingApplicationGroup}"
+                        AutomationProperties.Name="Application group to edit"
+                        PlaceholderText="No application groups available">
+                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ApplicationGroupViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button IsVisible="{Binding HasNoEditingApplicationGroup}" Content="Save As" Classes="primary"
+                      Click="SaveApplicationGroupAs_OnClick" HorizontalAlignment="Left" />
+              <Border IsVisible="{Binding HasEditingApplicationGroup}" Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBox Text="{Binding ApplicationGroupName}"
+                           AutomationProperties.Name="Application group name"
+                           PlaceholderText="Application group name" />
+                  <TextBlock Text="Executables" Classes="label" />
+                  <Grid ColumnDefinitions="*,170" ColumnSpacing="12">
+                    <Border Classes="row" Padding="6">
+                      <ListBox ItemsSource="{Binding DraftExecutables}" SelectedItem="{Binding SelectedDraftExecutable}" MinHeight="70" MaxHeight="180" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="8">
+                      <Button Content="Add application…" HorizontalAlignment="Stretch" Click="BrowseExecutable_OnClick" />
+                      <Button Content="Remove application" Classes="danger" HorizontalAlignment="Stretch" Click="RemoveExecutable_OnClick" />
+                    </StackPanel>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,170" ColumnSpacing="8">
+                    <ComboBox ItemsSource="{Binding DetectedExecutables}"
+                              SelectedItem="{Binding SelectedDetectedExecutable}"
+                              AutomationProperties.Name="Detected running application"
+                              PlaceholderText="Choose a running application" />
+                    <Button Grid.Column="1" Content="Add detected" HorizontalAlignment="Stretch" Click="AddDetectedExecutable_OnClick" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,170" ColumnSpacing="8">
+                    <TextBox Text="{Binding ManualExecutable}"
+                             AutomationProperties.Name="Manual executable name"
+                             PlaceholderText="Enter executable name, for example app.exe" />
+                    <Button Grid.Column="1" Content="Add name" HorizontalAlignment="Stretch" Click="AddManualExecutable_OnClick" />
+                  </Grid>
+                  <UniformGrid Columns="3" ColumnSpacing="8" HorizontalAlignment="Left">
+                    <Button Content="Save" Classes="primary" HorizontalAlignment="Stretch" Click="SaveApplicationGroup_OnClick" />
+                    <Button Content="Save As" HorizontalAlignment="Stretch" Click="SaveApplicationGroupAs_OnClick" />
+                    <Button Content="Remove" Classes="danger" HorizontalAlignment="Stretch" Click="RemoveApplicationGroup_OnClick" />
+                  </UniformGrid>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="{Binding ApplicationGroupEditorStatus}" Classes="sub" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Games" Theme="{StaticResource Fx.NavItem}" Tag="{DynamicResource Icon.Games}">
+          <ScrollViewer>
+            <StackPanel Margin="36,28,36,24" Spacing="18" MaxWidth="760" HorizontalAlignment="Stretch">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Games" Classes="h1" />
+                  <TextBlock Text="Discovered executables are cached so mappings keep working while a discovery plugin is offline."
+                             Classes="sub" />
+                </StackPanel>
+                <UniformGrid Grid.Column="1" Columns="2" ColumnSpacing="8" VerticalAlignment="Top">
+                  <Button Content="Refresh games" HorizontalAlignment="Stretch" Click="RefreshGames_OnClick" />
+                  <Button Content="New manual game" Classes="primary" HorizontalAlignment="Stretch" Click="NewManualGame_OnClick" />
+                </UniformGrid>
+              </Grid>
+              <ComboBox ItemsSource="{Binding Games}" SelectedItem="{Binding EditingGame}"
+                        AutomationProperties.Name="Game to inspect or edit"
+                        PlaceholderText="No games have been added or discovered">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:GameCatalogItemViewModel">
+                    <StackPanel>
+                      <TextBlock Text="{Binding DisplayLabel}" />
+                      <TextBlock Text="{Binding Status}" Classes="caption" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Text="{Binding EditingGame.Status}" Classes="sub" />
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBox Text="{Binding GameName}" AutomationProperties.Name="Manual game name"
+                           PlaceholderText="Game name" IsReadOnly="{Binding !CanEditGame}" />
+                  <TextBlock Text="Executables" Classes="label" />
+                  <Border Classes="row" Padding="6">
+                    <ListBox x:Name="GameExecutableList" ItemsSource="{Binding DraftGameExecutables}"
+                             SelectedItem="{Binding SelectedGameExecutable}"
+                             AutomationProperties.Name="Game executables" MinHeight="70" />
+                  </Border>
+                  <TextBlock x:Name="GameMatchingNotice" Text="{Binding EditingGame.MatchingNotice}"
+                             IsVisible="{Binding EditingGame.HasAmbiguousExecutables}"
+                             TextWrapping="Wrap" Classes="warn" />
+                  <StackPanel x:Name="GameEditControls" Spacing="12" IsEnabled="{Binding CanEditGame}">
+                    <Button Content="Add executable…" Width="170" Click="BrowseGameExecutable_OnClick" HorizontalAlignment="Left" />
+                    <Grid ColumnDefinitions="*,170" ColumnSpacing="8">
+                      <ComboBox ItemsSource="{Binding DetectedExecutables}"
+                                SelectedItem="{Binding SelectedDetectedExecutable}"
+                                AutomationProperties.Name="Detected running game"
+                                PlaceholderText="Choose a running application" />
+                      <Button Grid.Column="1" Content="Add detected" HorizontalAlignment="Stretch" Click="AddDetectedGameExecutable_OnClick" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,170" ColumnSpacing="8">
+                      <TextBox Text="{Binding ManualGameExecutable}"
+                               AutomationProperties.Name="Manual game executable"
+                               PlaceholderText="Enter executable name, for example game.exe" />
+                      <Button Grid.Column="1" Content="Add name" HorizontalAlignment="Stretch" Click="AddManualGameExecutable_OnClick" />
+                    </Grid>
+                    <UniformGrid Columns="2" ColumnSpacing="8" HorizontalAlignment="Left">
+                      <Button Content="Save" Classes="primary" Width="170" HorizontalAlignment="Stretch" Click="SaveManualGame_OnClick" />
+                      <Button Content="Remove executable" Width="170" HorizontalAlignment="Stretch" Click="RemoveGameExecutable_OnClick" />
+                    </UniformGrid>
                   </StackPanel>
+                  <Button Content="Remove game" Width="170" Classes="danger" Click="RemoveManualGame_OnClick"
+                          IsEnabled="{Binding CanRemoveGame}" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+              <TextBlock Text="{Binding GameEditorStatus}" Classes="sub" />
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="Plugins" Theme="{StaticResource Fx.NavItem}" Tag="{DynamicResource Icon.Plugins}">
+          <ScrollViewer>
+            <StackPanel Margin="36,28,36,24" Spacing="18" MaxWidth="800" HorizontalAlignment="Stretch">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Plugins" Classes="h1" />
+                  <TextBlock Text="Official discovery contacts GitHub only when this page opens or you refresh it." Classes="sub" />
+                </StackPanel>
+                <Button Grid.Column="1" Click="RefreshPlugins_OnClick" VerticalAlignment="Top">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <local:FxIcon Data="{DynamicResource Icon.Refresh}" Width="14" Height="14" VerticalAlignment="Center" />
+                    <TextBlock Text="Refresh" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <TextBlock Text="{Binding PluginsStatus}" Classes="sub" />
+
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Installed" Classes="h2" />
+                  <ItemsControl ItemsSource="{Binding InstalledPlugins}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:InstalledPluginItemViewModel">
+                        <Border Classes="row" Margin="0,0,0,8">
+                          <StackPanel Spacing="12">
+                            <StackPanel Spacing="3">
+                              <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
+                                <Border Classes="chip" VerticalAlignment="Center"><TextBlock Text="{Binding Version}" /></Border>
+                              </StackPanel>
+                              <TextBlock Text="{Binding Id}" Classes="caption" />
+                              <TextBlock Text="{Binding Origin}" FontWeight="SemiBold" Foreground="{DynamicResource Fx.TextMuted}" />
+                              <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                              <Button Content="Enable" Width="136" IsEnabled="{Binding CanEnable}"
+                                      CommandParameter="{Binding}" Click="EnablePlugin_OnClick" />
+                              <Button Content="Disable" Width="136" IsEnabled="{Binding CanDisable}"
+                                      CommandParameter="{Binding}" Click="DisablePlugin_OnClick" />
+                              <Button Content="{Binding UpdateText}" MinWidth="136" IsVisible="{Binding HasUpdate}" Classes="primary"
+                                      CommandParameter="{Binding}" Click="UpdatePlugin_OnClick" />
+                              <Button Content="Configure" Width="136" IsEnabled="{Binding CanConfigure}"
+                                      CommandParameter="{Binding}" Click="ConfigurePlugin_OnClick" />
+                              <Button Content="Uninstall" Width="136" Classes="danger" CommandParameter="{Binding}" Click="UninstallPlugin_OnClick" />
+                            </WrapPanel>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Official plugins" Classes="h2" />
+                  <StackPanel x:Name="OfficialPluginsSkeleton" IsVisible="{Binding IsOfficialPluginsLoading}" Spacing="8">
+                    <Border Classes="row" IsHitTestVisible="False">
+                      <Grid ColumnDefinitions="*,116" ColumnSpacing="16">
+                        <StackPanel Spacing="8">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="skeleton" Width="170" Height="16" />
+                            <Border Classes="skeleton" Width="54" Height="18" CornerRadius="9" />
+                          </StackPanel>
+                          <Border Classes="skeleton" Width="380" Height="12" HorizontalAlignment="Left" />
+                          <Border Classes="skeleton" Width="260" Height="11" HorizontalAlignment="Left" />
+                          <Border Classes="skeleton" Width="210" Height="11" HorizontalAlignment="Left" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Classes="skeleton" Width="116" Height="38" CornerRadius="8" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                    <Border Classes="row" IsHitTestVisible="False">
+                      <Grid ColumnDefinitions="*,116" ColumnSpacing="16">
+                        <StackPanel Spacing="8">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="skeleton" Width="140" Height="16" />
+                            <Border Classes="skeleton" Width="54" Height="18" CornerRadius="9" />
+                          </StackPanel>
+                          <Border Classes="skeleton" Width="340" Height="12" HorizontalAlignment="Left" />
+                          <Border Classes="skeleton" Width="230" Height="11" HorizontalAlignment="Left" />
+                          <Border Classes="skeleton" Width="190" Height="11" HorizontalAlignment="Left" />
+                        </StackPanel>
+                        <Border Grid.Column="1" Classes="skeleton" Width="116" Height="38" CornerRadius="8" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </StackPanel>
+                  <ItemsControl IsVisible="{Binding !IsOfficialPluginsLoading}" ItemsSource="{Binding OfficialPlugins}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:OfficialPluginItemViewModel">
+                        <Border Classes="row" Margin="0,0,0,8">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                            <StackPanel Spacing="3">
+                              <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
+                                <Border Classes="chip" VerticalAlignment="Center"><TextBlock Text="{Binding Version}" /></Border>
+                              </StackPanel>
+                              <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Contract}" Classes="caption" />
+                              <TextBlock Text="{Binding Resources}" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Compatibility}" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Source}" Classes="caption" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Download" Classes="primary" IsEnabled="{Binding CanInstall}"
+                                    CommandParameter="{Binding}" Click="InstallOfficialPlugin_OnClick"
+                                    VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Custom plugins" Classes="h2" />
+                  <Border Classes="banner warning">
+                    <TextBlock Text="Custom plugins are unverified and run with your full user permissions."
+                               TextWrapping="Wrap" />
+                  </Border>
+                  <Button Content="Choose a plugin ZIP…" Width="170" HorizontalAlignment="Left"
+                          Click="InstallCustomZip_OnClick" />
+                  <Grid ColumnDefinitions="*,170" ColumnSpacing="8">
+                    <TextBox PlaceholderText="owner/repo or https://github.com/owner/repo"
+                             AutomationProperties.Name="Custom plugin GitHub repository"
+                             Text="{Binding CustomPluginGitHubUrl}" />
+                    <Button Grid.Column="1" Content="Install from GitHub" HorizontalAlignment="Stretch"
+                            Click="InstallCustomGitHub_OnClick" />
+                  </Grid>
                 </StackPanel>
               </Border>
             </StackPanel>
           </ScrollViewer>
+        </TabItem>
 
-          <Grid Grid.Row="1" IsVisible="{Binding IsAutomatic}" RowDefinitions="Auto,*,Auto" RowSpacing="14">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock Text="Application and game mappings" FontSize="22" FontWeight="SemiBold" />
-                <TextBlock Text="Top row has highest priority. Drag rows or use the arrow buttons." Opacity="0.7" />
-              </StackPanel>
-              <CheckBox Grid.Column="1" Content="Live preview" IsChecked="{Binding MappingEditor.LivePreview}" VerticalAlignment="Center" />
-            </Grid>
-            <Grid Grid.Row="1" ColumnDefinitions="390,*" ColumnSpacing="16">
-              <Grid RowDefinitions="*,Auto" RowSpacing="8">
-                <ListBox ItemsSource="{Binding MappingEditor.Mappings}" SelectedItem="{Binding MappingEditor.SelectedMapping}">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:MappingEditorItemViewModel">
-                        <Grid Margin="4" MinHeight="30" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"
-                              AutomationProperties.Name="{Binding AccessibleName}"
-                              PointerPressed="MappingDrag_OnPointerPressed" ToolTip.Tip="Drag this row to reorder"
-                              DragDrop.AllowDrop="True" DragDrop.DragOver="MappingRow_OnDragOver"
-                              DragDrop.Drop="MappingRow_OnDrop">
-                          <TextBlock Text="{Binding Position}" VerticalAlignment="Center" Opacity="0.55" />
-                          <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="{Binding SelectedTarget.DisplayName}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding SelectedProfile.DisplayName}" FontSize="12" Opacity="0.65" />
-                          </StackPanel>
-                          <StackPanel Grid.Column="2" Classes="row-actions" Orientation="Horizontal" Spacing="3">
-                            <Button Content="↑" Padding="7,3" CommandParameter="{Binding}" Click="MoveMappingUp_OnClick" ToolTip.Tip="Move up"
-                                    AutomationProperties.Name="{Binding MoveUpAccessibleName}" />
-                            <Button Content="↓" Padding="7,3" CommandParameter="{Binding}" Click="MoveMappingDown_OnClick" ToolTip.Tip="Move down"
-                                    AutomationProperties.Name="{Binding MoveDownAccessibleName}" />
-                            <Button Content="Edit" Padding="7,3" CommandParameter="{Binding}" Click="EditMapping_OnClick"
-                                    AutomationProperties.Name="{Binding EditAccessibleName}" />
-                            <Button Content="Remove" Padding="7,3" CommandParameter="{Binding}" Click="RemoveMapping_OnClick"
-                                    AutomationProperties.Name="{Binding RemoveAccessibleName}" />
-                          </StackPanel>
-                        </Grid>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <StackPanel Grid.Row="1" Spacing="6">
-                  <TextBlock Text="Create mapping" FontWeight="SemiBold" />
-                  <ComboBox ItemsSource="{Binding MappingEditor.Targets}" SelectedItem="{Binding MappingEditor.NewTarget}"
-                            AutomationProperties.Name="New mapping target"
-                            PlaceholderText="No mapping targets available">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:MappingTargetViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
-                  </ComboBox>
-                  <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding MappingEditor.NewProfile}"
-                            AutomationProperties.Name="New mapping profile"
-                            PlaceholderText="No profiles available">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
-                  </ComboBox>
-                  <Button Content="Save As" Click="SaveMappingAs_OnClick" HorizontalAlignment="Left" />
+        <TabItem Header="Devices" Theme="{StaticResource Fx.NavItem}" Tag="{DynamicResource Icon.Devices}" IsEnabled="False" />
+
+        <TabItem Header="Settings" Theme="{StaticResource Fx.NavItem}" Tag="{DynamicResource Icon.Settings}">
+          <ScrollViewer>
+            <StackPanel Margin="36,28,36,24" Spacing="18" MaxWidth="760" HorizontalAlignment="Stretch">
+              <TextBlock Text="Settings" Classes="h1" />
+
+              <Border Classes="card">
+                <StackPanel Spacing="16">
+                  <TextBlock Text="General" Classes="h2" />
+                  <Grid ColumnDefinitions="*,240" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Close button" FontWeight="Medium" />
+                      <TextBlock Text="What the window close button does." Classes="caption" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding CloseButtonBehaviors}"
+                              AutomationProperties.Name="Close button behavior"
+                              SelectedItem="{Binding CloseButtonBehavior}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Start minimized" FontWeight="Medium" />
+                      <TextBlock Text="Hide in the tray after launch." Classes="caption" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding StartMinimized}"
+                                  AutomationProperties.Name="Start minimized" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Start with Windows" FontWeight="Medium" />
+                      <TextBlock Text="Start in the tray when I sign in." Classes="caption" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="StartWithWindowsCheckBox" Grid.Column="1" IsEnabled="False"
+                                  AutomationProperties.Name="Start with Windows"
+                                  IsCheckedChanged="StartWithWindows_OnCheckedChanged" />
+                  </Grid>
+                  <TextBlock x:Name="StartupStatusText" TextWrapping="Wrap" />
+                  <TextBlock Text="Start with Windows changes take effect immediately. Start minimized controls ordinary launches."
+                             Classes="caption" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Include beta plugins" FontWeight="Medium" />
+                      <TextBlock Text="Show prerelease plugin versions in discovery." Classes="caption" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="IncludeBetaPluginsCheckBox" Grid.Column="1" IsChecked="{Binding IncludeBetaPlugins}"
+                                  AutomationProperties.Name="Include beta plugins" />
+                  </Grid>
                 </StackPanel>
-              </Grid>
-              <Border Grid.Column="1" Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-                <ContentControl Content="{Binding MappingEditor.SelectedMapping}">
-                  <ContentControl.ContentTemplate>
-                    <DataTemplate x:DataType="vm:MappingEditorItemViewModel">
-                      <StackPanel Spacing="10">
-                        <TextBlock Text="Mapping details" FontSize="18" FontWeight="SemiBold" />
-                        <TextBlock Text="Application or game" FontWeight="SemiBold" />
-                        <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}"
-                                  AutomationProperties.Name="Mapping application or game">
-                          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:MappingTargetViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <TextBlock Text="Profile" FontWeight="SemiBold" />
-                        <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
-                                  AutomationProperties.Name="Mapping profile">
-                          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <TextBlock Text="Eligibility" FontWeight="SemiBold" />
-                        <ComboBox ItemsSource="{Binding EligibilityOptions}" SelectedItem="{Binding Eligibility}"
-                                  AutomationProperties.Name="Mapping eligibility" />
-                      </StackPanel>
-                    </DataTemplate>
-                  </ContentControl.ContentTemplate>
-                </ContentControl>
               </Border>
-            </Grid>
-            <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock Text="{Binding MappingEditor.PreviewStatus}" />
-                <TextBlock Text="Unsaved draft" IsVisible="{Binding MappingEditor.IsDirty}" Foreground="#FBBF24" FontWeight="SemiBold" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Content="Cancel" Click="CancelMappings_OnClick" />
-                <Button Content="Save" Click="ApplyMappings_OnClick" />
-              </StackPanel>
-            </Grid>
-          </Grid>
-        </Grid>
-      </TabItem>
 
-      <TabItem Header="Profiles">
-        <ScrollViewer>
-          <StackPanel Margin="28,16" Spacing="16" MaxWidth="720" HorizontalAlignment="Stretch">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Profiles" FontSize="26" FontWeight="SemiBold" />
-              <CheckBox Grid.Column="1" Content="Live preview" IsChecked="{Binding ProfileLivePreview}" VerticalAlignment="Center" />
-            </Grid>
-            <TextBlock Text="Each profile contains exactly one effect and one layout." Opacity="0.7" />
-            <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding EditingProfile}"
-                      AutomationProperties.Name="Profile to edit"
-                      IsEnabled="{Binding !IsSettingsSavePending}" PlaceholderText="No profiles available">
-              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
-            </ComboBox>
-            <Border IsVisible="{Binding HasEditingProfile}" Padding="16" CornerRadius="8" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="12">
-                  <TextBlock Text="Name" VerticalAlignment="Center" /><TextBox Grid.Column="1" Text="{Binding ProfileName}" />
-                  <TextBlock Grid.Row="1" Text="Effect" VerticalAlignment="Center" />
-                  <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ProfileEffectOptions}"
-                            SelectedItem="{Binding SelectedProfileEffect}"
-                            AutomationProperties.Name="Provider effect" PlaceholderText="No provider effects available">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
-                  </ComboBox>
-                  <TextBlock Grid.Row="2" Text="Layout" VerticalAlignment="Center" />
-                  <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ProfileLayoutOptions}"
-                            SelectedItem="{Binding SelectedProfileLayout}"
-                            AutomationProperties.Name="Provider layout" PlaceholderText="No provider layouts available">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
-                  </ComboBox>
-                </Grid>
-                <TextBlock Text="{Binding ProfileResourceStatus}" Opacity="0.7" TextWrapping="Wrap" />
-                <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="12">
-                  <TextBlock Text="Fallback" VerticalAlignment="Center" />
-                  <ComboBox Grid.Column="1" ItemsSource="{Binding ProfileFallbackKinds}" SelectedItem="{Binding ProfileFallbackKind}"
-                            AutomationProperties.Name="Fallback kind" />
-                  <TextBlock Grid.Row="1" Text="Fallback profile" VerticalAlignment="Center" IsVisible="{Binding IsProfileFallback}" />
-                  <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Profiles}"
-                            SelectedItem="{Binding ProfileFallbackProfile}" IsVisible="{Binding IsProfileFallback}"
-                            AutomationProperties.Name="Fallback profile"
-                            PlaceholderText="Select a fallback profile">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
-                  </ComboBox>
-                </Grid>
-                <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !IsSettingsSavePending}">
-                  <Button Content="Save" Click="SaveProfile_OnClick" />
-                  <Button Content="Save As" Click="SaveProfileAs_OnClick" />
-                  <Button Content="Preview saved output (10s)" Click="PreviewProfile_OnClick" IsEnabled="{Binding HasEditingProfile}" />
-                  <Button Content="Stop output preview" Click="StopPreview_OnClick" />
-                  <Button Content="Cancel" Click="CancelProfile_OnClick" />
-                  <Button Content="Remove" Click="RemoveProfile_OnClick" IsEnabled="{Binding CanRemoveEditingProfile}" />
+              <Border Classes="card">
+                <StackPanel Spacing="16">
+                  <TextBlock Text="Appearance" Classes="h2" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Profile change pop-up" FontWeight="Medium" />
+                      <TextBlock Text="Briefly announce when the selected profile changes." Classes="caption" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowProfileChangePopup}"
+                                  AutomationProperties.Name="Show profile change pop-up" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,240" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Theme" FontWeight="Medium" />
+                      <TextBlock Text="Follow Windows or choose light or dark." Classes="caption" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding ApplicationThemes}"
+                              AutomationProperties.Name="Application theme"
+                              SelectedItem="{Binding ApplicationTheme}"
+                              SelectionChanged="ApplicationTheme_OnSelectionChanged" />
+                  </Grid>
                 </StackPanel>
-              </StackPanel>
-            </Border>
-            <TextBlock Text="{Binding ProfileEditorStatus}" Opacity="0.7" />
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
+              </Border>
 
-      <TabItem Header="Application Groups">
-        <ScrollViewer>
-          <StackPanel Margin="28,16" Spacing="16" MaxWidth="720" HorizontalAlignment="Stretch">
-            <TextBlock Text="Application Groups" FontSize="26" FontWeight="SemiBold" />
-            <TextBlock Text="Name a group and add one or more Windows executables." Opacity="0.7" />
-            <ComboBox ItemsSource="{Binding ApplicationGroups}" SelectedItem="{Binding EditingApplicationGroup}"
-                      AutomationProperties.Name="Application group to edit"
-                      PlaceholderText="No application groups available">
-              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ApplicationGroupViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
-            </ComboBox>
-            <Button IsVisible="{Binding HasNoEditingApplicationGroup}" Content="Save As"
-                    Click="SaveApplicationGroupAs_OnClick" HorizontalAlignment="Left" />
-            <Border IsVisible="{Binding HasEditingApplicationGroup}" Padding="16" CornerRadius="8" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="10">
-                <TextBox Text="{Binding ApplicationGroupName}"
-                         AutomationProperties.Name="Application group name"
-                         PlaceholderText="Application group name" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                  <ListBox ItemsSource="{Binding DraftExecutables}" SelectedItem="{Binding SelectedDraftExecutable}" MinHeight="70" MaxHeight="180" />
-                  <StackPanel Grid.Column="1" Spacing="8">
-                    <Button Content="Add application…" Click="BrowseExecutable_OnClick" />
-                    <Button Content="Remove application" Click="RemoveExecutable_OnClick" />
+              <Border Classes="card">
+                <StackPanel Spacing="16">
+                  <TextBlock Text="Diagnostics" Classes="h2" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Basic diagnostic logging" FontWeight="Medium" />
+                      <TextBlock Text="Write basic diagnostic messages to the logs folder." Classes="caption" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding VerboseLogging}"
+                                  AutomationProperties.Name="Enable basic diagnostic logging" />
+                  </Grid>
+                  <UniformGrid Rows="1" ColumnSpacing="8">
+                    <Button x:Name="AboutButton" Content="About FocusRGB" HorizontalAlignment="Stretch" Click="About_OnClick" />
+                    <Button Content="Open settings folder" HorizontalAlignment="Stretch" Click="OpenSettingsFolder_OnClick" />
+                    <Button Content="Open logs folder" HorizontalAlignment="Stretch" Click="OpenLogsFolder_OnClick" />
+                    <Button Content="Export diagnostics…" HorizontalAlignment="Stretch" Click="ExportDiagnostics_OnClick" />
+                  </UniformGrid>
+                  <TextBlock Text="Diagnostic exports contain application metadata only. Raw logs, profiles, mappings, and paths are omitted to protect secrets."
+                             Classes="caption" />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Local MCP" Classes="h2" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Enable local MCP tools" FontWeight="Medium" />
+                      <TextBlock Text="Off means no local pipe. MCP cannot change this switch." Classes="caption" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="McpEnabledCheckBox" Grid.Column="1"
+                                  AutomationProperties.Name="Enable local MCP tools"
+                                  Click="McpEnabled_OnClick" />
+                  </Grid>
+                  <TextBlock x:Name="McpStatusText" TextWrapping="Wrap" Classes="sub" />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card" Padding="16,12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ApplicationSettingsStatus}" Classes="sub" VerticalAlignment="Center" />
+                    <Border Classes="chip" IsVisible="{Binding IsApplicationSettingsDirty}"><TextBlock Text="Unsaved draft" /></Border>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" Click="CancelApplicationSettings_OnClick" />
+                    <Button Content="Save" Classes="primary" Click="SaveApplicationSettings_OnClick" />
                   </StackPanel>
                 </Grid>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <ComboBox ItemsSource="{Binding DetectedExecutables}"
-                            SelectedItem="{Binding SelectedDetectedExecutable}"
-                            AutomationProperties.Name="Detected running application"
-                            PlaceholderText="Choose a running application" />
-                  <Button Grid.Column="1" Content="Add detected" Click="AddDetectedExecutable_OnClick" />
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBox Text="{Binding ManualExecutable}"
-                           AutomationProperties.Name="Manual executable name"
-                           PlaceholderText="Enter executable name, for example app.exe" />
-                  <Button Grid.Column="1" Content="Add name" Click="AddManualExecutable_OnClick" />
-                </Grid>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Save" Click="SaveApplicationGroup_OnClick" />
-                  <Button Content="Save As" Click="SaveApplicationGroupAs_OnClick" />
-                  <Button Content="Remove" Click="RemoveApplicationGroup_OnClick" />
-                </StackPanel>
-              </StackPanel>
-            </Border>
-            <TextBlock Text="{Binding ApplicationGroupEditorStatus}" Opacity="0.7" />
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+
+      <Border Width="200" Margin="16,0,0,16" Padding="14,12" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+              Background="{DynamicResource Fx.Surface}" BorderBrush="{DynamicResource Fx.Border}"
+              BorderThickness="1" CornerRadius="12">
+        <StackPanel Spacing="4">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse Width="7" Height="7" Fill="{DynamicResource Fx.Success}" VerticalAlignment="Center" />
+            <TextBlock Text="APPLIED PROFILE" FontSize="10" FontWeight="SemiBold" LetterSpacing="0.8"
+                       Foreground="{DynamicResource Fx.TextFaint}" />
           </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-
-      <TabItem Header="Games">
-        <ScrollViewer>
-          <StackPanel Margin="28,16" Spacing="16" MaxWidth="720" HorizontalAlignment="Stretch">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock Text="Games" FontSize="26" FontWeight="SemiBold" />
-                <TextBlock Text="Discovered executables are cached so mappings keep working while a discovery plugin is offline."
-                           Opacity="0.7" TextWrapping="Wrap" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Content="Refresh games" Click="RefreshGames_OnClick" />
-                <Button Content="New manual game" Click="NewManualGame_OnClick" />
-              </StackPanel>
-            </Grid>
-            <ComboBox ItemsSource="{Binding Games}" SelectedItem="{Binding EditingGame}"
-                      AutomationProperties.Name="Game to inspect or edit"
-                      PlaceholderText="No games have been added or discovered">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:GameCatalogItemViewModel">
-                  <StackPanel>
-                    <TextBlock Text="{Binding DisplayLabel}" />
-                    <TextBlock Text="{Binding Status}" FontSize="11" Opacity="0.65" />
-                  </StackPanel>
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBlock Text="{Binding EditingGame.Status}" Opacity="0.7" TextWrapping="Wrap" />
-            <Border Padding="16" CornerRadius="8"
-                    BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="10">
-                <TextBox Text="{Binding GameName}" AutomationProperties.Name="Manual game name"
-                         PlaceholderText="Game name" IsReadOnly="{Binding !CanEditGame}" />
-                <ListBox x:Name="GameExecutableList" ItemsSource="{Binding DraftGameExecutables}"
-                         SelectedItem="{Binding SelectedGameExecutable}"
-                         AutomationProperties.Name="Game executables" MinHeight="70" />
-                <TextBlock x:Name="GameMatchingNotice" Text="{Binding EditingGame.MatchingNotice}"
-                           IsVisible="{Binding EditingGame.HasAmbiguousExecutables}"
-                           TextWrapping="Wrap" />
-                <StackPanel x:Name="GameEditControls" Spacing="10" IsEnabled="{Binding CanEditGame}">
-                  <Button Content="Add executable…" Click="BrowseGameExecutable_OnClick" HorizontalAlignment="Left" />
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <ComboBox ItemsSource="{Binding DetectedExecutables}"
-                              SelectedItem="{Binding SelectedDetectedExecutable}"
-                              AutomationProperties.Name="Detected running game"
-                              PlaceholderText="Choose a running application" />
-                    <Button Grid.Column="1" Content="Add detected" Click="AddDetectedGameExecutable_OnClick" />
-                  </Grid>
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <TextBox Text="{Binding ManualGameExecutable}"
-                             AutomationProperties.Name="Manual game executable"
-                             PlaceholderText="Enter executable name, for example game.exe" />
-                    <Button Grid.Column="1" Content="Add name" Click="AddManualGameExecutable_OnClick" />
-                  </Grid>
-                  <Button Content="Remove executable" Click="RemoveGameExecutable_OnClick" />
-                  <Button Content="Save" Click="SaveManualGame_OnClick" />
-                </StackPanel>
-                <Button Content="Remove game" Click="RemoveManualGame_OnClick"
-                        IsEnabled="{Binding CanRemoveGame}" HorizontalAlignment="Left" />
-              </StackPanel>
-            </Border>
-            <TextBlock Text="{Binding GameEditorStatus}" Opacity="0.7" TextWrapping="Wrap" />
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-
-      <TabItem Header="Plugins">
-        <ScrollViewer>
-          <StackPanel Margin="28,16" Spacing="18" MaxWidth="760" HorizontalAlignment="Stretch">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock Text="Plugins" FontSize="26" FontWeight="SemiBold" />
-                <TextBlock Text="Official discovery contacts GitHub only when this page opens or you refresh it."
-                           Opacity="0.65" TextWrapping="Wrap" />
-              </StackPanel>
-              <Button Grid.Column="1" Content="Refresh" Click="RefreshPlugins_OnClick" />
-            </Grid>
-            <TextBlock Text="{Binding PluginsStatus}" TextWrapping="Wrap" />
-
-            <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="10">
-                <TextBlock Text="Installed" FontSize="18" FontWeight="SemiBold" />
-                <ItemsControl ItemsSource="{Binding InstalledPlugins}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:InstalledPluginItemViewModel">
-                      <Border Padding="12" Margin="0,0,0,8" CornerRadius="8"
-                              BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="1">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                          <StackPanel Spacing="3">
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding Id}" Opacity="0.65" />
-                            <TextBlock Text="{Binding Version}" Opacity="0.65" />
-                            <TextBlock Text="{Binding Origin}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-                          </StackPanel>
-                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Button Content="Enable" IsEnabled="{Binding CanEnable}"
-                                    CommandParameter="{Binding}" Click="EnablePlugin_OnClick" />
-                            <Button Content="Disable" IsEnabled="{Binding CanDisable}"
-                                    CommandParameter="{Binding}" Click="DisablePlugin_OnClick" />
-                            <Button Content="{Binding UpdateText}" IsVisible="{Binding HasUpdate}"
-                                    CommandParameter="{Binding}" Click="UpdatePlugin_OnClick" />
-                            <Button Content="Configure" IsEnabled="{Binding CanConfigure}"
-                                    CommandParameter="{Binding}" Click="ConfigurePlugin_OnClick" />
-                            <Button Content="Uninstall" CommandParameter="{Binding}" Click="UninstallPlugin_OnClick" />
-                          </StackPanel>
-                        </Grid>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
-
-            <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="10">
-                <TextBlock Text="Official plugins" FontSize="18" FontWeight="SemiBold" />
-                <ItemsControl ItemsSource="{Binding OfficialPlugins}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:OfficialPluginItemViewModel">
-                      <Border Padding="12" Margin="0,0,0,8" CornerRadius="8"
-                              BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="1">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                          <StackPanel Spacing="3">
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding Version}" Opacity="0.65" />
-                            <TextBlock Text="{Binding Contract}" Opacity="0.65" />
-                            <TextBlock Text="{Binding Resources}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding Compatibility}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding Source}" Opacity="0.65" TextWrapping="Wrap" />
-                          </StackPanel>
-                          <Button Grid.Column="1" Content="Download" IsEnabled="{Binding CanInstall}"
-                                  CommandParameter="{Binding}" Click="InstallOfficialPlugin_OnClick"
-                                  VerticalAlignment="Center" />
-                        </Grid>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
-
-            <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="10">
-                <TextBlock Text="Custom plugins" FontSize="18" FontWeight="SemiBold" />
-                <TextBlock Text="Custom plugins are unverified and run with your full user permissions."
-                           TextWrapping="Wrap" />
-                <Button Content="Choose a plugin ZIP…" HorizontalAlignment="Left"
-                        Click="InstallCustomZip_OnClick" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBox PlaceholderText="owner/repo or https://github.com/owner/repo"
-                           Text="{Binding CustomPluginGitHubUrl}" />
-                  <Button Grid.Column="1" Content="Install from GitHub"
-                          Click="InstallCustomGitHub_OnClick" />
-                </Grid>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-      <TabItem Header="Devices" IsEnabled="False" />
-      <TabItem Header="Settings">
-        <ScrollViewer>
-          <StackPanel Margin="28,16" Spacing="18" MaxWidth="720" HorizontalAlignment="Stretch">
-            <TextBlock Text="Settings" FontSize="26" FontWeight="SemiBold" />
-            <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="12">
-                <TextBlock Text="General" FontSize="18" FontWeight="SemiBold" />
-                <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="12">
-                  <TextBlock Text="Close button" VerticalAlignment="Center" />
-                  <ComboBox Grid.Column="1" ItemsSource="{Binding CloseButtonBehaviors}"
-                            AutomationProperties.Name="Close button behavior"
-                            SelectedItem="{Binding CloseButtonBehavior}" />
-                  <TextBlock Grid.Row="1" Text="Start minimized" VerticalAlignment="Center" />
-                  <CheckBox Grid.Row="1" Grid.Column="1" IsChecked="{Binding StartMinimized}"
-                            Content="Hide in the tray after launch" />
-                  <TextBlock Grid.Row="2" Text="Start with Windows" VerticalAlignment="Center" />
-                  <CheckBox x:Name="StartWithWindowsCheckBox" Grid.Row="2" Grid.Column="1"
-                            Content="Start in the tray when I sign in" IsEnabled="False"
-                            IsCheckedChanged="StartWithWindows_OnCheckedChanged" />
-                </Grid>
-                <TextBlock x:Name="StartupStatusText" TextWrapping="Wrap" />
-                <TextBlock Text="Start with Windows changes take effect immediately. Start minimized controls ordinary launches."
-                           Opacity="0.65" TextWrapping="Wrap" />
-                <CheckBox x:Name="IncludeBetaPluginsCheckBox" IsChecked="{Binding IncludeBetaPlugins}" Content="Include beta plugins"
-                          AutomationProperties.Name="Include beta plugins" />
-              </StackPanel>
-            </Border>
-            <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="12">
-                <TextBlock Text="Appearance" FontSize="18" FontWeight="SemiBold" />
-                <CheckBox IsChecked="{Binding ShowProfileChangePopup}" Content="Show profile change pop-up" />
-                <Grid ColumnDefinitions="180,*" ColumnSpacing="12">
-                  <TextBlock Text="Theme" VerticalAlignment="Center" />
-                  <ComboBox Grid.Column="1" ItemsSource="{Binding ApplicationThemes}"
-                            AutomationProperties.Name="Application theme"
-                            SelectedItem="{Binding ApplicationTheme}"
-                            SelectionChanged="ApplicationTheme_OnSelectionChanged" />
-                </Grid>
-              </StackPanel>
-            </Border>
-            <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="12">
-                <TextBlock Text="Diagnostics" FontSize="18" FontWeight="SemiBold" />
-                <Button x:Name="AboutButton" Content="About FocusRGB" Click="About_OnClick" />
-                <CheckBox IsChecked="{Binding VerboseLogging}"
-                          Content="Enable basic diagnostic logging" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Open settings folder" Click="OpenSettingsFolder_OnClick" />
-                  <Button Content="Open logs folder" Click="OpenLogsFolder_OnClick" />
-                  <Button Content="Export diagnostics…" Click="ExportDiagnostics_OnClick" />
-                </StackPanel>
-                <TextBlock Text="Diagnostic exports contain application metadata only. Raw logs, profiles, mappings, and paths are omitted to protect secrets."
-                           Opacity="0.65" TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
-            <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
-              <StackPanel Spacing="10">
-                <TextBlock Text="Local MCP" FontSize="18" FontWeight="SemiBold" />
-                <CheckBox x:Name="McpEnabledCheckBox" Content="Enable local MCP tools"
-                          Click="McpEnabled_OnClick" />
-                <TextBlock x:Name="McpStatusText" TextWrapping="Wrap" Opacity="0.65" />
-                <TextBlock Text="Off means no local pipe. MCP cannot change this switch."
-                           TextWrapping="Wrap" Opacity="0.65" />
-              </StackPanel>
-            </Border>
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock Text="{Binding ApplicationSettingsStatus}" TextWrapping="Wrap" />
-                <TextBlock Text="Unsaved draft" IsVisible="{Binding IsApplicationSettingsDirty}"
-                           Foreground="#FBBF24" FontWeight="SemiBold" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Content="Cancel" Click="CancelApplicationSettings_OnClick" />
-                <Button Content="Save" Click="SaveApplicationSettings_OnClick" />
-              </StackPanel>
-            </Grid>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-    </TabControl>
+          <TextBlock Text="{Binding AppliedProfileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+    </Grid>
   </Grid>
-</Window>
+</local:ChromeWindow>

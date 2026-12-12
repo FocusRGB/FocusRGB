@@ -8,7 +8,7 @@ using FocusRgb.App.Plugins;
 
 namespace FocusRgb.App
 {
-    public sealed partial class PluginSettingsWindow : Window
+    public sealed partial class PluginSettingsWindow : ChromeWindow
     {
         private static JsonSerializerOptions IndentedJson { get; } = new() { WriteIndented = true };
         private readonly Dictionary<string, Control> _editors = new(StringComparer.Ordinal);
@@ -69,7 +69,7 @@ namespace FocusRgb.App
                 var group = new StackPanel { Spacing = 4 };
                 group.Children.Add(new TextBlock { Text = SafeDisplayText(field.DisplayName), FontWeight = Avalonia.Media.FontWeight.SemiBold });
                 if (!string.IsNullOrWhiteSpace(field.Description))
-                    group.Children.Add(new TextBlock { Text = SafeDisplayText(field.Description), Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                    group.Children.Add(new TextBlock { Text = SafeDisplayText(field.Description), Classes = { "caption" } });
                 var editor = CreateEditor(field, values[field.Id]);
                 editor.Name = $"PluginSetting_{field.Id}";
                 group.Children.Add(editor);

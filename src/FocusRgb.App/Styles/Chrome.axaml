@@ -1,0 +1,173 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:local="using:FocusRgb.App">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <!-- Frameless application window: our own title bar and caption buttons replace the native ones. -->
+      <ControlTheme x:Key="{x:Type local:ChromeWindow}" TargetType="local:ChromeWindow">
+        <Setter Property="Background" Value="{DynamicResource Fx.Bg}" />
+        <Setter Property="Foreground" Value="{DynamicResource Fx.Text}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border x:Name="PART_Root" Background="{TemplateBinding Background}"
+                    BorderBrush="{DynamicResource Fx.BorderStrong}" BorderThickness="1"
+                    Padding="{TemplateBinding OffScreenMargin}">
+              <VisualLayerManager>
+                <Grid RowDefinitions="Auto,*">
+                  <Border x:Name="PART_TitleBar" Height="44" Background="{DynamicResource Fx.TitleBar}"
+                          BorderBrush="{DynamicResource Fx.Border}" BorderThickness="0,0,0,1"
+                          chrome:WindowDecorationProperties.ElementRole="TitleBar">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                      <Border Width="22" Height="22" Margin="14,0,10,0" CornerRadius="7"
+                              Background="{DynamicResource Fx.Brand}" IsHitTestVisible="False">
+                        <Viewbox Width="14" Height="14">
+                          <Canvas Width="24" Height="24">
+                            <Path Fill="White" Data="M8 5h10v3H11.2v3.2H17v3h-5.8V19H8z" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                      <TextBlock Grid.Column="1" Text="{TemplateBinding Title}" VerticalAlignment="Center"
+                                 FontWeight="SemiBold" FontSize="13" IsHitTestVisible="False" />
+                      <ContentPresenter Grid.Column="3" Content="{TemplateBinding TitleBarContent}"
+                                        VerticalAlignment="Center" Margin="0,0,10,0" />
+                      <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0"
+                                  VerticalAlignment="Center"
+                                  chrome:WindowDecorationProperties.ElementRole="User">
+                        <Button x:Name="PART_MinimizeButton" Classes="ghost caption"
+                                IsVisible="{TemplateBinding ShowMinimizeButton}"
+                                AutomationProperties.Name="Minimize">
+                          <local:FxIcon Data="{DynamicResource Icon.Minimize}" Width="14" Height="14" />
+                        </Button>
+                        <Button x:Name="PART_MaximizeButton" Classes="ghost caption"
+                                IsVisible="{TemplateBinding CanResize}"
+                                AutomationProperties.Name="Maximize or restore">
+                          <Panel>
+                            <local:FxIcon x:Name="PART_MaximizeIcon" Data="{DynamicResource Icon.Maximize}" Width="14" Height="14" />
+                            <local:FxIcon x:Name="PART_RestoreIcon" Data="{DynamicResource Icon.Restore}" Width="14" Height="14" IsVisible="False" />
+                          </Panel>
+                        </Button>
+                        <Button x:Name="PART_CloseButton" Classes="ghost caption close"
+                                AutomationProperties.Name="Close">
+                          <local:FxIcon Data="{DynamicResource Icon.Close}" Width="14" Height="14" />
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <ContentPresenter Grid.Row="1" x:Name="PART_ContentPresenter"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </Grid>
+              </VisualLayerManager>
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:maximized /template/ Border#PART_Root">
+          <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="^:maximized /template/ local|FxIcon#PART_MaximizeIcon">
+          <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:maximized /template/ local|FxIcon#PART_RestoreIcon">
+          <Setter Property="IsVisible" Value="True" />
+        </Style>
+      </ControlTheme>
+
+      <!-- Sidebar navigation: a TabControl whose strip is a left rail of icon + label items. -->
+      <ControlTheme x:Key="Fx.NavItem" TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource Fx.TextMuted}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border x:Name="PART_Root" Background="Transparent" CornerRadius="10" Padding="14,0">
+              <Grid ColumnDefinitions="Auto,*">
+                <Border x:Name="PART_Marker" Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left"
+                        Margin="-14,0,0,0" Background="{DynamicResource Fx.Brand}" IsVisible="False" />
+                <local:FxIcon x:Name="PART_Icon" Data="{TemplateBinding Tag}" Width="18" Height="18"
+                              VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ContentPresenter Grid.Column="1" x:Name="PART_ContentPresenter"
+                                  Content="{TemplateBinding Header}"
+                                  ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                  VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#PART_Root">
+          <Setter Property="Background" Value="{DynamicResource Fx.SurfaceHover}" />
+        </Style>
+        <Style Selector="^:pointerover">
+          <Setter Property="Foreground" Value="{DynamicResource Fx.Text}" />
+        </Style>
+        <Style Selector="^:selected">
+          <Setter Property="Foreground" Value="{DynamicResource Fx.Text}" />
+        </Style>
+        <Style Selector="^:selected /template/ Border#PART_Root">
+          <Setter Property="Background" Value="{DynamicResource Fx.AccentSoft}" />
+        </Style>
+        <Style Selector="^:selected /template/ Border#PART_Marker">
+          <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:selected /template/ local|FxIcon#PART_Icon">
+          <Setter Property="Foreground" Value="{DynamicResource Fx.AccentText}" />
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_Root">
+          <Setter Property="BorderBrush" Value="{DynamicResource Fx.Accent}" />
+          <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="^:disabled">
+          <Setter Property="Opacity" Value="0.4" />
+        </Style>
+      </ControlTheme>
+
+      <ControlTheme x:Key="Fx.SidebarTabControl" TargetType="TabControl">
+        <Setter Property="ItemsPanel">
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Vertical" Spacing="2" />
+          </ItemsPanelTemplate>
+        </Setter>
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Grid ColumnDefinitions="232,*">
+              <Border Background="{DynamicResource Fx.Sidebar}" BorderBrush="{DynamicResource Fx.Border}"
+                      BorderThickness="0,0,1,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <ItemsPresenter x:Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"
+                                  Margin="16,16,16,96" />
+                </ScrollViewer>
+              </Border>
+              <ContentPresenter Grid.Column="1" x:Name="PART_SelectedContentHost"
+                                Content="{TemplateBinding SelectedContent}"
+                                ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+            </Grid>
+          </ControlTemplate>
+        </Setter>
+      </ControlTheme>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Button.caption">
+    <Setter Property="MinWidth" Value="38" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Width" Value="38" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Foreground" Value="{DynamicResource Fx.TextMuted}" />
+  </Style>
+  <Style Selector="Button.caption:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource Fx.Text}" />
+  </Style>
+  <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#E5484D" />
+  </Style>
+  <Style Selector="Button.caption.close:pointerover">
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+</Styles>

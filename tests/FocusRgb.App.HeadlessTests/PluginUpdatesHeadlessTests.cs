@@ -34,6 +34,12 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.DoesNotContain(buttons, button => Equals(button.Content, "Install")
                     && button.CommandParameter is OfficialPluginItemViewModel);
                 Assert.DoesNotContain(viewModel.OfficialPlugins, item => item.Id == "installed");
+                var skeleton = window.FindControl<StackPanel>("OfficialPluginsSkeleton")!;
+                Assert.False(skeleton.IsVisible);
+                viewModel.IsOfficialPluginsLoading = true;
+                Assert.True(skeleton.IsVisible);
+                viewModel.IsOfficialPluginsLoading = false;
+                Assert.False(skeleton.IsVisible);
             }
             finally
             {

@@ -30,9 +30,10 @@ namespace FocusRgb.App
             Background = Brushes.Transparent;
             TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
             Transitions = new Transitions { new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(150) } };
-            var panel = new Border { Padding = new Thickness(18), CornerRadius = new CornerRadius(12), Child = _message };
-            panel.Bind(BackgroundProperty, this.GetResourceObservable("ThemeControlMidBrush"));
-            _message.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("ThemeForegroundBrush"));
+            var panel = new Border { Padding = new Thickness(20, 14), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Child = _message };
+            panel.Bind(Border.BackgroundProperty, this.GetResourceObservable("Fx.Surface"));
+            panel.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Fx.BorderStrong"));
+            _message.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("Fx.Text"));
             Content = panel;
             AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Polite);
             _timer.Tick += (_, _) =>

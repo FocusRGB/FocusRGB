@@ -17,7 +17,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var toggle = window.FindControl<CheckBox>("IncludeBetaPluginsCheckBox")!;
+                var toggle = window.FindControl<ToggleSwitch>("IncludeBetaPluginsCheckBox")!;
                 Assert.True(toggle.IsChecked);
                 toggle.IsChecked = false;
                 Assert.False(viewModel.IncludeBetaPlugins);

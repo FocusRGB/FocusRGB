@@ -16,7 +16,7 @@ using FocusRgb.Platform.Windows;
 namespace FocusRgb.App
 {
     /// <summary>Hosts persisted local state and minimizes to the tray while the runtime continues.</summary>
-    public sealed partial class MainWindow : Window
+    public sealed partial class MainWindow : ChromeWindow
     {
         private static readonly DataFormat<MappingEditorItemViewModel> MappingFormat =
             DataFormat.CreateInProcessFormat<MappingEditorItemViewModel>("FocusRGB.Mapping");
@@ -200,11 +200,14 @@ namespace FocusRgb.App
             if (Application.Current is not App app || !ViewModel.BeginPluginAction()) return;
             try
             {
+                ViewModel.IsOfficialPluginsLoading = true;
                 ViewModel.ReportPluginAction(refresh ? "Refreshing official plugins…" : "Loading plugins…");
                 await app.LoadPluginPageAsync(refresh);
+                ViewModel.IsOfficialPluginsLoading = false;
             }
             catch (Exception exception)
             {
+                ViewModel.IsOfficialPluginsLoading = false;
                 ViewModel.ReportPluginAction($"Could not load plugins: {exception.Message}");
             }
             finally
@@ -491,7 +494,7 @@ namespace FocusRgb.App
             Control content,
             string confirmText)
         {
-            var confirm = new Button { Content = confirmText };
+            var confirm = new Button { Content = confirmText, Classes = { "primary" } };
             var cancel = new Button { Content = "Cancel" };
             var buttons = new StackPanel
             {
@@ -500,14 +503,16 @@ namespace FocusRgb.App
                 Spacing = 8,
                 Children = { cancel, confirm }
             };
-            var window = new Window
+            var window = new ChromeWindow
             {
                 Title = title,
                 Width = 560,
                 SizeToContent = SizeToContent.Height,
                 MaxHeight = 620,
+                CanResize = false,
+                ShowMinimizeButton = false,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new StackPanel { Margin = new Thickness(20), Spacing = 16, Children = { content, buttons } }
+                Content = new StackPanel { Margin = new Thickness(24), Spacing = 20, Children = { content, buttons } }
             };
             confirm.Click += (_, _) => window.Close(true);
             cancel.Click += (_, _) => window.Close(false);
@@ -572,15 +577,15 @@ namespace FocusRgb.App
         private async void About_OnClick(object? sender, RoutedEventArgs e) =>
             await RunUiActionAsync(async () =>
             {
-                var close = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right };
-                var dialog = new Window
+                var close = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, Classes = { "primary" } };
+                var dialog = new ChromeWindow
                 {
-                    Title = "About FocusRGB", Width = 360, Height = 180, CanResize = false,
+                    Title = "About FocusRGB", Width = 380, SizeToContent = SizeToContent.Height, CanResize = false, ShowMinimizeButton = false,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner,
                     Content = new StackPanel
                     {
-                        Margin = new Thickness(20), Spacing = 16,
-                        Children = { new TextBlock { Text = ApplicationVersion.DisplayName }, close }
+                        Margin = new Thickness(24), Spacing = 20,
+                        Children = { new TextBlock { Text = "FocusRGB", Classes = { "h1" } }, new TextBlock { Text = ApplicationVersion.DisplayName, Classes = { "sub" } }, close }
                     }
                 };
                 close.Click += (_, _) => dialog.Close();

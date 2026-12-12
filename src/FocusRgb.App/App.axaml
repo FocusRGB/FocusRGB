@@ -3,6 +3,15 @@
              x:Class="FocusRgb.App.App"
              RequestedThemeVariant="Default">
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#7C5CFF" RegionColor="#0A0C11" />
+        <ColorPaletteResources x:Key="Light" Accent="#6A45F5" RegionColor="#F3F4F8" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://FocusRGB/Styles/Tokens.axaml" />
+    <StyleInclude Source="avares://FocusRGB/Styles/Icons.axaml" />
+    <StyleInclude Source="avares://FocusRGB/Styles/Controls.axaml" />
+    <StyleInclude Source="avares://FocusRGB/Styles/Chrome.axaml" />
   </Application.Styles>
 </Application>

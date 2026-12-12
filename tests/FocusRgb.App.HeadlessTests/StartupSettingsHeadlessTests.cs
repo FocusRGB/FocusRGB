@@ -21,7 +21,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var toggle = window.FindControl<CheckBox>("StartWithWindowsCheckBox")!;
+                var toggle = window.FindControl<ToggleSwitch>("StartWithWindowsCheckBox")!;
                 Assert.True(toggle.IsEnabled);
                 Assert.False(toggle.IsChecked);
                 toggle.IsChecked = true;
@@ -54,7 +54,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var toggle = window.FindControl<CheckBox>("StartWithWindowsCheckBox")!;
+                var toggle = window.FindControl<ToggleSwitch>("StartWithWindowsCheckBox")!;
                 toggle.IsChecked = true;
                 Assert.False(toggle.IsChecked);
                 Assert.False(toggle.IsEnabled);

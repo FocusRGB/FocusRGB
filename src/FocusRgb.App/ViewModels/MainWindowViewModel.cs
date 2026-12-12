@@ -71,6 +71,7 @@ namespace FocusRgb.App.ViewModels
         private string _gameEditorStatus = "Manual and discovered games are stored locally.";
         private string _customPluginGitHubUrl = "";
         private int _pluginActionPending;
+        private bool _isOfficialPluginsLoading;
         private IReadOnlyList<OfficialPluginListing> _officialPluginCatalog = [];
         private IReadOnlyList<InstalledPluginInfo> _installedPluginInventory = [];
         private Func<OfficialPluginListing, bool> _isPluginCached = _ => false;
@@ -318,6 +319,7 @@ namespace FocusRgb.App.ViewModels
         public string PluginsStatus { get => _pluginsStatus; private set => Set(ref _pluginsStatus, value); }
         public string CustomPluginGitHubUrl { get => _customPluginGitHubUrl; set => Set(ref _customPluginGitHubUrl, value); }
         public bool IsPluginActionPending => Volatile.Read(ref _pluginActionPending) != 0;
+        public bool IsOfficialPluginsLoading { get => _isOfficialPluginsLoading; set => Set(ref _isOfficialPluginsLoading, value); }
         public IReadOnlyList<string> EnabledPluginIds => _settings.Plugins!.Enabled!.ToArray();
         public bool ShouldMinimizeOnClose => CanMinimizeToTray
             && _settings.Application!.CloseButtonBehavior == "minimize-to-tray";

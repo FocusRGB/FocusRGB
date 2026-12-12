@@ -271,11 +271,13 @@ namespace FocusRgb.App
 
         private void ShowStartupError(IClassicDesktopStyleApplicationLifetime desktop, string message)
         {
-            var errorWindow = new Window
+            var errorWindow = new ChromeWindow
             {
                 Title = "FocusRGB startup error",
                 Width = 520,
-                Height = 180,
+                Height = 220,
+                CanResize = false,
+                ShowMinimizeButton = false,
                 Content = new TextBlock { Text = message, Margin = new Thickness(24), TextWrapping = Avalonia.Media.TextWrapping.Wrap }
             };
             _startupErrorWindow = errorWindow;

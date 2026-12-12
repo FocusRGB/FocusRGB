@@ -1,24 +1,26 @@
-<Window xmlns="https://github.com/avaloniaui"
+<local:ChromeWindow xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:FocusRgb.App"
         x:Class="FocusRgb.App.PluginSettingsWindow"
-        Width="560" Height="620" MinWidth="440" MinHeight="420"
+        Width="560" Height="640" MinWidth="440" MinHeight="440"
+        ShowMinimizeButton="False"
         WindowStartupLocation="CenterOwner"
         Title="Plugin settings">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="24" RowSpacing="16">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="28,24,28,24" RowSpacing="18">
     <StackPanel Spacing="4">
-      <TextBlock Name="PluginNameText" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Name="PluginDetailsText" Opacity="0.7" TextWrapping="Wrap" />
+      <TextBlock Name="PluginNameText" Classes="h1" />
+      <TextBlock Name="PluginDetailsText" Classes="sub" />
     </StackPanel>
     <ScrollViewer Grid.Row="1">
-      <StackPanel Name="FieldsPanel" Spacing="14" />
+      <StackPanel Name="FieldsPanel" Spacing="16" Margin="0,0,12,0" />
     </ScrollViewer>
-    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" RowSpacing="10">
-      <TextBlock Name="StatusText" TextWrapping="Wrap" />
-      <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-        <Button Name="ResetButton" Content="Reset to defaults" Click="Reset_OnClick" />
-        <Button Content="Cancel" Click="Cancel_OnClick" />
-        <Button Name="SaveButton" Content="Save" Click="Save_OnClick" />
-      </StackPanel>
+    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" RowSpacing="12">
+      <TextBlock Name="StatusText" TextWrapping="Wrap" Classes="sub" />
+      <UniformGrid Grid.Row="1" Rows="1" ColumnSpacing="8" HorizontalAlignment="Right">
+        <Button Name="ResetButton" Content="Reset to defaults" HorizontalAlignment="Stretch" Click="Reset_OnClick" />
+        <Button Content="Cancel" HorizontalAlignment="Stretch" Click="Cancel_OnClick" />
+        <Button Name="SaveButton" Content="Save" Classes="primary" HorizontalAlignment="Stretch" Click="Save_OnClick" />
+      </UniformGrid>
     </Grid>
   </Grid>
-</Window>
+</local:ChromeWindow>
