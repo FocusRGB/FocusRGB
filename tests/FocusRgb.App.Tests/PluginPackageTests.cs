@@ -87,11 +87,14 @@ namespace FocusRgb.App.Tests
         [Theory]
         [InlineData("0.1", false)]
         [InlineData("1.0", true)]
+        [InlineData("1.1", true)]
         [InlineData("1.2", true)]
+        [InlineData("1.4", true)]
+        [InlineData("1.5", false)]
         [InlineData("1.3", false)]
         [InlineData("2.0", false)]
         public void IsContractCompatible_UsesMajorAndHostMinor(string pluginVersion, bool expected) =>
-            Assert.Equal(expected, PluginPackage.IsContractCompatible(pluginVersion, 1, 2));
+            Assert.Equal(expected, PluginPackage.IsContractCompatible(pluginVersion, 1, 4));
 
         [Theory]
         [InlineData("version")]

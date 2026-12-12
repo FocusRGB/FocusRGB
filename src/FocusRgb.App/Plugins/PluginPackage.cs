@@ -159,7 +159,7 @@ namespace FocusRgb.App.Plugins
         internal static bool IsContractCompatible(string? version, int hostMajor, int hostMinor)
         {
             if (!TryContractVersion(version, out var major, out var minor)) return false;
-            return major == hostMajor && minor <= hostMinor;
+            return major == hostMajor && minor <= hostMinor && (major, minor) != (1, 3);
         }
 
         private static bool IsContractAtLeast(string? version, int requiredMajor, int requiredMinor) =>
