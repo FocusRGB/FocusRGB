@@ -84,8 +84,6 @@ namespace FocusRgb.App.ViewModels
         public string Position => Current?.Placement is { } p
             ? $"{CanvasGrid.Pixel(p.X):0}, {CanvasGrid.Pixel(p.Y):0}" : "";
         public string Rotation => $"{Current?.Placement?.Rotation:0.##}°";
-        public string ScaleX => $"{Current?.Placement?.ScaleX:0.###}";
-        public string ScaleY => $"{Current?.Placement?.ScaleY:0.###}";
 
         public NativeLayout? Selected
         {
@@ -270,13 +268,12 @@ namespace FocusRgb.App.ViewModels
             }
         }
 
-        public void Transform(double dx = 0, double dy = 0, double angle = 0, double x = 1, double y = 1)
+        public void Transform(double dx = 0, double dy = 0, double angle = 0)
         {
             if (Current is { Excluded: false, Placement: { } p } strip)
             {
-                var next = new Placement(p.X + dx, p.Y + dy, (p.Rotation + angle) % 360, p.ScaleX * x, p.ScaleY * y);
-                if (next.ScaleX > 0 && next.ScaleY > 0 && double.IsFinite(next.ScaleX) && double.IsFinite(next.ScaleY)
-                    && double.IsFinite(next.X) && double.IsFinite(next.Y))
+                var next = p with { X = p.X + dx, Y = p.Y + dy, Rotation = (p.Rotation + angle) % 360 };
+                if (double.IsFinite(next.X) && double.IsFinite(next.Y) && double.IsFinite(next.Rotation))
                 {
                     Replace(strip with { Placement = next });
                 }
@@ -285,10 +282,6 @@ namespace FocusRgb.App.ViewModels
 
         public void RotateLeft() => Transform(angle: -5);
         public void RotateRight() => Transform(angle: 5);
-        public void ShrinkX() => Transform(x: 1 / 1.1);
-        public void GrowX() => Transform(x: 1.1);
-        public void ShrinkY() => Transform(y: 1 / 1.1);
-        public void GrowY() => Transform(y: 1.1);
 
         public void ToggleGrid()
         {

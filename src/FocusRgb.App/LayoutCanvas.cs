@@ -266,8 +266,6 @@ namespace FocusRgb.App
                 case Key.Down: editor.Transform(dy: step); break;
                 case Key.Q: editor.RotateLeft(); break;
                 case Key.E: editor.RotateRight(); break;
-                case Key.X: editor.Transform(x: e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 / 1.1 : 1.1); break;
-                case Key.Y: editor.Transform(y: e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 1 / 1.1 : 1.1); break;
                 case Key.R: editor.Reverse(); break;
                 case Key.Add:
                 case Key.OemPlus: editor.ZoomIn(); break;

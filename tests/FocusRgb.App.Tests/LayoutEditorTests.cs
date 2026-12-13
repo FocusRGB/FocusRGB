@@ -26,7 +26,7 @@ namespace FocusRgb.App.Tests
         {
             var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
             editor.Effect = editor.Effects[4];
-            editor.Transform(dx: 0.006, angle: 17, x: 0.36);
+            editor.Transform(dx: 0.006, angle: 17);
             editor.Reverse();
             var continuous = editor.Frame!.Samples;
             editor.ToggleGrid();
@@ -56,7 +56,7 @@ namespace FocusRgb.App.Tests
             editor.Effect = editor.Effects[3];
             var color = editor.Frame.Samples[0].Color;
             Assert.NotEqual(samples[0].Color, color);
-            editor.Transform(dx: 0.1, angle: 45, x: 2, y: 0.3);
+            editor.Transform(dx: 0.1, angle: 45);
             Assert.NotEqual(color, editor.Frame.Samples[0].Color);
             var placement = editor.Current!.Placement;
             editor.Reverse();

@@ -187,12 +187,18 @@ namespace FocusRgb.App.HeadlessTests
                 window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
                 Assert.True(editor.Current.Placement.X > moved.X);
                 window.KeyPress(Key.E, RawInputModifiers.None, PhysicalKey.E, null);
-                window.KeyPress(Key.X, RawInputModifiers.None, PhysicalKey.X, null);
-                window.KeyPress(Key.Y, RawInputModifiers.Shift, PhysicalKey.Y, null);
+                var rotated = editor.Current.Placement;
+                Assert.Equal(5, rotated.Rotation);
+                Assert.Equal(initial.Placement.ScaleX, rotated.ScaleX);
+                Assert.Equal(initial.Placement.ScaleY, rotated.ScaleY);
+                foreach (var modifiers in new[] { RawInputModifiers.None, RawInputModifiers.Shift })
+                {
+                    window.KeyPress(Key.X, modifiers, PhysicalKey.X, null);
+                    Assert.Equal(rotated, editor.Current.Placement);
+                    window.KeyPress(Key.Y, modifiers, PhysicalKey.Y, null);
+                    Assert.Equal(rotated, editor.Current.Placement);
+                }
                 window.KeyPress(Key.R, RawInputModifiers.None, PhysicalKey.R, null);
-                Assert.Equal(5, editor.Current.Placement.Rotation);
-                Assert.True(editor.Current.Placement.ScaleX > moved.ScaleX);
-                Assert.True(editor.Current.Placement.ScaleY < moved.ScaleY);
                 Assert.True(editor.Reversed);
                 Assert.Same(initial.Leds, editor.Current.Leds);
                 window.UnsavedChangesPrompt = () => Task.FromResult(UnsavedChangesChoice.Cancel);
@@ -215,7 +221,7 @@ namespace FocusRgb.App.HeadlessTests
         {
             var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
             editor.Effect = editor.Effects[4];
-            editor.Transform(dx: 0.006, angle: 17, x: 0.7);
+            editor.Transform(dx: 0.006, angle: 17);
             var canvas = new LayoutCanvas { DataContext = editor };
             var window = new Window { Content = canvas, Width = 600, Height = 600 };
             window.Show();

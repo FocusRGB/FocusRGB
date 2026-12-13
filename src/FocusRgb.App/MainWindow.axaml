@@ -318,24 +318,12 @@
                     <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding Rotation}" />
                     <Button Grid.Column="3" x:Name="RotateRight" Content="+" Command="{Binding RotateRight}" />
                   </Grid>
-                  <Grid ColumnDefinitions="*,Auto,48,Auto" ColumnSpacing="3">
-                    <TextBlock VerticalAlignment="Center" Text="Scale X" />
-                    <Button Grid.Column="1" Content="&#x2212;" Command="{Binding ShrinkX}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding ScaleX}" />
-                    <Button Grid.Column="3" x:Name="GrowX" Content="+" Command="{Binding GrowX}" />
-                  </Grid>
-                  <Grid ColumnDefinitions="*,Auto,48,Auto" ColumnSpacing="3">
-                    <TextBlock VerticalAlignment="Center" Text="Scale Y" />
-                    <Button Grid.Column="1" Content="&#x2212;" Command="{Binding ShrinkY}" />
-                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding ScaleY}" />
-                    <Button Grid.Column="3" x:Name="GrowY" Content="+" Command="{Binding GrowY}" />
-                  </Grid>
                 </StackPanel>
               </StackPanel>
             </ScrollViewer>
           </Grid>
           <StackPanel Grid.Row="3" Spacing="3">
-            <TextBlock Text="Drag or use arrows to move. Q/E rotate, X/Y stretch, Shift+X/Y compress, R reverses. Wheel or +/- zooms."
+            <TextBlock Text="Drag or use arrows to move. Q/E rotate, R reverses. Wheel or +/- zooms."
                        TextWrapping="Wrap" Opacity="0.75" FontSize="12" />
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" MinHeight="20">
               <TextBlock Text="Unsaved layout" IsVisible="{Binding IsDirty}" Foreground="#FBBF24" />
