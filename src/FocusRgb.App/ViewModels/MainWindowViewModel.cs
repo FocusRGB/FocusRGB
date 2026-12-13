@@ -64,7 +64,7 @@ namespace FocusRgb.App.ViewModels
         private int _notificationDurationSeconds = 3;
         private bool _includeBetaPlugins;
         private readonly NativeLayoutsDocument _layouts;
-        private string _lightingSource = "External provider";
+        private bool _builtInDraft;
         private string _switchingSpeed = "Normal (750 ms)";
         private bool _isApplicationSettingsDirty;
         private int _settingsSavePending;
@@ -103,6 +103,7 @@ namespace FocusRgb.App.ViewModels
             _selectedProfile = selectedProfile;
             MappingEditor = mappingEditor;
             _settings = settings;
+            RefreshLightingSources();
             _gameCatalog = gameCatalog;
             _selectionState = selectionState;
             _applicationState = applicationState;
@@ -372,12 +373,32 @@ namespace FocusRgb.App.ViewModels
         }
         public bool SavedIncludeBetaPlugins =>
             (_applicationState?.Current.Settings ?? _settings).Application?.IncludeBetaPlugins ?? ApplicationVersion.IsPrerelease;
-        public IReadOnlyList<string> LightingSources { get; } = ["External provider", "FocusRGB Built-in"];
+        public ObservableCollection<string> LightingSources { get; } = ["External provider", "FocusRGB Built-in"];
         public string LightingSource
         {
-            get => _lightingSource;
-            set => SetApplicationSettingsDraft(ref _lightingSource, value);
+            get => LightingSources[_builtInDraft ? 1 : 0];
+            set
+            {
+                if (value is not null)
+                {
+                    SetApplicationSettingsDraft(ref _builtInDraft, value == LightingSources[1]);
+                }
+            }
         }
+
+        private void RefreshLightingSources()
+        {
+            var pluginId = TemplateFor(SelectedProfile.Id).Bindings?.FirstOrDefault()?.Plugin;
+            var label = string.IsNullOrWhiteSpace(pluginId) ? "External provider" : PluginInventory.DisplayNameFor(pluginId);
+            if (LightingSources[0] == label)
+            {
+                return;
+            }
+
+            LightingSources[0] = label;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LightingSource)));
+        }
+
         public bool IsBuiltIn => _settings.Application!.LightingSource == "built-in";
 
         public IReadOnlyList<string> SwitchingSpeeds { get; } = ["Fast (300 ms)", "Normal (750 ms)", "Smooth (2000 ms)"];
@@ -576,7 +597,7 @@ namespace FocusRgb.App.ViewModels
             if (!BeginSettingsSave()) return false;
             try
             {
-                var sourceChanged = IsBuiltIn != (LightingSource == LightingSources[1]);
+                var sourceChanged = IsBuiltIn != _builtInDraft;
                 if (sourceChanged && IsProfileDirty)
                 {
                     ApplicationSettingsStatus = "Save or cancel the profile draft before changing lighting source.";
@@ -597,7 +618,7 @@ namespace FocusRgb.App.ViewModels
                         AdditionalProperties = _settings.Application!.Notification?.AdditionalProperties
                     },
                     IncludeBetaPlugins = IncludeBetaPlugins,
-                    LightingSource = LightingSource == LightingSources[1] ? "built-in" : "external",
+                    LightingSource = _builtInDraft ? "built-in" : "external",
                     SwitchingSpeed = SwitchingSpeed.Split(' ')[0].ToLowerInvariant(),
                     AdditionalProperties = _settings.Application!.AdditionalProperties
                 };
@@ -1647,6 +1668,7 @@ namespace FocusRgb.App.ViewModels
         private void NotifyStateChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            RefreshLightingSources();
             if (propertyName is nameof(IsManual))
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAutomatic)));

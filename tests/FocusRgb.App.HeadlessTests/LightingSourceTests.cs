@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using FocusRgb.App.ViewModels;
+using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Rendering;
@@ -12,6 +13,42 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class LightingSourceTests
     {
+        [AvaloniaFact]
+        public void LightingSource_TracksSelectedProviderWithoutChangingDraft_WhenProfileChanges()
+        {
+            var settings = SettingsJson.LoadDefaults().Settings!;
+            var profile = settings.Profiles![1];
+            profile.Bindings![0] = new BindingSettings
+            {
+                Id = "main",
+                Plugin = "other-output",
+                RenderingAuthority = "provider",
+                DeviceScope = profile.Bindings[0].DeviceScope,
+                Effect = profile.Bindings[0].Effect
+            };
+            var model = MainWindowViewModel.CreatePreview(settings);
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var source = window.FindControl<ComboBox>("LightingSourcePicker")!;
+                model.SelectedProfile = model.Profiles[1];
+                Assert.Equal("other-output", source.SelectedItem);
+                Assert.False(model.IsApplicationSettingsDirty);
+                source.SelectedIndex = 1;
+                model.SelectedProfile = model.Profiles[0];
+                Assert.Equal("FocusRGB Built-in", source.SelectedItem);
+                Assert.True(model.IsApplicationSettingsDirty);
+                model.CancelApplicationSettings();
+                Assert.Equal("SignalRGB", source.SelectedItem);
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
         [AvaloniaFact]
         public async Task Settings_DeactivatesAndRaisesStillRunningNotice_WhenBuiltInSourceIsSaved()
         {
@@ -34,7 +71,7 @@ namespace FocusRgb.App.HeadlessTests
             Assert.Equal("signalrgb", notice);
             Assert.Contains("Rendered offline", model.RuntimeStatusMessage);
             Assert.NotNull(sink.Latest);
-            model.LightingSource = "External provider";
+            model.LightingSource = "SignalRGB";
             Assert.True(await model.SaveApplicationSettingsAsync(token));
             Assert.Equal(["apply", "release", "deactivate", "apply"], gateway.Calls);
             Assert.Null(sink.Latest);
@@ -93,7 +130,7 @@ namespace FocusRgb.App.HeadlessTests
             try
             {
                 var source = window.FindControl<ComboBox>("LightingSourcePicker")!;
-                Assert.Equal("External provider", source.SelectedItem);
+                Assert.Equal("SignalRGB", source.SelectedItem);
                 source.SelectedIndex = 1;
                 Assert.False(model.IsBuiltIn);
                 model.CancelApplicationSettings();
