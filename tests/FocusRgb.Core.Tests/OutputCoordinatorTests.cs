@@ -542,7 +542,7 @@ namespace FocusRgb.Core.Tests
             Assert.Equal(confirmed, coordinator.CurrentOutput is null);
             Assert.Equal(!confirmed, status.Pending.Any(p => p.ReasonCode == "release-unconfirmed"));
             Assert.Equal(confirmed ? 1 : 0, notices);
-            Assert.Equal(30, sink.Latest!.Samples.Length);
+            Assert.Equal(106, sink.Latest!.Samples.Length);
             await coordinator.ApplyAsync(native, State("movie"), SelectionReason.Manual(), token);
             Assert.Equal("movie", sink.Latest!.ProfileId);
             Assert.Single(gateway.Released);

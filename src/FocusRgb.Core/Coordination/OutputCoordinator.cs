@@ -67,7 +67,7 @@ namespace FocusRgb.Core.Coordination
         private long _statusSequence;
         private int _disposed;
 
-        private readonly NativeLayoutsDocument _layouts;
+        private NativeLayoutsDocument _layouts;
         private readonly IRgbFrameSink _sink;
 
         public OutputCoordinator(IPluginOutputGateway gateway, NativeSetupDocument nativeSetup,
@@ -79,6 +79,31 @@ namespace FocusRgb.Core.Coordination
             _nativeSetup = nativeSetup;
             _layouts = layouts ?? NativeLayoutsDocument.CreateDefault();
             _sink = sink ?? new InMemoryFrameSink();
+        }
+
+        internal async Task UpdateLayoutsAsync(NativeLayoutsDocument layouts)
+        {
+            await _gate.WaitAsync().ConfigureAwait(false);
+            SelectionRuntimeStatus? status = null;
+            try
+            {
+                _layouts = layouts;
+                if (!IsDisposed && _settings?.Application?.LightingSource == "built-in"
+                    && _state is not null && _reason is not null)
+                {
+                    status = await ApplyCoreAsync(_settings, _state, _reason, false, CancellationToken.None)
+                        .ConfigureAwait(false);
+                    CurrentStatus = status;
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+            if (status is not null)
+            {
+                StatusChanged?.Invoke(this, status);
+            }
         }
 
         public event EventHandler<SelectionRuntimeStatus>? StatusChanged;

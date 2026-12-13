@@ -7,9 +7,15 @@ namespace FocusRgb.Core.Configuration
     {
         public static NativeLayoutsDocument CreateDefault() => new(1,
         [
-            new("starter", "Starter strip", [new("virtual-strip", "main",
-                Enumerable.Range(0, 30).Select(i => new Led($"led-{i}")).ToArray(), new Placement(0, 0.5))])
+            new("starter", "Starter", [
+                VirtualStrip("virtual-strip", 30, new Placement(0.25, 0.35, ScaleX: 0.5)),
+                VirtualStrip("virtual-wall", 60, new Placement(0, 0.15)),
+                VirtualStrip("virtual-desk", 16, new Placement(0.375, 0.65, ScaleX: 0.25))
+            ])
         ]);
+
+        private static Strip VirtualStrip(string id, int count, Placement placement) =>
+            new(id, "main", Enumerable.Range(0, count).Select(i => new Led($"led-{i}")).ToArray(), placement);
     }
 
     public static class NativeLayoutsJson

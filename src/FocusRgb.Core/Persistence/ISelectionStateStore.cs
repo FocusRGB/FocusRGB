@@ -5,6 +5,12 @@ namespace FocusRgb.Core.Persistence
     /// <summary>Persists the application documents owned by the shared command service.</summary>
     public interface IApplicationStateStore : ISelectionStateStore
     {
+        Task<SaveResult> SaveLayoutsAsync(NativeLayoutsDocument layouts, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SaveResult.Fail(new PersistenceError
+            {
+                FileName = LocalStateStore.LayoutsFileName, Message = "Layout storage unavailable."
+            }));
+
         Task<SaveResult> SavePreviewJournalAsync(string? profileId, CancellationToken cancellationToken = default) =>
             Task.FromResult(SaveResult.Fail(new PersistenceError
             {
