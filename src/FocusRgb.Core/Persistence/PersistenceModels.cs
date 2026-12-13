@@ -35,6 +35,7 @@ namespace FocusRgb.Core.Persistence
     {
         public required SettingsDocument Settings { get; init; }
         public required SelectionStateDocument State { get; init; }
+        public NativeLayoutsDocument NativeLayouts { get; init; } = NativeLayoutsDocument.CreateDefault();
         public required NativeSetupDocument NativeSetup { get; init; }
         public required GameCatalogDocument GameCatalog { get; init; }
         public required SelectionDecision Desired { get; init; }

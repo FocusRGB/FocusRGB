@@ -14,6 +14,56 @@ namespace FocusRgb.Core.Tests
         private string _directory => _tempDirectory.Path;
 
         [Fact]
+        public async Task InitializeAsync_RestoresNativeLayoutsWithoutChangingFallback_WhenPrimaryIsCorrupt()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var store = Store();
+            var snapshot = (await store.InitializeAsync(Start, token)).Snapshot!;
+            var path = PathFor(LocalStateStore.NativeSetupFileName);
+            var original = "  " + NativeSetupJson.Serialize(snapshot.NativeSetup);
+            await File.WriteAllTextAsync(path, original, token);
+            var layouts = snapshot.NativeLayouts;
+            Assert.Equal(30, Assert.Single(Assert.Single(layouts.Layouts).Strips).Leds.Length);
+            layouts.Layouts[0] = layouts.Layouts[0] with { Name = "Desk" };
+            Assert.True((await store.SaveLayoutsAsync(layouts, token)).IsSuccess);
+            await File.WriteAllTextAsync(PathFor(LocalStateStore.LayoutsFileName), "{", token);
+            var restart = (await store.InitializeAsync(Start, token)).Snapshot!;
+            Assert.Equal("Desk", Assert.Single(restart.NativeLayouts.Layouts).Name);
+            Assert.Contains(restart.Recoveries, item => File.Exists(item.ArchivedPath));
+            Assert.Equal(original, await File.ReadAllTextAsync(path, token));
+        }
+
+        [Fact]
+        public async Task InitializeAsync_ArchivesBothAndSeedsStarter_WhenBothLayoutFilesAreDamaged()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var store = Store();
+            await store.InitializeAsync(Start, token);
+            foreach (var file in new[] { LocalStateStore.LayoutsFileName, LocalStateStore.LayoutsRecoveryFileName })
+            {
+                await File.WriteAllTextAsync(PathFor(file), """{"schemaVersion":1,"layouts":[null]}""", token);
+            }
+            var restart = (await store.InitializeAsync(Start, token)).Snapshot!;
+            Assert.Equal("starter", Assert.Single(restart.NativeLayouts.Layouts).Id);
+            Assert.Equal(2, restart.Recoveries.Count(item => File.Exists(item.ArchivedPath)));
+        }
+
+        [Theory]
+        [InlineData(LocalStateStore.LayoutsFileName)]
+        [InlineData(LocalStateStore.LayoutsRecoveryFileName)]
+        public async Task InitializeAsync_ProtectsNewerLayoutVersions_WhenLoadingOrSaving(string file)
+        {
+            var token = TestContext.Current.CancellationToken;
+            var store = Store();
+            await store.InitializeAsync(Start, token);
+            const string newer = """{"schemaVersion":2}""";
+            await File.WriteAllTextAsync(PathFor(file), newer, token);
+            Assert.False((await store.InitializeAsync(Start, token)).IsSuccess);
+            Assert.False((await store.SaveLayoutsAsync(NativeLayoutsDocument.CreateDefault(), token)).IsSuccess);
+            Assert.Equal(newer, await File.ReadAllTextAsync(PathFor(file), token));
+        }
+
+        [Fact]
         public async Task InitializeAsync_CreatesManualDefault_WhenFilesAreMissing()
         {
             var result = await Store().InitializeAsync(Start, TestContext.Current.CancellationToken);

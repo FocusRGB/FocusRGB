@@ -93,6 +93,7 @@ namespace FocusRgb.Core.Configuration
 
         private static ApplicationSettings? MigrateApplication(ApplicationSettings? application, int schemaVersion) => application is null ? null : new()
         {
+            LightingSource = application.LightingSource,
             CloseButtonBehavior = application.CloseButtonBehavior,
             StartMinimized = application.StartMinimized,
             Theme = application.Theme,
@@ -111,6 +112,7 @@ namespace FocusRgb.Core.Configuration
                 {
                     Id = profile.Id,
                     DisplayName = profile.DisplayName,
+                    BuiltIn = profile.BuiltIn,
                     Bindings = profile.Bindings?.Select(MigrateMovieBinding).ToList(),
                     Fallback = profile.Fallback,
                     AdditionalProperties = profile.AdditionalProperties

@@ -20,6 +20,8 @@ namespace FocusRgb.Core.Persistence
         public const string SettingsRecoveryFileName = "settings.last-known-good.json";
         public const string StateFileName = "state.json";
         public const string PreviewJournalFileName = "preview.json";
+        public const string LayoutsFileName = "native-layouts.json";
+        public const string LayoutsRecoveryFileName = "native-layouts.last-known-good.json";
         public const string NativeSetupFileName = "native-setup.json";
         public const string GameCatalogFileName = "games.json";
         public const string GameCatalogRecoveryFileName = "games.last-known-good.json";
@@ -75,6 +77,13 @@ namespace FocusRgb.Core.Persistence
                     return StartupResult.Fail(nativeResult.Error!);
                 }
 
+                currentFile = LayoutsFileName;
+                var (layouts, error) = await LoadLayoutsAsync(now, recoveries, cancellationToken).ConfigureAwait(false);
+                if (error is not null)
+                {
+                    return StartupResult.Fail(error);
+                }
+
                 currentFile = GameCatalogFileName;
                 var gameResult = await LoadGameCatalogAsync(now, recoveries, cancellationToken).ConfigureAwait(false);
                 if (!gameResult.IsSuccess)
@@ -87,6 +96,7 @@ namespace FocusRgb.Core.Persistence
                 {
                     Settings = settings,
                     State = state,
+                    NativeLayouts = layouts!,
                     NativeSetup = nativeResult.NativeSetup!,
                     GameCatalog = gameResult.Catalog!,
                     SettingsSource = settingsResult.Source!,
@@ -421,6 +431,92 @@ namespace FocusRgb.Core.Persistence
                 : NativeStartupResult.Fail(result.Error!);
         }
 
+        private async Task<(NativeLayoutsDocument?, PersistenceError?)> LoadLayoutsAsync(
+            DateTimeOffset now, List<RecoveryNotice> recoveries, CancellationToken cancellationToken)
+        {
+            NativeLayoutsDocument? layouts = null;
+            foreach (var file in new[] { LayoutsFileName, LayoutsRecoveryFileName })
+            {
+                if (!File.Exists(PathFor(file)))
+                {
+                    continue;
+                }
+                var json = await ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false);
+                if (HasUnsupportedVersion(json, 1))
+                {
+                    return (null, new PersistenceError { FileName = file, Message = "Unsupported native layout version." });
+                }
+                if (layouts is not null)
+                {
+                    break;
+                }
+                layouts = NativeLayoutsJson.Load(json, out var errors);
+                if (layouts is null)
+                {
+                    recoveries.Add(ArchiveInvalid(file, "corrupt", now, errors));
+                }
+                else if (file == LayoutsRecoveryFileName)
+                {
+                    recoveries.Add(new() { FileName = LayoutsFileName, Message = "Restored native layouts from the last-known-good copy." });
+                }
+            }
+
+            layouts ??= NativeLayoutsDocument.CreateDefault();
+            var result = await WriteLayoutsAsync(layouts, !File.Exists(PathFor(LayoutsFileName)), cancellationToken)
+                .ConfigureAwait(false);
+            if (result.Warning is { } warning)
+            {
+                recoveries.Add(new() { FileName = warning.FileName, Message = warning.Message });
+            }
+            return (layouts, result.Error);
+        }
+
+        public async Task<SaveResult> SaveLayoutsAsync(NativeLayoutsDocument layouts, CancellationToken cancellationToken = default)
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                foreach (var file in new[] { LayoutsFileName, LayoutsRecoveryFileName })
+                {
+                    if (File.Exists(PathFor(file))
+                        && HasUnsupportedVersion(await ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false), 1))
+                    {
+                        return SaveResult.Fail(new() { FileName = file, Message = "Unsupported native layout version." });
+                    }
+                }
+                return await WriteLayoutsAsync(layouts, true, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsPersistenceException(exception))
+            {
+                return SaveResult.Fail(Error(LayoutsFileName, exception));
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        private async Task<SaveResult> WriteLayoutsAsync(NativeLayoutsDocument layouts, bool writePrimary,
+            CancellationToken cancellationToken)
+        {
+            var errors = NativeLayoutsJson.Validate(layouts);
+            if (errors.Count > 0)
+            {
+                return Invalid(LayoutsFileName, errors);
+            }
+            var json = NativeLayoutsJson.Serialize(layouts);
+            if (writePrimary)
+            {
+                var saved = await SerializeAndWriteAsync(LayoutsFileName, () => json, cancellationToken).ConfigureAwait(false);
+                if (!saved.IsSuccess)
+                {
+                    return saved;
+                }
+            }
+            var backup = await SerializeAndWriteAsync(LayoutsRecoveryFileName, () => json, cancellationToken).ConfigureAwait(false);
+            return SaveResult.Ok(backup.Error);
+        }
+
         private async Task<GameCatalogStartupResult> LoadGameCatalogAsync(
             DateTimeOffset now,
             List<RecoveryNotice> recoveries,
@@ -635,7 +731,7 @@ namespace FocusRgb.Core.Persistence
             foreach (var fileName in new[]
             {
                 SettingsFileName, SettingsRecoveryFileName, StateFileName, NativeSetupFileName, GameCatalogFileName,
-                GameCatalogRecoveryFileName
+                GameCatalogRecoveryFileName, LayoutsFileName, LayoutsRecoveryFileName
             })
             {
                 foreach (var path in Directory.EnumerateFiles(_directory, $".{fileName}.*.tmp"))
@@ -663,6 +759,7 @@ namespace FocusRgb.Core.Persistence
                 });
                 return document.RootElement.ValueKind == JsonValueKind.Object
                     && document.RootElement.TryGetProperty("schemaVersion", out var version)
+                    && version.ValueKind == JsonValueKind.Number
                     && version.TryGetInt32(out var value)
                     ? value
                     : null;
