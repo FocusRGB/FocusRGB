@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:FocusRgb.App"
         xmlns:vm="using:FocusRgb.App.ViewModels"
         x:Class="FocusRgb.App.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -248,6 +249,89 @@
             <TextBlock Text="{Binding ProfileEditorStatus}" Opacity="0.7" />
           </StackPanel>
         </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Layouts">
+        <Grid DataContext="{Binding LayoutEditor}" x:DataType="vm:LayoutEditorViewModel"
+              Margin="18,12" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" IsEnabled="{Binding CanEdit}">
+          <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+            <ComboBox x:Name="LayoutPicker" ItemsSource="{Binding Layouts}" SelectedItem="{Binding Selected}"
+                      IsEnabled="{Binding CanSwitch}" HorizontalAlignment="Stretch"
+                      DisplayMemberBinding="{Binding Name}" />
+            <TextBox Grid.Column="1" x:Name="LayoutName" Text="{Binding Name}" PlaceholderText="Layout name" />
+            <Button Grid.Column="2" x:Name="SaveLayout" Content="Save" Command="{Binding SaveAsync}" />
+            <Button Grid.Column="3" x:Name="CopyLayout" Content="Save As" Command="{Binding SaveAsAsync}" />
+            <Button Grid.Column="4" Content="Cancel" Command="{Binding Cancel}" />
+            <Button Grid.Column="5" Content="Remove" Command="{Binding RemoveAsync}" IsEnabled="{Binding CanRemove}" />
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+            <TextBlock Text="Offline preview" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" x:Name="PreviewEffect" ItemsSource="{Binding Effects}" SelectedItem="{Binding Effect}"
+                      HorizontalAlignment="Stretch" DisplayMemberBinding="{Binding Name}" />
+            <CheckBox Grid.Column="2" x:Name="LayoutGrid" Content="Grid" IsChecked="{Binding Grid, Mode=OneWay}"
+                      Command="{Binding ToggleGrid}" />
+            <Button Grid.Column="3" Content="&#x2212;" Command="{Binding ZoomOut}" ToolTip.Tip="Zoom out" />
+            <Button Grid.Column="4" Content="{Binding ZoomLabel}" Command="{Binding ResetZoom}" ToolTip.Tip="Reset zoom" />
+            <Button Grid.Column="5" Content="+" Command="{Binding ZoomIn}" ToolTip.Tip="Zoom in" />
+          </Grid>
+          <Grid Grid.Row="2" ColumnDefinitions="*,218" ColumnSpacing="12">
+            <app:LayoutCanvas x:Name="LedCanvas" />
+            <ScrollViewer Grid.Column="1">
+              <StackPanel Spacing="6" Margin="0,0,10,0">
+                <TextBlock Text="Devices (LED count)" FontWeight="SemiBold" />
+                <ListBox x:Name="LayoutDevices" ItemsSource="{Binding Devices}" SelectedIndex="{Binding Index}" MaxHeight="175">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LayoutDeviceViewModel">
+                      <Grid ColumnDefinitions="12,*" ColumnSpacing="8">
+                        <Border Background="{Binding Swatch}" Height="12" CornerRadius="2" />
+                        <StackPanel Grid.Column="1">
+                          <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Mode}" FontSize="11" Opacity="0.7" />
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Button Content="Add missing devices" IsVisible="{Binding CanAdd}" Command="{Binding AddDevices}" />
+                <StackPanel IsEnabled="{Binding HasDevice}">
+                  <CheckBox x:Name="IncludeStrip" Content="Included" IsChecked="{Binding Included, Mode=OneWay}" Command="{Binding ToggleIncluded}" />
+                  <CheckBox x:Name="DirectStrip" Content="Direct only" IsChecked="{Binding Direct, Mode=OneWay}" Command="{Binding ToggleDirect}" />
+                  <CheckBox x:Name="ReverseStrip" Content="Reverse" IsChecked="{Binding Reversed, Mode=OneWay}" Command="{Binding Reverse}" />
+                </StackPanel>
+                <StackPanel IsEnabled="{Binding CanTransform}" Spacing="4">
+                  <TextBlock Text="{Binding Position, StringFormat='Position  {0}'}" />
+                  <Grid ColumnDefinitions="*,Auto,48,Auto" ColumnSpacing="3">
+                    <TextBlock VerticalAlignment="Center" Text="Rotate" />
+                    <Button Grid.Column="1" Content="&#x2212;" Command="{Binding RotateLeft}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding Rotation}" />
+                    <Button Grid.Column="3" x:Name="RotateRight" Content="+" Command="{Binding RotateRight}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto,48,Auto" ColumnSpacing="3">
+                    <TextBlock VerticalAlignment="Center" Text="Scale X" />
+                    <Button Grid.Column="1" Content="&#x2212;" Command="{Binding ShrinkX}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding ScaleX}" />
+                    <Button Grid.Column="3" x:Name="GrowX" Content="+" Command="{Binding GrowX}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto,48,Auto" ColumnSpacing="3">
+                    <TextBlock VerticalAlignment="Center" Text="Scale Y" />
+                    <Button Grid.Column="1" Content="&#x2212;" Command="{Binding ShrinkY}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding ScaleY}" />
+                    <Button Grid.Column="3" x:Name="GrowY" Content="+" Command="{Binding GrowY}" />
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+          <StackPanel Grid.Row="3" Spacing="3">
+            <TextBlock Text="Drag or use arrows to move. Q/E rotate, X/Y stretch, Shift+X/Y compress, R reverses. Wheel or +/- zooms."
+                       TextWrapping="Wrap" Opacity="0.75" FontSize="12" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" MinHeight="20">
+              <TextBlock Text="Unsaved layout" IsVisible="{Binding IsDirty}" Foreground="#FBBF24" />
+              <TextBlock Grid.Column="1" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="3"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+            </Grid>
+          </StackPanel>
+        </Grid>
       </TabItem>
 
       <TabItem Header="Application Groups">

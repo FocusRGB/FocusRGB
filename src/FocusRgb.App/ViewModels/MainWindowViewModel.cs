@@ -63,7 +63,19 @@ namespace FocusRgb.App.ViewModels
         private string _notificationBackground = "Dark";
         private int _notificationDurationSeconds = 3;
         private bool _includeBetaPlugins;
-        private readonly NativeLayoutsDocument _layouts;
+        private NativeLayoutsDocument _layouts;
+        public LayoutEditorViewModel LayoutEditor { get; }
+
+        private void LayoutsSaved(NativeLayoutsDocument layouts)
+        {
+            _layouts = layouts;
+            if (IsBuiltIn && SelectedProfileLayout?.ResourceId is { } id)
+            {
+                ProfileLayoutOptions.Clear();
+                SelectedProfileLayout = LoadNativeOptions(ProfileLayoutOptions,
+                    layouts.Layouts.Select(item => (item.Id, item.Name)), id);
+            }
+        }
         private bool _builtInDraft;
         private string _switchingSpeed = "Normal (750 ms)";
         private bool _isApplicationSettingsDirty;
@@ -101,6 +113,9 @@ namespace FocusRgb.App.ViewModels
             _layouts = layouts;
             Profiles = profiles;
             _selectedProfile = selectedProfile;
+            var activeId = runtimeStatus?.Desired.ProfileId ?? selectedProfile.Id;
+            var choice = settings.Profiles!.FirstOrDefault(p => p.Id == activeId)?.BuiltIn;
+            LayoutEditor = new(layouts, choice ?? BuiltInSelection.Default, applicationState, LayoutsSaved);
             MappingEditor = mappingEditor;
             _settings = settings;
             RefreshLightingSources();
@@ -659,6 +674,7 @@ namespace FocusRgb.App.ViewModels
         internal bool HasUnsavedChanges(EditorDrafts editors) =>
             editors.HasFlag(EditorDrafts.Settings) && IsApplicationSettingsDirty
             || editors.HasFlag(EditorDrafts.FocusLibrary) && MappingEditor.IsDirty
+            || editors.HasFlag(EditorDrafts.Layouts) && (LayoutEditor.IsDirty || !LayoutEditor.CanEdit)
             || editors.HasFlag(EditorDrafts.Profiles) && IsProfileDirty;
 
         internal async Task<bool> SaveUnsavedChangesAsync(EditorDrafts editors)
@@ -666,6 +682,10 @@ namespace FocusRgb.App.ViewModels
             if (IsSettingsSavePending || HasSettingsConflict) return false;
             if (editors.HasFlag(EditorDrafts.Settings) && IsApplicationSettingsDirty
                 && !await SaveApplicationSettingsAsync()) return false;
+            if (editors.HasFlag(EditorDrafts.Layouts) && LayoutEditor.IsDirty)
+            {
+                await LayoutEditor.SaveAsync();
+            }
             if (editors.HasFlag(EditorDrafts.Profiles) && IsProfileDirty)
             {
                 await SaveProfileAsync();
@@ -683,6 +703,10 @@ namespace FocusRgb.App.ViewModels
         {
             if (editors.HasFlag(EditorDrafts.Settings)) CancelApplicationSettings();
             if (editors.HasFlag(EditorDrafts.FocusLibrary)) MappingEditor.Cancel();
+            if (editors.HasFlag(EditorDrafts.Layouts))
+            {
+                LayoutEditor.Cancel();
+            }
             if (editors.HasFlag(EditorDrafts.Profiles)) CancelProfile();
         }
 

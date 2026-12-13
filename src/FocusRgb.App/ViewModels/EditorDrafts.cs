@@ -7,6 +7,7 @@ namespace FocusRgb.App.ViewModels
         Settings = 1,
         FocusLibrary = 2,
         Profiles = 4,
-        All = Settings | FocusLibrary | Profiles
+        Layouts = 8,
+        All = Settings | FocusLibrary | Profiles | Layouts
     }
 }

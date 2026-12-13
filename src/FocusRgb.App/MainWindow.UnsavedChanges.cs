@@ -20,6 +20,10 @@ namespace FocusRgb.App
 
         private async Task<bool> ConfirmUnsavedChangesAsync(EditorDrafts editors)
         {
+            if (editors.HasFlag(EditorDrafts.Layouts) && !ViewModel.LayoutEditor.CanEdit)
+            {
+                return false;
+            }
             if (_unsavedPromptPending) return false;
             if (!ViewModel.HasUnsavedChanges(editors)) return true;
             _unsavedPromptPending = true;
@@ -97,6 +101,7 @@ namespace FocusRgb.App
             "Settings" => EditorDrafts.Settings,
             "Focus" => EditorDrafts.FocusLibrary,
             "Profiles" => EditorDrafts.Profiles,
+            "Layouts" => EditorDrafts.Layouts,
             _ => EditorDrafts.None
         };
 
