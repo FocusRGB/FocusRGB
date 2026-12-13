@@ -172,7 +172,7 @@ namespace FocusRgb.App.ViewModels
 
         private void Render(bool phaseOnly = false)
         {
-            OfflineRenderer.Render("preview", Draft, Effect, _sink, snapToGrid: Grid, phase: Phase);
+            OfflineRenderer.Render("preview", Draft, Effect, _sink, snapToGrid: true, phase: Phase);
             var frame = Frame;
             var offset = 0;
             for (var i = 0; i < Devices.Length; i++)
@@ -293,7 +293,7 @@ namespace FocusRgb.App.ViewModels
         public void ToggleGrid()
         {
             Grid = !Grid;
-            Render();
+            Notify();
         }
 
         internal void Pan(double dx, double dy)
@@ -306,12 +306,12 @@ namespace FocusRgb.App.ViewModels
             }
         }
 
-        public void ZoomIn() => SetZoom(Zoom * 1.25);
-        public void ZoomOut() => SetZoom(Zoom / 1.25);
+        public void ZoomIn() => SetZoom(Zoom + 0.05);
+        public void ZoomOut() => SetZoom(Zoom - 0.05);
         public void ResetZoom() => SetZoom(1);
         private void SetZoom(double value)
         {
-            Zoom = Math.Clamp(value, 0.25, 8);
+            Zoom = Math.Round(Math.Clamp(value, 0.25, 8), 2);
             if (Zoom <= 1)
             {
                 PanX = 0;

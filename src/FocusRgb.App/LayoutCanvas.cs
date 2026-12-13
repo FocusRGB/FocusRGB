@@ -99,13 +99,8 @@ namespace FocusRgb.App
         public Rect LedBounds(Strip strip, int index)
         {
             var p = strip.SamplePosition(index);
-            if (_editor?.Grid == true)
-            {
-                return new(Origin.X + CanvasGrid.Pixel(p.X) * Cell,
-                    Origin.Y + CanvasGrid.Pixel(p.Y) * Cell, Cell, Cell);
-            }
-            var size = Math.Max(5, Cell * 0.9);
-            return new(Origin.X + p.X * Unit - size / 2, Origin.Y + p.Y * Unit - size / 2, size, size);
+            return new(Origin.X + CanvasGrid.Pixel(p.X) * Cell,
+                Origin.Y + CanvasGrid.Pixel(p.Y) * Cell, Cell, Cell);
         }
 
         public override void Render(DrawingContext context)

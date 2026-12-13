@@ -211,6 +211,110 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public void Canvas_KeepsEveryLedInItsSampledCell_WhenTogglingGridLines()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            editor.Effect = editor.Effects[4];
+            editor.Transform(dx: 0.006, angle: 17, x: 0.7);
+            var canvas = new LayoutCanvas { DataContext = editor };
+            var window = new Window { Content = canvas, Width = 600, Height = 600 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                Rect[] Bounds() => editor.Draft.Strips.SelectMany(strip =>
+                    Enumerable.Range(0, strip.Leds.Length).Select(i => canvas.LedBounds(strip, i))).ToArray();
+
+                var hidden = Bounds();
+                var frame = editor.Frame!;
+                Assert.Equal(106, hidden.Length);
+                Assert.Equal(hidden.Length, frame.Samples.Length);
+                var width = canvas.Cell * CanvasGrid.Size;
+                var left = (canvas.Bounds.Width - width) / 2;
+                for (var i = 0; i < hidden.Length; i++)
+                {
+                    Assert.Equal(canvas.Cell, hidden[i].Width);
+                    Assert.Equal(canvas.Cell, hidden[i].Height);
+                    var x = (hidden[i].Center.X - left) / width;
+                    Assert.Equal(editor.Effect.Sample(new(x, 0), editor.Phase), frame.Samples[i].Color);
+                }
+                foreach (var visible in new[] { true, false })
+                {
+                    editor.ToggleGrid();
+                    Assert.Equal(visible, editor.Grid);
+                    Assert.Equal(hidden, Bounds());
+                    Assert.Equal(frame.Samples, editor.Frame!.Samples);
+                    Assert.Same(frame, editor.Frame);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public void Canvas_ChangesZoomByFivePercentagePoints_WhenUsingAnyInput()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var editor = model.LayoutEditor;
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var tabs = window.FindControl<TabControl>("MainTabs")!;
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                window.UpdateLayout();
+                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
+                var center = canvas.TranslatePoint(new Rect(canvas.Bounds.Size).Center, window)!.Value;
+                editor.ZoomIn();
+                Check(1.05, "105%");
+                editor.ZoomIn();
+                Check(1.10, "110%");
+                editor.ZoomOut();
+                Check(1.05, "105%");
+                editor.ResetZoom();
+                editor.ZoomOut();
+                Check(0.95, "95%");
+                window.MouseWheel(center, new Vector(0, -1), RawInputModifiers.None);
+                Check(0.90, "90%");
+                window.MouseWheel(center, new Vector(0, 1), RawInputModifiers.None);
+                Check(0.95, "95%");
+                canvas.Focus();
+                window.KeyPress(Key.OemPlus, RawInputModifiers.None, PhysicalKey.Equal, null);
+                Check(1, "100%");
+                window.KeyPress(Key.OemMinus, RawInputModifiers.None, PhysicalKey.Minus, null);
+                Check(0.95, "95%");
+                Click("Zoom in");
+                Check(1, "100%");
+                Click("Zoom out");
+                Check(0.95, "95%");
+                Assert.False(editor.IsDirty);
+
+                void Check(double zoom, string label)
+                {
+                    Assert.Equal(zoom, editor.Zoom);
+                    Assert.Equal(label, editor.ZoomLabel);
+                }
+
+                void Click(string tip)
+                {
+                    window.UpdateLayout();
+                    var button = window.GetVisualDescendants().OfType<Button>()
+                        .Single(b => Equals(ToolTip.GetTip(b), tip));
+                    var point = button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                }
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void Canvas_PansWithoutEditingAndResets_WhenZoomedIn()
         {
             var model = MainWindowViewModel.CreatePreview();
