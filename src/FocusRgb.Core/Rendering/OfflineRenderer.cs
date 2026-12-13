@@ -60,9 +60,29 @@ namespace FocusRgb.Core.Rendering
     public sealed record NativeLayout(string Id, string Name, Strip[] Strips);
     public sealed record Preset(string Id, string Name, ImmutableArray<Rgb> Stops)
     {
-        public Rgb Sample(Point2D point)
+        public bool IsScan => Id == "green-scan";
+
+        public Rgb Sample(Point2D point, double phase = 0)
         {
-            var offset = Math.Clamp(point.X, 0, 1) * (Stops.Length - 1);
+            phase -= Math.Floor(phase);
+            if (IsScan)
+            {
+                return CanvasGrid.Pixel(point.X) == CanvasGrid.Pixel(phase) ? Stops[0] : Stops[1];
+            }
+
+            var x = Math.Clamp(point.X, 0, 1);
+            if (phase != 0 && Stops.Length > 1)
+            {
+                // Mirror non-looping gradients at their ends to avoid a visible seam.
+                x = Stops[0] == Stops[^1]
+                    ? (x - phase + 1) % 1
+                    : Math.Abs(x - 2 * phase);
+                if (x > 1)
+                {
+                    x = 2 - x;
+                }
+            }
+            var offset = x * (Stops.Length - 1);
             var index = (int)offset;
             var a = Stops[index];
             var b = Stops[Math.Min(index + 1, Stops.Length - 1)];
@@ -80,12 +100,13 @@ namespace FocusRgb.Core.Rendering
             new("aurora", "Aurora Gradient", [new(29, 243, 163), new(22, 149, 255), new(153, 49, 255)]),
             new("sunset", "Sunset Gradient", [new(255, 196, 44), new(255, 72, 56), new(118, 20, 162)]),
             new("rainbow", "Horizontal Rainbow", [new(255, 0, 0), new(255, 255, 0), new(0, 255, 0),
-                new(0, 255, 255), new(0, 0, 255), new(255, 0, 255), new(255, 0, 0)])
+                new(0, 255, 255), new(0, 0, 255), new(255, 0, 255), new(255, 0, 0)]),
+            new("green-scan", "Green Scan Line", [new(0, 255, 0), new(0, 0, 0)])
         ];
 
         // The selected layout is the profile's assignment list. Omitted devices have no samples.
         public static void Render(string profileId, NativeLayout layout, Preset effect, IRgbFrameSink sink,
-            bool snapToGrid = false)
+            bool snapToGrid = false, double phase = 0)
         {
             var samples = ImmutableArray.CreateBuilder<LedSample>();
             foreach (var strip in layout.Strips)
@@ -102,7 +123,7 @@ namespace FocusRgb.Core.Rendering
                     {
                         point = CanvasGrid.Snap(point);
                     }
-                    samples.Add(new(target, i, effect.Sample(point)));
+                    samples.Add(new(target, i, effect.Sample(point, phase)));
                 }
             }
             if (samples.Count == 0)

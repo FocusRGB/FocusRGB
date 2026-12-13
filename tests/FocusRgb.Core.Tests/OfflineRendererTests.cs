@@ -8,6 +8,48 @@ namespace FocusRgb.Core.Tests
         private static readonly Led[] Leds = [new("a"), new("b"), new("c")];
 
         [Fact]
+        public void Sample_PreservesOriginalColorsAndOrdering_WhenPhaseIsZero()
+        {
+            Assert.Equal(["warm-white", "cool-blue", "aurora", "sunset", "rainbow", "green-scan"],
+                OfflineRenderer.Presets.Select(p => p.Id));
+            Rgb[] expected = [new(255, 216, 168), new(64, 158, 255), new(22, 149, 255),
+                new(255, 72, 56), new(0, 255, 255)];
+            for (var i = 0; i < expected.Length; i++)
+            {
+                var preset = OfflineRenderer.Presets[i];
+                var point = new Point2D(0.5, 0.3);
+                Assert.Equal(expected[i], preset.Sample(point));
+                Assert.Equal(expected[i], preset.Sample(point, 0));
+                Assert.Equal(expected[i], preset.Sample(point, 1));
+                Assert.Equal(i >= 2, preset.Sample(point, 0.125) != expected[i]);
+            }
+        }
+
+        [Fact]
+        public void Render_LightsOnlyTheCrossedColumn_WhenGreenScanAdvances()
+        {
+            var preset = OfflineRenderer.Presets[5];
+            var sink = new InMemoryFrameSink();
+            var strip = new Strip("desk", "edge", Leds, new Placement(0, 0, ScaleX: 0.5));
+            var layout = new NativeLayout("id", "test", [strip]);
+            var green = new Rgb(0, 255, 0);
+            var black = new Rgb(0, 0, 0);
+            Assert.Equal(black, preset.Sample(new(-0.001, 0)));
+            Assert.Equal(black, preset.Sample(new(1, 0)));
+            Assert.Equal(green, preset.Sample(new(0.251, 0.99), 0.25));
+            Assert.Equal(black, preset.Sample(new(0.25 + 1d / 64, 0.99), 0.25));
+            for (var i = 0; i < 3; i++)
+            {
+                OfflineRenderer.Render("test", layout, preset, sink, snapToGrid: true, phase: i * 0.25);
+                Assert.Equal(3, sink.Latest!.Samples.Length);
+                foreach (var sample in sink.Latest.Samples)
+                {
+                    Assert.Equal(sample.Index == i ? green : black, sample.Color);
+                }
+            }
+        }
+
+        [Fact]
         public void Render_ChangesSamplingWithoutReorderingTargets_WhenRotatedStretchedAndReversed()
         {
             var strip = new Strip("desk", "edge", Leds, new Placement(1, 0.25, 180, 0.5, 2));

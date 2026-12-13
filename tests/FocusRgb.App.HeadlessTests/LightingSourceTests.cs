@@ -171,7 +171,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.True(model.IsBuiltIn);
                 Assert.Contains("does not control real lights", model.ProfileResourceStatus);
                 var effect = window.FindControl<ComboBox>("ProfileEffectPicker")!;
-                Assert.Equal(5, effect.ItemCount);
+                Assert.Equal(6, effect.ItemCount);
                 Assert.Equal("Solid Warm White", model.ProfileEffect);
                 Assert.Equal(1, window.FindControl<ComboBox>("ProfileLayoutPicker")!.ItemCount);
                 effect.SelectedIndex = 3;
