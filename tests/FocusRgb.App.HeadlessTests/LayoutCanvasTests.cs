@@ -160,6 +160,52 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public void Canvas_PansWithoutEditingAndResets_WhenZoomedIn()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var editor = model.LayoutEditor;
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var tabs = window.FindControl<TabControl>("MainTabs")!;
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                window.UpdateLayout();
+                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
+                var strip = editor.Current!;
+                var initial = canvas.LedBounds(strip, 0);
+                editor.ZoomIn();
+                var zoomed = canvas.LedBounds(strip, 0);
+                var delta = new Vector(13, -9);
+                Drag(new Rect(canvas.Bounds.Size).Center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+                Assert.Equal(zoomed.Center + delta, canvas.LedBounds(strip, 0).Center);
+                Drag(canvas.LedBounds(strip, 0).Center, MouseButton.Middle, RawInputModifiers.MiddleMouseButton);
+                Assert.Equal(zoomed.Center + delta + delta, canvas.LedBounds(strip, 0).Center);
+                Assert.Same(strip.Placement, editor.Current!.Placement);
+                Assert.False(editor.IsDirty);
+                editor.ResetZoom();
+                Assert.Equal(0, editor.PanX);
+                Assert.Equal(0, editor.PanY);
+                Assert.Equal(initial, canvas.LedBounds(strip, 0));
+                Assert.Equal(1, editor.Zoom);
+                Assert.False(editor.IsDirty);
+
+                void Drag(Point local, MouseButton button, RawInputModifiers modifiers)
+                {
+                    var start = canvas.TranslatePoint(local, window)!.Value;
+                    window.MouseDown(start, button);
+                    window.MouseMove(start + delta, modifiers);
+                    window.MouseUp(start + delta, button);
+                }
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void Canvas_UsesSquareCellsAndKeepsCoordinates_WhenStackingAndZooming()
         {
             var model = MainWindowViewModel.CreatePreview();
@@ -177,6 +223,16 @@ namespace FocusRgb.App.HeadlessTests
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
                 Assert.True(editor.Grid);
+                foreach (var strip in editor.Draft.Strips)
+                {
+                    for (var i = 1; i < strip.Leds.Length; i++)
+                    {
+                        var previous = canvas.LedBounds(strip, i - 1);
+                        var next = canvas.LedBounds(strip, i);
+                        Assert.Equal(previous.Right, next.Left, 8);
+                        Assert.Equal(previous.Top, next.Top);
+                    }
+                }
                 var monitor = editor.Current!;
                 var rect = canvas.LedBounds(monitor, 0);
                 Assert.Equal(canvas.Cell, rect.Width);
@@ -188,7 +244,8 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Same(monitor, editor.Current);
                 var devices = window.FindControl<ListBox>("LayoutDevices")!;
                 devices.SelectedIndex = 1;
-                editor.Transform(dx: 0.25, dy: 0.2);
+                editor.Transform(dx: monitor.Placement!.X - editor.Current!.Placement!.X,
+                    dy: monitor.Placement.Y - editor.Current.Placement.Y);
                 Assert.Equal(canvas.LedBounds(monitor, 0), canvas.LedBounds(editor.Current!, 0));
                 Assert.Equal(106, editor.Frame!.Samples.Length);
                 devices.SelectedIndex = 0;
@@ -196,6 +253,16 @@ namespace FocusRgb.App.HeadlessTests
                 var effect = window.FindControl<ComboBox>("PreviewEffect")!;
                 effect.SelectedIndex = 4;
                 Assert.Equal("rainbow", editor.Effect.Id);
+                editor.Transform(dx: 0.006, angle: 13);
+                var width = canvas.Cell * 64;
+                var left = (canvas.Bounds.Width - width) / 2;
+                foreach (var sample in editor.Frame.Samples)
+                {
+                    var strip = editor.Draft.Strips.Single(s => s.DeviceId == sample.Target.DeviceId);
+                    var square = canvas.LedBounds(strip, sample.Index);
+                    var x = (square.Center.X - left) / width;
+                    Assert.Equal(editor.Effect.Sample(new(x, 0)), sample.Color);
+                }
                 var direct = window.FindControl<CheckBox>("DirectStrip")!;
                 var toggle = direct.TranslatePoint(new Point(10, 12), window)!.Value;
                 window.MouseDown(toggle, MouseButton.Left);

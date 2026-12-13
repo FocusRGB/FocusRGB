@@ -4,6 +4,18 @@ namespace FocusRgb.Core.Rendering
 {
     public readonly record struct LedTarget(string DeviceId, string ZoneId, string LedId);
     public readonly record struct Point2D(double X, double Y);
+
+    public static class CanvasGrid
+    {
+        public const int Size = 64;
+
+        // Normalized coordinates describe pixel edges. The first pixel spans [0, 1/64).
+        public static double Pixel(double coordinate) => Math.Floor(coordinate * Size);
+        public static double Center(double pixel) => (pixel + 0.5) / Size;
+        public static Point2D Snap(Point2D point) =>
+            new(Center(Pixel(point.X)), Center(Pixel(point.Y)));
+    }
+
     public readonly record struct Rgb(byte R, byte G, byte B);
     public readonly record struct LedSample(LedTarget Target, int Index, Rgb Color);
     public sealed record RgbFrame(string ProfileId, ImmutableArray<LedSample> Samples);
@@ -72,7 +84,8 @@ namespace FocusRgb.Core.Rendering
         ];
 
         // The selected layout is the profile's assignment list. Omitted devices have no samples.
-        public static void Render(string profileId, NativeLayout layout, Preset effect, IRgbFrameSink sink)
+        public static void Render(string profileId, NativeLayout layout, Preset effect, IRgbFrameSink sink,
+            bool snapToGrid = false)
         {
             var samples = ImmutableArray.CreateBuilder<LedSample>();
             foreach (var strip in layout.Strips)
@@ -84,7 +97,12 @@ namespace FocusRgb.Core.Rendering
                 for (var i = 0; i < strip.Leds.Length; i++)
                 {
                     var target = new LedTarget(strip.DeviceId, strip.ZoneId, strip.Leds[i].Id);
-                    samples.Add(new(target, i, effect.Sample(strip.SamplePosition(i))));
+                    var point = strip.SamplePosition(i);
+                    if (snapToGrid && strip.Placement is not null)
+                    {
+                        point = CanvasGrid.Snap(point);
+                    }
+                    samples.Add(new(target, i, effect.Sample(point)));
                 }
             }
             if (samples.Count == 0)

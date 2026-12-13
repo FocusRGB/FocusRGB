@@ -8,14 +8,20 @@ namespace FocusRgb.Core.Configuration
         public static NativeLayoutsDocument CreateDefault() => new(1,
         [
             new("starter", "Starter", [
-                VirtualStrip("virtual-strip", 30, new Placement(0.25, 0.35, ScaleX: 0.5)),
-                VirtualStrip("virtual-wall", 60, new Placement(0, 0.15)),
-                VirtualStrip("virtual-desk", 16, new Placement(0.375, 0.65, ScaleX: 0.25))
+                VirtualStrip("virtual-strip", 30, 24),
+                VirtualStrip("virtual-wall", 60, 10),
+                VirtualStrip("virtual-desk", 16, 42)
             ])
         ]);
 
-        private static Strip VirtualStrip(string id, int count, Placement placement) =>
-            new(id, "main", Enumerable.Range(0, count).Select(i => new Led($"led-{i}")).ToArray(), placement);
+        private static Strip VirtualStrip(string id, int count, int row)
+        {
+            // The first and last LED centers are count - 1 cells apart.
+            var start = (CanvasGrid.Size - count) / 2;
+            var placement = new Placement(CanvasGrid.Center(start), CanvasGrid.Center(row),
+                ScaleX: (count - 1d) / CanvasGrid.Size);
+            return new(id, "main", Enumerable.Range(0, count).Select(i => new Led($"led-{i}")).ToArray(), placement);
+        }
     }
 
     public static class NativeLayoutsJson

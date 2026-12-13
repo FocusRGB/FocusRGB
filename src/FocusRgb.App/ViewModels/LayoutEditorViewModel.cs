@@ -63,6 +63,8 @@ namespace FocusRgb.App.ViewModels
         public string Status { get; private set; } = "";
         public bool Grid { get; private set; }
         public double Zoom { get; private set; } = 1;
+        public double PanX { get; private set; }
+        public double PanY { get; private set; }
         public string ZoomLabel => $"{Zoom:P0}";
         public Strip? Current => Draft.Strips.ElementAtOrDefault(_index);
         public bool HasDevice => Current is not null;
@@ -70,7 +72,8 @@ namespace FocusRgb.App.ViewModels
         public bool Included => Current is { Excluded: false };
         public bool Direct => Current is { Placement: null };
         public bool Reversed => Current?.Reversed == true;
-        public string Position => Current?.Placement is { } p ? $"{p.X:0.###}, {p.Y:0.###}" : "";
+        public string Position => Current?.Placement is { } p
+            ? $"{CanvasGrid.Pixel(p.X):0}, {CanvasGrid.Pixel(p.Y):0}" : "";
         public string Rotation => $"{Current?.Placement?.Rotation:0.##}°";
         public string ScaleX => $"{Current?.Placement?.ScaleX:0.###}";
         public string ScaleY => $"{Current?.Placement?.ScaleY:0.###}";
@@ -147,7 +150,7 @@ namespace FocusRgb.App.ViewModels
 
         private void Render()
         {
-            OfflineRenderer.Render("preview", Draft, Effect, _sink);
+            OfflineRenderer.Render("preview", Draft, Effect, _sink, snapToGrid: Grid);
             var offset = 0;
             for (var i = 0; i < Devices.Length; i++)
             {
@@ -242,7 +245,17 @@ namespace FocusRgb.App.ViewModels
         public void ToggleGrid()
         {
             Grid = !Grid;
-            Notify();
+            Render();
+        }
+
+        internal void Pan(double dx, double dy)
+        {
+            if (Zoom > 1)
+            {
+                PanX += dx;
+                PanY += dy;
+                Notify();
+            }
         }
 
         public void ZoomIn() => SetZoom(Zoom * 1.25);
@@ -251,6 +264,11 @@ namespace FocusRgb.App.ViewModels
         private void SetZoom(double value)
         {
             Zoom = Math.Clamp(value, 0.25, 8);
+            if (Zoom <= 1)
+            {
+                PanX = 0;
+                PanY = 0;
+            }
             Notify();
         }
 

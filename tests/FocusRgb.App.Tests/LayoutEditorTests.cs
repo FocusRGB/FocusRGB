@@ -8,6 +8,40 @@ namespace FocusRgb.App.Tests
     public sealed class LayoutEditorTests
     {
         [Fact]
+        public void Position_UsesTopLeftPixelCoordinates_WhenMovingAcrossCells()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            Assert.Equal("17, 24", editor.Position);
+            editor.Transform(dx: 1d / 64, dy: -1d / 64);
+            Assert.Equal("18, 23", editor.Position);
+            var p = editor.Current!.Placement!;
+            editor.Transform(dx: -p.X, dy: -p.Y);
+            Assert.Equal("0, 0", editor.Position);
+            editor.ToggleDirect();
+            Assert.Empty(editor.Position);
+        }
+
+        [Fact]
+        public void Preview_SamplesDisplayedCellCenters_WhenGridSnapsTransformedLeds()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            editor.Effect = editor.Effects[4];
+            editor.Transform(dx: 0.006, angle: 17, x: 0.36);
+            editor.Reverse();
+            var continuous = editor.Frame!.Samples;
+            editor.ToggleGrid();
+            var strip = editor.Current!;
+            for (var i = 0; i < strip.Leds.Length; i++)
+            {
+                var point = strip.SamplePosition(i);
+                var center = (Math.Floor(point.X * 64) + 0.5) / 64;
+                Assert.Equal(editor.Effect.Sample(new(center, 0)), editor.Frame.Samples[i].Color);
+            }
+            editor.ToggleGrid();
+            Assert.Equal(continuous.ToArray(), editor.Frame.Samples.ToArray());
+        }
+
+        [Fact]
         public void Preview_PreservesTargetsAndRestoresPlacement_WhenEditingMonitorOnly()
         {
             var editor = MainWindowViewModel.CreatePreview().LayoutEditor;

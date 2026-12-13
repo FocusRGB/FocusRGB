@@ -10,15 +10,16 @@ namespace FocusRgb.App
 {
     public sealed class LayoutCanvas : Control
     {
-        private const int Columns = 64;
         private static readonly IBrush BackgroundBrush = Brush.Parse("#101722");
         private static readonly Pen GridPen = new(Brush.Parse("#29364A"));
         private static readonly Pen Highlight = new(Brushes.White, 1.5);
         private LayoutEditorViewModel? _editor;
         private Point? _drag;
+        private bool _panning;
         private double Unit => Math.Max(1, Math.Min(Bounds.Width, Bounds.Height) - 24) * (_editor?.Zoom ?? 1);
-        public double Cell => Unit / Columns;
-        private Point Origin => new((Bounds.Width - Unit) / 2, (Bounds.Height - Unit) / 2);
+        public double Cell => Unit / CanvasGrid.Size;
+        private Point Origin => new((Bounds.Width - Unit) / 2 + (_editor?.PanX ?? 0),
+            (Bounds.Height - Unit) / 2 + (_editor?.PanY ?? 0));
 
         public LayoutCanvas()
         {
@@ -50,8 +51,8 @@ namespace FocusRgb.App
             var p = strip.SamplePosition(index);
             if (_editor?.Grid == true)
             {
-                return new(Origin.X + Math.Floor(p.X * Columns) * Cell,
-                    Origin.Y + Math.Floor(p.Y * Columns) * Cell, Cell, Cell);
+                return new(Origin.X + CanvasGrid.Pixel(p.X) * Cell,
+                    Origin.Y + CanvasGrid.Pixel(p.Y) * Cell, Cell, Cell);
             }
             var size = Math.Max(5, Cell * 0.9);
             return new(Origin.X + p.X * Unit - size / 2, Origin.Y + p.Y * Unit - size / 2, size, size);
@@ -79,6 +80,10 @@ namespace FocusRgb.App
             {
                 return;
             }
+            // Fractional viewport scales must not blend the background into shared cell edges.
+            using var edges = editor.Grid
+                ? context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased })
+                : default;
             var colors = frame.Samples.ToDictionary(s => s.Target, s => s.Color);
             foreach (var strip in editor.Draft.Strips.OrderBy(s => ReferenceEquals(s, editor.Current)))
             {
@@ -107,24 +112,41 @@ namespace FocusRgb.App
         {
             base.OnPointerPressed(e);
             Focus();
-            if (_editor is not { } editor || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            var buttons = e.GetCurrentPoint(this).Properties;
+            if (_editor is not { } editor || _drag is not null ||
+                (!buttons.IsLeftButtonPressed && !buttons.IsMiddleButtonPressed))
             {
                 return;
             }
             var point = e.GetPosition(this);
+            var hit = buttons.IsMiddleButtonPressed ? -1 : HitStrip(editor, point);
+            _panning = hit < 0;
+            if (_panning && editor.Zoom <= 1)
+            {
+                return;
+            }
+            if (!_panning)
+            {
+                editor.Index = hit;
+            }
+            _drag = point;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+        }
+
+        private int HitStrip(LayoutEditorViewModel editor, Point point)
+        {
+            var padding = editor.Zoom > 1 ? 0 : 3;
             foreach (var index in Enumerable.Range(0, editor.Devices.Length).Reverse().OrderByDescending(i => i == editor.Index))
             {
                 var strip = editor.Draft.Strips[index];
                 if (!strip.Excluded && strip.Placement is not null &&
-                    Enumerable.Range(0, strip.Leds.Length).Any(i => LedBounds(strip, i).Inflate(3).Contains(point)))
+                    Enumerable.Range(0, strip.Leds.Length).Any(i => LedBounds(strip, i).Inflate(padding).Contains(point)))
                 {
-                    editor.Index = index;
-                    _drag = point;
-                    e.Pointer.Capture(this);
-                    e.Handled = true;
-                    break;
+                    return index;
                 }
             }
+            return -1;
         }
 
         protected override void OnPointerMoved(PointerEventArgs e)
@@ -133,7 +155,15 @@ namespace FocusRgb.App
             if (_drag is { } start && _editor is { } editor)
             {
                 var point = e.GetPosition(this);
-                editor.Transform((point.X - start.X) / Unit, (point.Y - start.Y) / Unit);
+                var delta = point - start;
+                if (_panning)
+                {
+                    editor.Pan(delta.X, delta.Y);
+                }
+                else
+                {
+                    editor.Transform(delta.X / Unit, delta.Y / Unit);
+                }
                 _drag = point;
                 e.Handled = true;
             }
@@ -176,7 +206,7 @@ namespace FocusRgb.App
             {
                 return;
             }
-            const double step = 1d / Columns;
+            const double step = 1d / CanvasGrid.Size;
             switch (e.Key)
             {
                 case Key.Left: editor.Transform(dx: -step); break;
