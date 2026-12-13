@@ -286,10 +286,8 @@
             <app:LayoutCanvas x:Name="LedCanvas" />
             <ScrollViewer Grid.Column="1">
               <StackPanel Spacing="6" Margin="0,0,10,0">
-                <TextBlock Text="Devices (LED count)" FontWeight="SemiBold" />
-                <ListBox x:Name="LayoutDevices" ItemsSource="{Binding Devices}" SelectedIndex="{Binding Index}" MaxHeight="175">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:LayoutDeviceViewModel">
+                <StackPanel.Resources>
+                    <DataTemplate x:Key="LayoutDevice" x:DataType="vm:LayoutDeviceViewModel">
                       <Grid ColumnDefinitions="12,*" ColumnSpacing="8">
                         <Border Height="12" CornerRadius="2">
                           <Border.Background>
@@ -302,10 +300,18 @@
                         </StackPanel>
                       </Grid>
                     </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <Button Content="Add missing devices" IsVisible="{Binding CanAdd}" Command="{Binding AddDevices}" />
-                <StackPanel IsEnabled="{Binding HasDevice}">
+                </StackPanel.Resources>
+                <TextBlock Text="Devices (LED count)" FontWeight="SemiBold" />
+                <TextBlock Text="Placed" FontWeight="SemiBold" />
+                <ListBox x:Name="PlacedDevices" ItemsSource="{Binding PlacedDevices}" MaxHeight="175"
+                         ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedPlaced}"
+                         ContextRequested="LayoutDevice_OnContextRequested" />
+                <TextBlock Text="Unplaced" FontWeight="SemiBold" />
+                <ListBox x:Name="UnplacedDevices" ItemsSource="{Binding UnplacedDevices}" MaxHeight="150"
+                         ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedUnplaced}"
+                         ContextRequested="LayoutDevice_OnContextRequested" />
+                <Button x:Name="AddToCanvasButton" Content="Add to canvas" IsVisible="{Binding CanAdd}" Command="{Binding AddToCanvas}" />
+                <StackPanel IsEnabled="{Binding IsPlaced}">
                   <CheckBox x:Name="EnableStrip" Content="Enabled" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding ToggleEnabled}" />
                   <CheckBox x:Name="HideStrip" Content="Hide on canvas" IsEnabled="{Binding CanHide}"
                             IsChecked="{Binding Hidden, Mode=OneWay}" Command="{Binding ToggleHidden}" />

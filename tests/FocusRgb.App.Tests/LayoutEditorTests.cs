@@ -35,7 +35,8 @@ namespace FocusRgb.App.Tests
             Assert.False(editor.CanHide);
             Assert.False(editor.Hidden);
             Assert.Empty(editor.Position);
-            Assert.Equal("Direct only", editor.Devices[0].Mode);
+            Assert.Equal("Not on canvas", editor.Devices[0].Mode);
+            Assert.Single(editor.UnplacedDevices, d => d.Label == "Monitor strip");
             Assert.Equal(30, editor.Frame!.Samples.Length);
             editor.Selected = starter;
             Assert.False(editor.Hidden);
@@ -184,7 +185,54 @@ namespace FocusRgb.App.Tests
         }
 
         [Fact]
-        public async Task AddDevices_PreservesExistingLedCounts_WhenLoadingLegacyLayout()
+        public void RemoveFromCanvas_RestoresPlacementAndSamples_WhenAddedBack()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var starter = editor.Current!.Placement!;
+            editor.Transform(dx: 0.1, angle: 45);
+            var moved = editor.Current.Placement;
+            editor.RemoveFromCanvas();
+            Assert.True(editor.IsDirty);
+            Assert.Equal(2, editor.PlacedDevices.Length);
+            Assert.Same(Assert.Single(editor.UnplacedDevices), editor.SelectedUnplaced);
+            Assert.Null(editor.SelectedPlaced);
+            Assert.Equal(76, editor.Frame!.Samples.Length);
+            Assert.Equal("Not on canvas", editor.SelectedUnplaced!.Mode);
+            editor.AddToCanvas();
+            Assert.Equal(moved, editor.Current!.Placement);
+            Assert.Equal(106, editor.Frame!.Samples.Length);
+            Assert.Empty(editor.UnplacedDevices);
+            Assert.Equal("Monitor strip", editor.SelectedPlaced!.Label);
+            editor.ResetSelected();
+            Assert.Equal(starter, editor.Current.Placement);
+            Assert.False(editor.IsDirty);
+        }
+
+        [Fact]
+        public void ResetSelected_CentersCustomDeviceAndPreservesScale_WhenKnownFromAnotherLayout()
+        {
+            var starter = NativeLayoutsDocument.CreateDefault().Layouts[0];
+            var custom = starter.Strips[0] with { DeviceId = "custom", Placement = new(0, 0, 90, 0.25, 2) };
+            var other = starter with { Id = "other", Strips = [custom] };
+            var editor = new LayoutEditorViewModel(new(1, [starter, other]), BuiltInSelection.Default, null, _ => { });
+            editor.SelectedUnplaced = Assert.Single(editor.UnplacedDevices);
+            Assert.Equal("custom / main", editor.SelectedUnplaced!.Label);
+            editor.AddToCanvas();
+            Assert.True(editor.IsDirty);
+            Assert.Same(custom.Leds, editor.Current!.Leds);
+            editor.Cancel();
+            editor.Selected = other;
+            editor.ResetSelected();
+            var reset = editor.Current!.Placement!;
+            Assert.Equal(0, reset.Rotation);
+            Assert.Equal(0.25, reset.ScaleX);
+            Assert.Equal(2, reset.ScaleY);
+            Assert.Equal("24, 32", editor.Position);
+            Assert.True(editor.IsDirty);
+        }
+
+        [Fact]
+        public async Task AddToCanvas_PreservesExistingLedCounts_WhenLoadingLegacyLayout()
         {
             using var temp = new TempDirectory(nameof(LayoutEditorTests));
             var token = TestContext.Current.CancellationToken;
@@ -197,8 +245,13 @@ namespace FocusRgb.App.Tests
             var bytes = await File.ReadAllBytesAsync(file, token);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var editor = MainWindowViewModel.CreatePersistent(startup, store).LayoutEditor;
-            Assert.Single(editor.Devices);
-            editor.AddDevices();
+            Assert.Single(editor.PlacedDevices);
+            Assert.Equal(2, editor.UnplacedDevices.Length);
+            foreach (var device in editor.UnplacedDevices.ToArray())
+            {
+                editor.SelectedUnplaced = editor.UnplacedDevices.Single(item => item.Label == device.Label);
+                editor.AddToCanvas();
+            }
             Assert.Equal([7, 60, 16], editor.Draft.Strips.Select(s => s.Leds.Length));
             Assert.Equal(bytes, await File.ReadAllBytesAsync(file, token));
             await editor.SaveAsync();

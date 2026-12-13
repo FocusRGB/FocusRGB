@@ -169,6 +169,17 @@ namespace FocusRgb.App
                 await RunUiActionAsync(() => ViewModel.SelectProfileAsync(profile));
         }
 
+        private void LayoutDevice_OnContextRequested(object? sender, ContextRequestedEventArgs e)
+        {
+            if (sender is ListBox list && e.Source is Control source &&
+                source.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is LayoutDeviceViewModel device)
+            {
+                ViewModel.LayoutEditor.Index = device.Index;
+                LayoutCanvas.OpenDeviceMenu(list, ViewModel.LayoutEditor);
+                e.Handled = true;
+            }
+        }
+
         private async void MainTabs_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             if (!ReferenceEquals(e.Source, sender) || _restoringTab || DataContext is not MainWindowViewModel

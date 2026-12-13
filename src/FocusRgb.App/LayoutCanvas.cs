@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Avalonia;
@@ -14,6 +15,9 @@ namespace FocusRgb.App
     public sealed class LayoutCanvas : Control
     {
         private static readonly IBrush BackgroundBrush = Brush.Parse("#101722");
+        private static readonly IBrush LabelBackground = Brush.Parse("#CC0B1220");
+        private readonly Dictionary<string, FormattedText> _labels = [];
+        private readonly List<Rect> _labelBounds = [];
         private static readonly Pen GridPen = new(Brush.Parse("#4064758A"), 0.75);
         private static readonly Pen FramePen = new(Brush.Parse("#99A0AEC0"));
         private static readonly Pen Shadow = new(Brush.Parse("#CD080F1A"), 2.5);
@@ -37,6 +41,19 @@ namespace FocusRgb.App
         {
             ClipToBounds = true;
             Focusable = true;
+            ContextRequested += (_, e) =>
+            {
+                if (_editor is { } editor && e.TryGetPosition(this, out var point))
+                {
+                    var hit = HitStrip(editor, point);
+                    if (hit >= 0)
+                    {
+                        editor.Index = hit;
+                        OpenDeviceMenu(this, editor);
+                        e.Handled = true;
+                    }
+                }
+            };
             _timer.Tick += (_, _) =>
             {
                 var now = Stopwatch.GetTimestamp();
@@ -134,12 +151,15 @@ namespace FocusRgb.App
                 }
             }
             context.DrawRectangle(null, FramePen, new Rect(origin, new Size(unit, unit)));
+            _labelBounds.Clear();
             foreach (var index in VisibleStrips(editor).OrderBy(i => i == editor.Index))
             {
                 var strip = editor.Draft.Strips[index];
+                var bounds = LedBounds(strip, 0);
                 for (var i = 0; i < strip.Leds.Length; i++)
                 {
                     var rect = LedBounds(strip, i);
+                    bounds = bounds.Union(rect);
                     if (!rect.Intersects(new Rect(Bounds.Size)))
                     {
                         continue;
@@ -153,7 +173,66 @@ namespace FocusRgb.App
                         context.DrawRectangle(null, StartMarker, rect.Inflate(3));
                     }
                 }
+                if (bounds.Intersects(new Rect(Bounds.Size)))
+                {
+                    DrawLabel(context, editor.Devices[index].Label, bounds, index == editor.Index);
+                }
             }
+        }
+
+        private void DrawLabel(DrawingContext context, string label, Rect bounds, bool selected)
+        {
+            if (!_labels.TryGetValue(label, out var text))
+            {
+                text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                    Typeface.Default, 12, Brushes.White);
+                _labels.Add(label, text);
+            }
+            var width = text.Width + 14;
+            var height = text.Height + 6;
+            var x = Math.Clamp(bounds.Center.X - width / 2, 1, Math.Max(1, Bounds.Width - width - 1));
+            var top = Math.Max(1, Origin.Y + 1);
+            var y = Math.Max(top, bounds.Top - height - 5);
+            var pill = new Rect(Math.Round(x), Math.Round(y), width, height);
+            // Stacked strips can have identical bounds. Keep their labels separate.
+            while (_labelBounds.Any(pill.Intersects) && pill.Y - height - 2 >= top)
+            {
+                pill = pill.Translate(new Vector(0, -Math.Ceiling(height + 2)));
+            }
+            while (_labelBounds.Any(pill.Intersects) && pill.Bottom + height + 2 <= Bounds.Height)
+            {
+                pill = pill.Translate(new Vector(0, Math.Ceiling(height + 2)));
+            }
+            _labelBounds.Add(pill);
+            context.DrawRectangle(LabelBackground, selected ? FramePen : null, pill, 8, 8);
+            context.DrawText(text, new Point(pill.X + 7, pill.Y + 3));
+        }
+
+        internal static void OpenDeviceMenu(Control target, LayoutEditorViewModel editor)
+        {
+            var menu = new ContextMenu();
+            void Add(string header, Action action, bool enabled = true)
+            {
+                var item = new MenuItem { Header = header, IsEnabled = enabled };
+                item.Click += (_, _) => action();
+                menu.Items.Add(item);
+            }
+
+            if (editor.IsPlaced)
+            {
+                Add("Reset position & rotation", editor.ResetSelected);
+                Add("Reverse", editor.Reverse);
+                Add(editor.Hidden ? "Show on canvas" : "Hide on canvas", editor.ToggleHidden, editor.CanHide);
+                Add(editor.Enabled ? "Disable" : "Enable", editor.ToggleEnabled);
+                Add("Remove from canvas", editor.RemoveFromCanvas);
+            }
+            else
+            {
+                Add("Add to canvas", editor.AddToCanvas);
+            }
+            target.ContextMenu = menu;
+            menu.Closed += (_, _) => target.ContextMenu = null;
+            menu.Open(target);
         }
 
         protected override void OnPointerPressed(PointerPressedEventArgs e)
