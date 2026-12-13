@@ -112,6 +112,7 @@ namespace FocusRgb.App.Mcp
                     })),
                 "getStatus" => new
                 {
+                    snapshot.Settings.Application!.LightingSource,
                     snapshot.SettingsRevision,
                     snapshot.SelectionState,
                     snapshot.Preview,

@@ -352,6 +352,8 @@ namespace FocusRgb.App.Mcp
             {
                 var previous = currentProfiles.SingleOrDefault(item => item.Id == profile.Id);
                 if (previous is null) continue;
+                if (previous.BuiltIn != profile.BuiltIn)
+                    changes.Add($"{Quote(profile.DisplayName!)} built-in effect/layout changed");
                 var oldResources = Resources(previous);
                 var newResources = Resources(profile);
                 if (oldResources != newResources)
@@ -367,6 +369,8 @@ namespace FocusRgb.App.Mcp
                 if (previous is not null && Json(previous.Executables) != Json(group.Executables))
                     changes.Add($"{Quote(group.DisplayName!)} executables: {Names(group.Executables!)}");
             }
+            if (current.Application?.LightingSource != candidate.Application?.LightingSource)
+                changes.Add($"Lighting source changed to {candidate.Application?.LightingSource}");
             if (Json(current.Application) != Json(candidate.Application))
                 changes.Add("application preferences changed");
             if (Json(current.Selection) != Json(candidate.Selection))

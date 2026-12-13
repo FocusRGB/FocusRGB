@@ -42,8 +42,24 @@ Application authority and reserved game/device scope shapes can validate, but th
 claim runtime support.
 
 `NativeSetupJson.CreateDefault()` returns an independent empty app-default snapshot, and
-`LocalStateStore` handles its storage. Slices 20–21 add native rendering and output. The snapshot
-is not derived from provider bindings. Runtime intent is stored separately in `state.json`.
+`LocalStateStore` keeps this fallback snapshot separate from the layout catalog. Runtime intent
+is stored in `state.json`.
+
+## Offline rendering
+
+In settings v8, `application.lightingSource` defaults to `external`. Choosing `built-in` keeps
+provider bindings intact. Each profile can store `builtIn.effectId` and `builtIn.layoutId`.
+Omitting `builtIn` selects `warm-white` and `starter`. A missing target layout clears the sink.
+
+`native-layouts.json` v1 and `native-layouts.last-known-good.json` store the layouts. The selected
+layout assigns its non-excluded strips to the profile. A target key consists of device, zone and
+LED IDs. Array order defines physical indices. With a placement, the renderer samples local LED
+positions (defaulting to a unit horizontal line), scales each axis, rotates about the local origin
+in degrees and translates to normalized canvas coordinates. Without placement, a strip samples
+its own normalized length. Reversal changes sampling order while keeping target IDs and indices.
+
+Set `FOCUSRGB_FRAME_DIRECTORY` to an isolated run folder when running the headless tests to
+export PNGs of the in-memory frames in physical LED order.
 
 ## Selecting a profile
 

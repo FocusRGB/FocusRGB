@@ -1,3 +1,4 @@
+using FocusRgb.Core.Rendering;
 using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;
@@ -66,12 +67,18 @@ namespace FocusRgb.Core.Coordination
         private long _statusSequence;
         private int _disposed;
 
-        public OutputCoordinator(IPluginOutputGateway gateway, NativeSetupDocument nativeSetup)
+        private readonly NativeLayoutsDocument _layouts;
+        private readonly IRgbFrameSink _sink;
+
+        public OutputCoordinator(IPluginOutputGateway gateway, NativeSetupDocument nativeSetup,
+            NativeLayoutsDocument? layouts = null, IRgbFrameSink? sink = null)
         {
             ArgumentNullException.ThrowIfNull(gateway);
             ArgumentNullException.ThrowIfNull(nativeSetup);
             _gateway = gateway;
             _nativeSetup = nativeSetup;
+            _layouts = layouts ?? NativeLayoutsDocument.CreateDefault();
+            _sink = sink ?? new InMemoryFrameSink();
         }
 
         public event EventHandler<SelectionRuntimeStatus>? StatusChanged;
@@ -106,6 +113,11 @@ namespace FocusRgb.Core.Coordination
             SelectionRuntimeStatus status;
             try
             {
+                if (settings.Application!.LightingSource == "built-in" && _settings?.Application?.LightingSource == "external")
+                {
+                    // Already under the output gate. An unconfirmed release retains the writer claim.
+                    await DeactivateAsync(_ownedBinding, false, cancellationToken).ConfigureAwait(false);
+                }
                 _settings = settings;
                 _state = state;
                 _reason = reason;
@@ -227,6 +239,11 @@ namespace FocusRgb.Core.Coordination
         {
             var desiredId = state.Mode == "manual" ? state.ManualProfile! : state.LastSelectedProfile!;
             var desired = settings.Profiles!.Single(profile => profile.Id == desiredId);
+            if (settings.Application!.LightingSource == "built-in")
+            {
+                return RenderOffline(desired, state, reason);
+            }
+            _sink.Clear();
             var failedPlugins = new Dictionary<string, (string ReasonCode, string Message)>(StringComparer.Ordinal);
             var desiredAttempt = await TryApplyProfileAsync(
                 desired, approveRecovery, failedPlugins, cancellationToken).ConfigureAwait(false);
@@ -307,6 +324,46 @@ namespace FocusRgb.Core.Coordination
                     ReasonCode = desiredAttempt.ReasonCode!,
                     Message = desiredAttempt.Message!
                 }]);
+        }
+
+        private SelectionRuntimeStatus RenderOffline(ProfileSettings profile, SelectionStateDocument state, SelectionReason reason)
+        {
+            var choice = profile.BuiltIn ?? BuiltInSelection.Default;
+            var layout = _layouts.Layouts.FirstOrDefault(item => item.Id == choice.LayoutId);
+            var preset = OfflineRenderer.Presets.FirstOrDefault(item => item.Id == choice.EffectId);
+            var available = layout is not null && preset is not null && layout.Strips.Any(strip => !strip.Excluded);
+            var detail = available
+                ? "Rendered offline (no native output plugin connected)."
+                : "No frame rendered. Choose an available effect and a layout with assigned LEDs in Profiles.";
+            if (available)
+            {
+                OfflineRenderer.Render(profile.Id!, layout!, preset!, _sink);
+            }
+            else
+            {
+                _sink.Clear();
+            }
+            var pending = new List<PendingBinding>();
+            if (_ownedBinding is { } owner)
+            {
+                const string warning = "External output release is unconfirmed. The provider may still control lights.";
+                pending.Add(new() { BindingId = owner.BindingId, ReasonCode = "release-unconfirmed", Message = warning });
+                detail = warning + " " + detail;
+            }
+            if (!available)
+            {
+                pending.Add(new() { BindingId = profile.Bindings![0].Id!, ReasonCode = "resource-not-found", Message = detail });
+            }
+            return new()
+            {
+                Sequence = ++_statusSequence,
+                Mode = state.Mode!,
+                Desired = new() { ProfileId = profile.Id!, Reason = reason },
+                Effective = new() { ProfileId = profile.Id!, Source = "desired" },
+                Pending = pending,
+                Notifications = _notifications.Values.ToList(),
+                AppliedDetail = detail
+            };
         }
 
         private async Task<ProfileAttempt> TryApplyProfileAsync(
@@ -415,7 +472,7 @@ namespace FocusRgb.Core.Coordination
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                return await LeaveProviderAsync(null, false, cancellationToken).ConfigureAwait(false) is null;
+                return await DeactivateAsync(_ownedBinding, false, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -424,50 +481,63 @@ namespace FocusRgb.Core.Coordination
         }
 
         private async Task<string?> LeaveProviderAsync(
-            BindingSettings? incoming,
+            BindingSettings incoming,
             bool allowDeadOwnerOverride,
             CancellationToken cancellationToken)
         {
-            if (_ownedBinding is null || _ownedBinding.PluginId == incoming?.Plugin)
+            if (_ownedBinding is null || _ownedBinding.PluginId == incoming.Plugin)
             {
                 return null;
             }
 
-            var outgoing = _ownedBinding.PluginId;
-            if (incoming is not null && !ScopesOverlap(_ownedBinding.ScopeKeys, ScopeKeys(incoming)))
+            if (!ScopesOverlap(_ownedBinding.ScopeKeys, ScopeKeys(incoming)))
             {
                 // No transfer is required. Keep the existing claim until the new apply succeeds.
-                await DeactivatePluginAsync(outgoing, cancellationToken).ConfigureAwait(false);
+                await DeactivatePluginAsync(_ownedBinding.PluginId, cancellationToken).ConfigureAwait(false);
                 return null;
             }
 
+            return await DeactivateAsync(_ownedBinding, allowDeadOwnerOverride, cancellationToken).ConfigureAwait(false)
+                ? null : "The previous writer did not confirm device release.";
+        }
+
+        // Both explicit deactivation and source changes hold the output gate for this entire sequence.
+        private async Task<bool> DeactivateAsync(AppliedBinding? owner, bool allowDeadOwnerOverride,
+            CancellationToken cancellationToken)
+        {
+            if (owner is null)
+            {
+                return true;
+            }
             if (allowDeadOwnerOverride
-                && _unavailablePlugins.TryGetValue(_ownedBinding.PluginId, out var unavailable)
+                && _unavailablePlugins.TryGetValue(owner.PluginId, out var unavailable)
                 && unavailable.ReasonCode is "plugin-exited" or "plugin-absent")
             {
                 _ownedBinding = null;
-                return null;
+                return true;
             }
 
-            var release = await _gateway.ReleaseBindingAsync(_ownedBinding.PluginId, new BindingReleaseParameters
+            var release = await _gateway.ReleaseBindingAsync(owner.PluginId, new BindingReleaseParameters
             {
-                Profile = _ownedBinding.ProfileId,
-                BindingId = _ownedBinding.BindingId
+                Profile = owner.ProfileId,
+                BindingId = owner.BindingId
             }, cancellationToken).ConfigureAwait(false);
             if (!release.IsSuccess)
             {
                 if (allowDeadOwnerOverride && release.ErrorCode == "plugin-exited")
                 {
                     _ownedBinding = null;
-                    return null;
+                    return true;
                 }
-                return "The previous writer did not confirm device release.";
+                return false;
             }
             if (release.Value!.Outcome is not ("released" or "nothing-to-release"))
-                return "The previous writer did not confirm device release.";
+            {
+                return false;
+            }
             _ownedBinding = null;
-            await DeactivatePluginAsync(outgoing, cancellationToken).ConfigureAwait(false);
-            return null;
+            await DeactivatePluginAsync(owner.PluginId, cancellationToken).ConfigureAwait(false);
+            return true;
         }
 
         private async Task DeactivatePluginAsync(string pluginId, CancellationToken cancellationToken)
