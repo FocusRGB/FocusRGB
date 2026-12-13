@@ -17,13 +17,22 @@ namespace FocusRgb.App.ViewModels
             _ => $"{strip.DeviceId} / {strip.ZoneId}"
         }) + $"  ({strip.Leds.Length})";
         public string Mode { get; private set; } = "";
-        public IBrush Swatch { get; private set; } = Brushes.Transparent;
+        public Color Swatch { get; private set; } = Colors.Transparent;
 
         internal void Refresh(Strip current, Rgb? color)
         {
-            Mode = current.Excluded ? "Excluded" : current.Placement is null ? "Direct only" : "Canvas";
-            Swatch = color is { } c ? new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B)) : Brushes.Transparent;
-            PropertyChanged?.Invoke(this, new(null));
+            var mode = current.Excluded ? "Excluded" : current.Placement is null ? "Direct only" : "Canvas";
+            if (mode != Mode)
+            {
+                Mode = mode;
+                PropertyChanged?.Invoke(this, new(nameof(Mode)));
+            }
+            var swatch = color is { } c ? Color.FromRgb(c.R, c.G, c.B) : Colors.Transparent;
+            if (Swatch != swatch)
+            {
+                Swatch = swatch;
+                PropertyChanged?.Invoke(this, new(nameof(Swatch)));
+            }
         }
     }
 
@@ -124,6 +133,7 @@ namespace FocusRgb.App.ViewModels
                 if (value is not null && value != _effect)
                 {
                     _effect = value;
+                    Phase = 0;
                     Render();
                 }
             }
@@ -148,20 +158,58 @@ namespace FocusRgb.App.ViewModels
 
         private void Notify() => PropertyChanged?.Invoke(this, new(null));
 
-        private void Render()
+        public double Phase { get; private set; }
+
+        public void SetPhase(double phase)
         {
-            OfflineRenderer.Render("preview", Draft, Effect, _sink, snapToGrid: Grid);
+            if (!double.IsFinite(phase))
+            {
+                throw new ArgumentOutOfRangeException(nameof(phase));
+            }
+            Phase = phase - Math.Floor(phase);
+            Render(phaseOnly: true);
+        }
+
+        private void Render(bool phaseOnly = false)
+        {
+            OfflineRenderer.Render("preview", Draft, Effect, _sink, snapToGrid: Grid, phase: Phase);
+            var frame = Frame;
             var offset = 0;
             for (var i = 0; i < Devices.Length; i++)
             {
                 var strip = Draft.Strips[i];
-                Devices[i].Refresh(strip, strip.Excluded ? null : Frame?.Samples[offset].Color);
+                Rgb? color = null;
+                if (!strip.Excluded && frame is not null)
+                {
+                    color = frame.Samples[offset].Color;
+                    // Show a scan hit anywhere on the device, including a non-leading LED.
+                    if (Effect.IsScan)
+                    {
+                        foreach (var sample in frame.Samples.AsSpan(offset, strip.Leds.Length))
+                        {
+                            if (sample.Color == Effect.Stops[0])
+                            {
+                                color = sample.Color;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Devices[i].Refresh(strip, color);
                 if (!strip.Excluded)
                 {
                     offset += strip.Leds.Length;
                 }
             }
-            Notify();
+            if (phaseOnly)
+            {
+                PropertyChanged?.Invoke(this, new(nameof(Phase)));
+                PropertyChanged?.Invoke(this, new(nameof(Frame)));
+            }
+            else
+            {
+                Notify();
+            }
         }
 
         public bool CanAdd { get; private set; }

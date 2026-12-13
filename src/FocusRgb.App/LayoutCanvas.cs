@@ -1,4 +1,7 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -11,8 +14,17 @@ namespace FocusRgb.App
     public sealed class LayoutCanvas : Control
     {
         private static readonly IBrush BackgroundBrush = Brush.Parse("#101722");
-        private static readonly Pen GridPen = new(Brush.Parse("#29364A"));
-        private static readonly Pen Highlight = new(Brushes.White, 1.5);
+        private static readonly Pen GridPen = new(Brush.Parse("#4064758A"), 0.75);
+        private static readonly Pen FramePen = new(Brush.Parse("#99A0AEC0"));
+        private static readonly Pen Shadow = new(Brush.Parse("#CD080F1A"), 2.5);
+        private static readonly Pen Outline = new(Brush.Parse("#BBDCE6F2"), 0.85);
+        private static readonly Pen Highlight = new(Brushes.White, 1.35);
+        private static readonly Pen StartMarker = new(Brushes.DeepSkyBlue, 1.5);
+        private readonly SolidColorBrush[] _columns = Enumerable.Range(0, CanvasGrid.Size)
+            .Select(_ => new SolidColorBrush()).ToArray();
+        private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+        private long _lastTick;
+        internal bool IsAnimationTimerRunning => _timer.IsEnabled;
         private LayoutEditorViewModel? _editor;
         private Point? _drag;
         private bool _panning;
@@ -25,7 +37,20 @@ namespace FocusRgb.App
         {
             ClipToBounds = true;
             Focusable = true;
-            DataContextChanged += (_, _) => Bind(DataContext as LayoutEditorViewModel);
+            _timer.Tick += (_, _) =>
+            {
+                var now = Stopwatch.GetTimestamp();
+                var elapsed = Stopwatch.GetElapsedTime(_lastTick, now);
+                _lastTick = now;
+                _editor?.SetPhase(_editor.Phase + elapsed.TotalSeconds / 3);
+            };
+            DataContextChanged += (_, _) =>
+            {
+                if (this.IsAttachedToVisualTree())
+                {
+                    Bind(DataContext as LayoutEditorViewModel);
+                }
+            };
             DetachedFromVisualTree += (_, _) => Bind(null);
             AttachedToVisualTree += (_, _) => Bind(DataContext as LayoutEditorViewModel);
         }
@@ -36,15 +61,40 @@ namespace FocusRgb.App
             {
                 _editor.PropertyChanged -= OnChanged;
             }
+            _timer.Stop();
             _editor = model;
             if (model is not null)
             {
                 model.PropertyChanged += OnChanged;
+                UpdateTimer();
             }
             InvalidateVisual();
         }
 
-        private void OnChanged(object? sender, PropertyChangedEventArgs e) => InvalidateVisual();
+        private void UpdateTimer()
+        {
+            if (_editor?.Effect.Stops.Length > 1)
+            {
+                if (!_timer.IsEnabled)
+                {
+                    _lastTick = Stopwatch.GetTimestamp();
+                    _timer.Start();
+                }
+            }
+            else
+            {
+                _timer.Stop();
+            }
+        }
+
+        private void OnChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is null or nameof(LayoutEditorViewModel.Effect))
+            {
+                UpdateTimer();
+            }
+            InvalidateVisual();
+        }
 
         public Rect LedBounds(Strip strip, int index)
         {
@@ -65,26 +115,30 @@ namespace FocusRgb.App
             {
                 return;
             }
+            var origin = Origin;
+            var unit = Unit;
+            var cell = Cell;
+            // All built-in effects are constant along Y. Sample the same column centers as the grid.
+            using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
+            {
+                for (var i = 0; i < _columns.Length; i++)
+                {
+                    var color = editor.Effect.Sample(new(CanvasGrid.Center(i), 0.5), editor.Phase);
+                    _columns[i].Color = Color.FromRgb(color.R, color.G, color.B);
+                    context.FillRectangle(_columns[i], new Rect(origin.X + i * cell, origin.Y, cell, unit));
+                }
+            }
             if (editor.Grid)
             {
-                for (var x = Origin.X % Cell; x < Bounds.Width; x += Cell)
+                for (var i = 1; i < CanvasGrid.Size; i++)
                 {
-                    context.DrawLine(GridPen, new(x, 0), new(x, Bounds.Height));
-                }
-                for (var y = Origin.Y % Cell; y < Bounds.Height; y += Cell)
-                {
-                    context.DrawLine(GridPen, new(0, y), new(Bounds.Width, y));
+                    var x = origin.X + i * cell;
+                    var y = origin.Y + i * cell;
+                    context.DrawLine(GridPen, new(x, origin.Y), new(x, origin.Y + unit));
+                    context.DrawLine(GridPen, new(origin.X, y), new(origin.X + unit, y));
                 }
             }
-            if (editor.Frame is not { } frame)
-            {
-                return;
-            }
-            // Fractional viewport scales must not blend the background into shared cell edges.
-            using var edges = editor.Grid
-                ? context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased })
-                : default;
-            var colors = frame.Samples.ToDictionary(s => s.Target, s => s.Color);
+            context.DrawRectangle(null, FramePen, new Rect(origin, new Size(unit, unit)));
             foreach (var strip in editor.Draft.Strips.OrderBy(s => ReferenceEquals(s, editor.Current)))
             {
                 if (strip.Excluded || strip.Placement is null)
@@ -98,11 +152,13 @@ namespace FocusRgb.App
                     {
                         continue;
                     }
-                    var c = colors[new LedTarget(strip.DeviceId, strip.ZoneId, strip.Leds[i].Id)];
-                    context.FillRectangle(new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B)), rect);
-                    if (ReferenceEquals(strip, editor.Current))
+                    var selected = ReferenceEquals(strip, editor.Current);
+                    context.DrawRectangle(null, Shadow, rect);
+                    context.DrawRectangle(null, selected ? Highlight : Outline, rect);
+                    if (selected && i == 0)
                     {
-                        context.DrawRectangle(null, Highlight, rect.Inflate(i == 0 ? 3 : 0));
+                        context.DrawRectangle(null, Shadow, rect.Inflate(3));
+                        context.DrawRectangle(null, StartMarker, rect.Inflate(3));
                     }
                 }
             }

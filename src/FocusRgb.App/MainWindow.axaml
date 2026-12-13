@@ -291,7 +291,11 @@
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:LayoutDeviceViewModel">
                       <Grid ColumnDefinitions="12,*" ColumnSpacing="8">
-                        <Border Background="{Binding Swatch}" Height="12" CornerRadius="2" />
+                        <Border Height="12" CornerRadius="2">
+                          <Border.Background>
+                            <SolidColorBrush Color="{Binding Swatch}" />
+                          </Border.Background>
+                        </Border>
                         <StackPanel Grid.Column="1">
                           <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
                           <TextBlock Text="{Binding Mode}" FontSize="11" Opacity="0.7" />

@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
+using FocusRgb.Core.Rendering;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Persistence;
@@ -12,6 +14,55 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class LayoutCanvasTests
     {
+        [AvaloniaFact]
+        public void Canvas_RendersScanAndStopsTimer_WhenDetached()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            editor.Effect = editor.Effects[5];
+            editor.ToggleGrid();
+            var canvas = new LayoutCanvas { DataContext = editor };
+            Assert.False(canvas.IsAnimationTimerRunning);
+            var window = new Window { Content = canvas, Width = 600, Height = 600 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                Assert.True(canvas.IsAnimationTimerRunning);
+                foreach (var column in new[] { 0, 17, 18, 63 })
+                {
+                    editor.SetPhase(column / 64d);
+                    var green = new Rgb(0, 255, 0);
+                    var onMonitor = column is 17 or 18;
+                    Assert.Equal(column == 17 ? green : default, editor.Frame!.Samples[0].Color);
+                    Assert.Equal(column == 18 ? green : default, editor.Frame.Samples[1].Color);
+                    Assert.Equal(onMonitor ? Colors.Lime : Colors.Black, editor.Devices[0].Swatch);
+                    var drawing = new DrawingGroup();
+                    using (var context = drawing.Open())
+                    {
+                        canvas.Render(context);
+                    }
+                    var fills = drawing.Children.SelectMany(item => item is DrawingGroup group
+                            ? group.Children.AsEnumerable() : [item]).OfType<GeometryDrawing>()
+                        .Where(item => item.Brush is not null).ToArray();
+                    // Only the backdrop and 64 effect columns are filled. All LEDs are outlines.
+                    Assert.Equal(65, fills.Length);
+                    Assert.Equal(Colors.Lime, Assert.IsAssignableFrom<ISolidColorBrush>(fills[column + 1].Brush).Color);
+                }
+                Assert.False(editor.IsDirty);
+                editor.Effect = editor.Effects[0];
+                Assert.False(canvas.IsAnimationTimerRunning);
+                editor.Effect = editor.Effects[2];
+                Assert.True(canvas.IsAnimationTimerRunning);
+                window.Content = null;
+                window.UpdateLayout();
+                Assert.False(canvas.IsAnimationTimerRunning);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
         [AvaloniaFact]
         public async Task LayoutPicker_DisplaysSelectedName_WhenOpenedAndRestarted()
         {
