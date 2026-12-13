@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Persistence;
 using FocusRgb.TestSupport;
@@ -11,6 +12,52 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class LayoutCanvasTests
     {
+        [AvaloniaFact]
+        public async Task LayoutPicker_DisplaysSelectedName_WhenOpenedAndRestarted()
+        {
+            using var temp = new TempDirectory(nameof(LayoutCanvasTests));
+            var token = TestContext.Current.CancellationToken;
+            for (var launch = 0; launch < 2; launch++)
+            {
+                var store = new LocalStateStore(temp.Path);
+                var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+                var model = MainWindowViewModel.CreatePersistent(startup, store);
+                var window = new MainWindow(model);
+                window.Show();
+                try
+                {
+                    var tabs = window.FindControl<TabControl>("MainTabs")!;
+                    tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                    var picker = window.FindControl<ComboBox>("LayoutPicker")!;
+                    CheckSelection(0, "Starter");
+                    if (launch == 0)
+                    {
+                        model.LayoutEditor.Name = "Monitor only";
+                        await model.LayoutEditor.SaveAsAsync();
+                    }
+                    else
+                    {
+                        picker.SelectedIndex = 1;
+                    }
+                    CheckSelection(1, "Monitor only");
+
+                    void CheckSelection(int index, string name)
+                    {
+                        window.UpdateLayout();
+                        Assert.Same(model.LayoutEditor.Layouts[index], model.LayoutEditor.Selected);
+                        Assert.Same(model.LayoutEditor.Selected, picker.SelectedItem);
+                        Assert.Contains(picker.GetVisualDescendants().OfType<TextBlock>(),
+                            text => text.IsEffectivelyVisible && text.Bounds.Width > 0 && text.Text == name);
+                    }
+                }
+                finally
+                {
+                    window.AllowClose();
+                    window.Close();
+                }
+            }
+        }
+
         [AvaloniaFact]
         public async Task SaveAs_CreatesIndependentLayout_WhenUsingEditorControls()
         {

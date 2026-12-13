@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:FocusRgb.App"
+        xmlns:rendering="using:FocusRgb.Core.Rendering"
         xmlns:vm="using:FocusRgb.App.ViewModels"
         x:Class="FocusRgb.App.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -254,15 +255,22 @@
       <TabItem Header="Layouts">
         <Grid DataContext="{Binding LayoutEditor}" x:DataType="vm:LayoutEditorViewModel"
               Margin="18,12" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" IsEnabled="{Binding CanEdit}">
-          <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" ColumnSpacing="6" RowSpacing="6">
             <ComboBox x:Name="LayoutPicker" ItemsSource="{Binding Layouts}" SelectedItem="{Binding Selected}"
-                      IsEnabled="{Binding CanSwitch}" HorizontalAlignment="Stretch"
-                      DisplayMemberBinding="{Binding Name}" />
+                      IsEnabled="{Binding CanSwitch}" HorizontalAlignment="Stretch">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="rendering:NativeLayout">
+                  <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
             <TextBox Grid.Column="1" x:Name="LayoutName" Text="{Binding Name}" PlaceholderText="Layout name" />
-            <Button Grid.Column="2" x:Name="SaveLayout" Content="Save" Command="{Binding SaveAsync}" />
-            <Button Grid.Column="3" x:Name="CopyLayout" Content="Save As" Command="{Binding SaveAsAsync}" />
-            <Button Grid.Column="4" Content="Cancel" Command="{Binding Cancel}" />
-            <Button Grid.Column="5" Content="Remove" Command="{Binding RemoveAsync}" IsEnabled="{Binding CanRemove}" />
+            <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" ItemSpacing="6" LineSpacing="6">
+              <Button x:Name="SaveLayout" Content="Save" Command="{Binding SaveAsync}" />
+              <Button x:Name="CopyLayout" Content="Save As" Command="{Binding SaveAsAsync}" />
+              <Button Content="Cancel" Command="{Binding Cancel}" />
+              <Button Content="Remove" Command="{Binding RemoveAsync}" IsEnabled="{Binding CanRemove}" />
+            </WrapPanel>
           </Grid>
           <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
             <TextBlock Text="Offline preview" VerticalAlignment="Center" />

@@ -289,6 +289,8 @@ namespace FocusRgb.App.ViewModels
                     return;
                 }
                 _document = updated;
+                // Populate the picker before it receives the newly saved selection.
+                PropertyChanged?.Invoke(this, new(nameof(Layouts)));
                 _saved(updated);
                 Load(remove ? Layouts.FirstOrDefault() : edited, result.Warning?.Message ?? (remove ? "Removed." : "Saved."));
             }
