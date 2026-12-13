@@ -71,8 +71,8 @@ namespace FocusRgb.Core.Tests
         }
 
         [Fact]
-        public void HostContractVersion_MatchesSupported12Baseline() =>
-            Assert.Equal("1.2", ContractVersion.Current);
+        public void HostContractVersion_MatchesSupported14Baseline() =>
+            Assert.Equal("1.4", ContractVersion.Current);
 
         [Theory]
         [InlineData("plugin-manifest.schema.json")]
@@ -83,7 +83,7 @@ namespace FocusRgb.Core.Tests
                 Path.Combine(RepositoryPaths.Root, "sdk", "spec", fileName)));
 
             Assert.Equal(
-                $"https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.3.0/sdk/spec/{fileName}",
+                $"https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.4.0/sdk/spec/{fileName}",
                 schema.RootElement.GetProperty("$id").GetString());
         }
 
@@ -126,6 +126,7 @@ namespace FocusRgb.Core.Tests
             { typeof(BindingApplyResult), "bindingApplyResult" },
             { typeof(BindingReleaseParameters), "bindingReleaseParameters" },
             { typeof(BindingReleaseResult), "bindingReleaseResult" },
+            { typeof(PluginDeactivateResult), "pluginDeactivateResult" },
             { typeof(CancelParameters), "cancelParameters" },
         };
 
@@ -187,6 +188,9 @@ namespace FocusRgb.Core.Tests
             Assert.Equal("^1\\.(?:[3-9]|[1-9][0-9]+)$", schema.RootElement.GetProperty("allOf")[1]
                 .GetProperty("then").GetProperty("properties").GetProperty("contractVersion")
                 .GetProperty("pattern").GetString());
+            Assert.Equal(["1.0", "1.1", "1.2", "1.4"], schema.RootElement.GetProperty("properties")
+                .GetProperty("contractVersion").GetProperty("enum").EnumerateArray()
+                .Select(value => value.GetString()));
             Assert.Equal(typeof(string), typeof(PluginManifest).GetProperty(nameof(PluginManifest.Runtime))!.PropertyType);
             Assert.Equal(
                 ["process.read", "process.start", "filesystem.read", "filesystem.write", "network.listen.loopback"],

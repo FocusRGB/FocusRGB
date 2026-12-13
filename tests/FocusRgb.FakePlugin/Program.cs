@@ -92,6 +92,7 @@ if (stderrBytes > 0)
     await Console.Error.FlushAsync();
 }
 await RunFakePluginAsync(
+    args,
     delay,
     initializeDelay,
     contractVersion,
@@ -225,6 +226,7 @@ static async Task RunRawProbeAsync(string invalidResponse)
 }
 
 static async Task RunFakePluginAsync(
+    string[] options,
     int delayMilliseconds,
     int initializeDelayMilliseconds,
     string contractVersion,
@@ -237,6 +239,8 @@ static async Task RunFakePluginAsync(
     using var writeGate = new SemaphoreSlim(1, 1);
     var pending = new ConcurrentDictionary<long, CancellationTokenSource>();
     var tasks = new ConcurrentBag<Task>();
+    var deactivateSupport = ReadStringOption(options, "--deactivate-support")
+        ?? (contractVersion == "1.4" ? "supported" : "absent");
     JsonElement? currentEffect = null;
     JsonElement? currentLayout = null;
 
@@ -314,8 +318,9 @@ static async Task RunFakePluginAsync(
                             new { id = "provider.effect.select", support = "supported" },
                             new { id = "provider.selection.observe", support = "supported" },
                             new { id = "provider.layout.catalog", support = "unsupported" },
-                            new { id = "game.catalog", support = "supported" }
-                        }
+                            new { id = "game.catalog", support = "supported" },
+                            new { id = "plugin.deactivate", support = deactivateSupport }
+                        }.Where(capability => capability.support != "absent")
                     };
                     break;
                 case Protocol.StatusGet:
@@ -384,6 +389,18 @@ static async Task RunFakePluginAsync(
                     currentLayout = null;
                     result = new { outcome = "nothing-to-release" };
                     break;
+                case Protocol.PluginDeactivate when deactivateSupport is "supported" or "unverified":
+                    if (parameters.EnumerateObject().Any())
+                    {
+                        await WriteErrorAsync(id, -32602, "Expected empty parameters.", cancellationToken);
+                        return;
+                    }
+                    await Task.Delay(ReadOption(options, "--deactivate-delay-ms", 0), cancellationToken);
+                    var outcome = ReadStringOption(options, "--deactivate-outcome") ?? "deactivated";
+                    result = ReadStringOption(options, "--deactivate-message") is { } message
+                        ? new { outcome, reason = new { code = "fake", message } }
+                        : new { outcome };
+                    break;
                 case Protocol.Shutdown:
                     result = new { };
                     break;
@@ -441,11 +458,12 @@ static async Task RunFakePluginAsync(
 
 internal static class Protocol
 {
-    public const string ContractVersion = "1.2";
+    public const string ContractVersion = "1.4";
     public const string Initialize = "initialize";
     public const string StatusGet = "status/get";
     public const string CatalogList = "catalog/list";
     public const string BindingApply = "binding/apply";
+    public const string PluginDeactivate = "plugin/deactivate";
     public const string BindingRelease = "binding/release";
     public const string Shutdown = "shutdown";
     public const string StatusChanged = "status/changed";

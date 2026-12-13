@@ -31,6 +31,30 @@ namespace FocusRgb.App.HeadlessTests
             }
         }
 
+        [AvaloniaFact]
+        public void Present_ShowsPassiveDeactivationPrompt_WhenProfilePopupIsDismissed()
+        {
+            var profile = new ProfileChangePopupWindow();
+            var prompt = new ProfileChangePopupWindow();
+            try
+            {
+                profile.Present("Movie");
+                prompt.Present(ProfileChangePopupWindow.DeactivationMessage("Example", "Busy."), atTop: true);
+                profile.Dismiss();
+                Assert.True(prompt.IsVisible);
+                Assert.False(prompt.ShowActivated);
+                Assert.False(prompt.IsHitTestVisible);
+                var panel = Assert.IsType<Border>(prompt.Content);
+                Assert.Equal("Please close the external application for Example. Busy.",
+                    Assert.IsType<TextBlock>(panel.Child).Text);
+            }
+            finally
+            {
+                prompt.Close();
+                profile.Close();
+            }
+        }
+
         [AvaloniaTheory]
         [InlineData("small", "dark", 2, 320)]
         [InlineData("medium", "light", 3, 420)]

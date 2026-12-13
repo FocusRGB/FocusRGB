@@ -1,7 +1,6 @@
-# FocusRGB plugin protocol 1.2 and optional package settings extension
+# FocusRGB plugin protocol 1.4 and optional package settings extension
 
-Protocol 1.3 is withdrawn. The supported wire contract remains 1.2; immutable release tags
-and existing schema `$id` URLs are preserved. The package settings extension below is host-only.
+Hosts accept 1.0, 1.1, 1.2 and 1.4. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
 
 This document is the normative, language-neutral contract between the FocusRGB host and a
 plugin process. The JSON schemas beside this document are normative machine-readable
@@ -28,7 +27,7 @@ immutable protocol tag and do not define the wire contract.
 
 The first request is `initialize`. No other request is valid until it succeeds. The manifest ID,
 handshake plugin ID, and compatible contract version must match. The host then uses `status/get`,
-`catalog/list`, `binding/apply`, and `binding/release` only when the declared capabilities allow
+`catalog/list`, `binding/apply`, `binding/release`, and `plugin/deactivate` only when the declared capabilities allow
 them. `shutdown` is the final request.
 
 | Operation | Host limit | Cancellation and exit behavior |
@@ -38,6 +37,7 @@ them. `shutdown` is the final request.
 | `catalog/list` | 5 seconds | Timeout returns no guessed catalog and marks the plugin unhealthy. |
 | `binding/apply` | 5 seconds | Timeout is not proof that output was unchanged; recovery must re-query status before retrying. |
 | `binding/release` | 5 seconds | Timeout leaves ownership unresolved and blocks transfer to another writer. |
+| `plugin/deactivate` | 5 seconds | Cancel on timeout and continue the switch after any required release. |
 | `shutdown` | 5 seconds, then 500 ms exit grace | The host kills a child that does not exit after the bounded shutdown. |
 
 When a host stops waiting for a written request, it sends the `$/cancel` notification with that
@@ -107,6 +107,27 @@ Parameters contain the profile ID and binding ID. The result contains `outcome`.
 the plugin has removed changes owned by that binding; it does not by itself prove that another
 physical writer may safely acquire a device.
 
+### `plugin/deactivate`
+
+Parameters are empty. Any plugin negotiating 1.4 can declare `plugin.deactivate` with
+`supported` or `unverified` support. Otherwise the host skips the request. The plugin
+controls its own deactivation sequence and remains available for future requests.
+
+When switching to another plugin (even for disjoint device scopes) or explicitly leaving
+external output, the host calls the outgoing plugin before applying the next binding.
+Any required `binding/release` must succeed first. Deactivation cannot establish release.
+Same-plugin changes and shutdown do not trigger this request.
+
+The result contains exactly one `outcome` and an optional `reason` with string `code` and
+`message`. All outcomes allow switching to continue.
+
+| Outcome | Meaning |
+|---|---|
+| `deactivated` | Deactivation completed. |
+| `nothing-to-deactivate` | No action was needed. |
+| `still-running` | The external application remains open. The host asks the user to close it in a passive notification with the plugin display name and sanitized optional message. |
+| `unavailable` | The plugin could not perform deactivation. The host records a diagnostic, as for a timeout or RPC error. |
+
 ### `shutdown`
 
 Parameters are empty and the result is an empty object. The plugin stops accepting work, cleans
@@ -124,7 +145,7 @@ Capability and catalog support is exactly `supported`, `unverified`, or `unsuppo
 `unverified` means the implementation exists but visible or environmental acceptance has not
 been established. It must not be presented as verified success.
 
-Binding outcomes currently use `applied`, `released`, `rejected`, `unavailable`, `unsupported`,
+Binding outcomes currently use `applied`, `released`, `nothing-to-release`, `rejected`, `unavailable`, `unsupported`,
 or `unverified` as appropriate to the operation. A `reason` contains a stable machine `code` and
 an actionable human `message`. Established host codes include `contract-incompatible`,
 `plugin-absent`, `plugin-exited`, `plugin-incompatible`, `timeout`, `request-cancelled`, and
@@ -186,15 +207,14 @@ Contract versions are `major.minor`; package versions are semantic `major.minor.
 - Contract 1.1 adds the optional manifest `runtime` field. Runner plugins must declare contract
   1.1 or later; direct executable plugins may continue to declare 1.0.
 - Contract 1.2 adds the optional `game.catalog` capability and `game` catalog item metadata.
+- Contract 1.4 adds optional `plugin.deactivate` support across plugin roles.
 - Patch releases change implementation or documentation without changing the wire contract.
 - Stable 1.x fields and methods are not removed before 2.0. Deprecations remain supported for at
   least the rest of the current major and are documented before removal.
 - Unknown optional capabilities are ignored. Required behavior is invoked only after capability
   negotiation, leaving room for game events and native frame output in later 1.x versions.
 
-Existing schema `$id`s retain the immutable `spec-v1.3.0` URLs for compatibility; this
-working-tree document supersedes that withdrawn release. Every future released schema
-must likewise resolve to its protocol release tag, using
+Schema `$id`s target `spec-v1.4.0`. Every released schema must resolve to its protocol release tag, using
 `https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-vX.Y.Z/sdk/spec/<schema-name>`.
 
 ## Optional package settings host extension
@@ -221,7 +241,7 @@ declares:
   array containing only strings. This is an optional host UI hint: hosts may ignore unknown or
   missing formats and use the normal editor for the declared type. Values remain plain strings
   or JSON string arrays, with the same type and size validation. Known formats with incompatible
-  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.2
+  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.4
   and requires no new spec tag;
 - optional `minimum` and `maximum`: inclusive numeric bounds, with minimum no greater than maximum.
 
@@ -265,7 +285,7 @@ cancellation and shutdown, keeps logs off standard output, and agrees with
 [`plugin-protocol.schema.json`](plugin-protocol.schema.json).
 
 The language-neutral runner checks the successful initialize, status, declared game catalog,
-effect catalog, apply, release, and shutdown lifecycle. The repository's host and SDK tests separately cover package
+effect catalog, apply, release, negotiated deactivation, and shutdown lifecycle. The repository's host and SDK tests separately cover package
 reproducibility, an external package consumer, manifest and handshake incompatibility, malformed
 and oversized messages, timeouts, cancellation, concurrent calls, process exit, stderr/stdout
 separation, and shutdown. Schema/type drift tests fail when the normative schemas, method

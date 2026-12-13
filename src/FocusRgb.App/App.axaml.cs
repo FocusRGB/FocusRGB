@@ -26,6 +26,7 @@ namespace FocusRgb.App
         private MainWindow? _mainWindow;
         private Window? _startupErrorWindow;
         private ProfileChangePopupWindow? _profileChangePopup;
+        private ProfileChangePopupWindow? _deactivationPopup;
         private LocalStateStore? _store;
         private PluginRuntime? _plugins;
         private PluginRuntimeGateway? _pluginGateway;
@@ -152,6 +153,21 @@ namespace FocusRgb.App
                         var application = current.Settings.Application;
                         AppLog.Configure(directory, application?.VerboseLogging == true, application?.DebuggingMode == true);
                     }
+                };
+                outputCoordinator.ExternalApplicationStillRunning += (_, notice) =>
+                {
+                    var message = ProfileChangePopupWindow.DeactivationMessage(
+                        PluginInventory.DisplayNameFor(notice.PluginId), notice.Reason?.Message);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (_shutdownApproved)
+                        {
+                            return;
+                        }
+                        _deactivationPopup ??= new ProfileChangePopupWindow();
+                        _deactivationPopup.Configure(stateService.Current.Settings.Application?.Notification);
+                        _deactivationPopup.Present(message, atTop: true);
+                    });
                 };
                 var popupDecision = new FocusRgb.Core.Selection.ProfileChangePopupDecision();
                 popupDecision.Update(stateService.Current);
@@ -322,6 +338,7 @@ namespace FocusRgb.App
         public void Dispose()
         {
             _profileChangePopup?.Close();
+            _deactivationPopup?.Close();
             _mcpQueries?.Dispose();
             _pluginDiscovery?.Dispose();
             _pluginInventory?.Dispose();

@@ -674,6 +674,73 @@ namespace FocusRgb.App.Tests
             Assert.Equal("capability-unsupported", rejected.ErrorCode);
         }
 
+        [Theory]
+        [InlineData("1.0", "supported", false)]
+        [InlineData("1.1", "supported", false)]
+        [InlineData("1.2", "supported", false)]
+        [InlineData("1.4", "absent", false)]
+        [InlineData("1.4", "unsupported", false)]
+        [InlineData("1.4", "supported", true)]
+        [InlineData("1.4", "unverified", true)]
+        public async Task DeactivateAsync_CallsPluginOnlyWhenNegotiated_WhenCapabilityVaries(
+            string version, string support, bool expected)
+        {
+            var started = await StartAsync(Manifest(version), "--contract-version", version,
+                "--deactivate-support", support, "--deactivate-outcome", "still-running",
+                "--deactivate-message", "Still open.");
+            Assert.True(started.IsSuccess, started.ErrorMessage);
+            await using var client = started.Client!;
+            var gateway = new PluginRuntimeGateway([PluginRuntimeEntry.Ok("fake-output", client, started.Handshake!)]);
+            var result = await gateway.DeactivateAsync("fake-output", TestContext.Current.CancellationToken);
+            Assert.Equal(expected ? "still-running" : null, result?.Outcome);
+            Assert.Equal(expected ? "Still open." : null, result?.Reason?.Message);
+        }
+
+        [Fact]
+        public async Task DeactivateAsync_RejectsMalformedResponse_WhenOutcomeIsUnknown()
+        {
+            var started = await StartAsync("--deactivate-outcome", "released");
+            await using var client = started.Client!;
+            var result = await client.DeactivateAsync(TestContext.Current.CancellationToken);
+            Assert.Equal("malformed-response", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task DeactivateAsync_TimesOutAfterFiveSeconds_WhenPluginStalls()
+        {
+            var started = await StartAsync("--deactivate-delay-ms", "30000");
+            await using var client = started.Client!;
+            var start = Stopwatch.GetTimestamp();
+            var result = await client.DeactivateAsync(TestContext.Current.CancellationToken);
+            Assert.Equal("timeout", result.ErrorCode);
+            Assert.InRange(Stopwatch.GetElapsedTime(start), TimeSpan.FromSeconds(4.8), TimeSpan.FromSeconds(9));
+        }
+
+        [Fact]
+        public async Task DeactivateAsync_PropagatesCancellation_WhenCallerStopsWaiting()
+        {
+            var started = await StartAsync("--deactivate-delay-ms", "30000");
+            await using var client = started.Client!;
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            stop.CancelAfter(100);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DeactivateAsync(stop.Token));
+            Assert.Equal("healthy", client.Health);
+        }
+
+        [Fact]
+        public void DeactivationMessage_SanitizesReason_WhenPluginSuppliesUntrustedText()
+        {
+            const string prompt = "Please close the external application for Example.";
+            Assert.Equal(prompt, ProfileChangePopupWindow.DeactivationMessage("Example", null));
+            Assert.Equal(prompt, ProfileChangePopupWindow.DeactivationMessage("Example", "\r\n\u202e"));
+            var text = ProfileChangePopupWindow.DeactivationMessage("Example",
+                "Busy\r\n\u202e\u2028\u2029" + new string('x', 500));
+            Assert.StartsWith(prompt + " Busy  xxx", text);
+            Assert.True(text.Length <= prompt.Length + 161);
+            Assert.DoesNotContain("hunter2", ProfileChangePopupWindow.DeactivationMessage(
+                "Example", "password=hunter2"));
+        }
+
         private static Task<PluginStartResult> StartAsync(params string[] arguments)
             => StartAsync(TestContext.Current.CancellationToken, arguments);
 

@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using FocusRgb.App.Diagnostics;
 using FocusRgb.Core.Configuration;
 
 namespace FocusRgb.App
@@ -73,7 +74,14 @@ namespace FocusRgb.App
             else if (elapsed >= _displayDuration) Opacity = 0;
         }
 
-        public void Present(string text)
+        internal static string DeactivationMessage(string displayName, string? reason)
+        {
+            var prompt = $"Please close the external application for {displayName}.";
+            var detail = DiagnosticText.Clean(reason, 160)?.Replace('\u2028', ' ').Replace('\u2029', ' ').Trim();
+            return string.IsNullOrEmpty(detail) ? prompt : $"{prompt} {detail}";
+        }
+
+        public void Present(string text, bool atTop = false)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(text);
             _message.Text = text;
@@ -93,7 +101,7 @@ namespace FocusRgb.App
             {
                 var area = screen.WorkingArea;
                 Position = new PixelPoint(area.X + (area.Width - (int)(Width * screen.Scaling)) / 2,
-                    area.Bottom - (int)((Math.Max(Bounds.Height, 90) + 32) * screen.Scaling));
+                    atTop ? area.Y + (int)(32 * screen.Scaling) : area.Bottom - (int)((Math.Max(Bounds.Height, 90) + 32) * screen.Scaling));
             }
             _shownAt = _clock.GetTimestamp();
             Opacity = 1;
