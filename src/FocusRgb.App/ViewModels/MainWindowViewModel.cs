@@ -685,6 +685,10 @@ namespace FocusRgb.App.ViewModels
             if (editors.HasFlag(EditorDrafts.Layouts) && LayoutEditor.IsDirty)
             {
                 await LayoutEditor.SaveAsync();
+                if (LayoutEditor.IsDirty)
+                {
+                    return false;
+                }
             }
             if (editors.HasFlag(EditorDrafts.Profiles) && IsProfileDirty)
             {

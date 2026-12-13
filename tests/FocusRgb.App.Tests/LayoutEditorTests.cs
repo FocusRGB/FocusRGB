@@ -86,6 +86,25 @@ namespace FocusRgb.App.Tests
         }
 
         [Fact]
+        public async Task SaveUnsavedChangesAsync_BlocksExitBeforeSavingOtherDrafts_WhenLayoutSaveFails()
+        {
+            using var temp = new TempDirectory(nameof(LayoutEditorTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var model = MainWindowViewModel.CreatePersistent(startup, store);
+            model.EditingProfile = model.Profiles[1];
+            model.ProfileName = "Pending profile";
+            model.LayoutEditor.Name = "";
+
+            Assert.False(await model.SaveUnsavedChangesAsync(EditorDrafts.Layouts));
+            Assert.False(await model.SaveUnsavedChangesAsync(EditorDrafts.All));
+            Assert.True(model.LayoutEditor.IsDirty);
+            Assert.Equal("", model.LayoutEditor.Name);
+            Assert.True(model.IsProfileDirty);
+        }
+
+        [Fact]
         public async Task Save_PreservesDraftAndProfileChoices_WhenNewerLayoutFileAppears()
         {
             using var temp = new TempDirectory(nameof(LayoutEditorTests));
