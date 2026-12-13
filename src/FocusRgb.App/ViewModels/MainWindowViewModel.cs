@@ -8,6 +8,7 @@ using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Protocol;
+using FocusRgb.Core.Rendering;
 using FocusRgb.Core.Selection;
 
 namespace FocusRgb.App.ViewModels
@@ -62,6 +63,8 @@ namespace FocusRgb.App.ViewModels
         private string _notificationBackground = "Dark";
         private int _notificationDurationSeconds = 3;
         private bool _includeBetaPlugins;
+        private readonly NativeLayoutsDocument _layouts;
+        private bool _builtInDraft;
         private string _switchingSpeed = "Normal (750 ms)";
         private bool _isApplicationSettingsDirty;
         private int _settingsSavePending;
@@ -92,12 +95,15 @@ namespace FocusRgb.App.ViewModels
             IPluginOutputGateway? pluginGateway,
             SelectionReason? selectionReason,
             SelectionRuntimeStatus? runtimeStatus,
-            bool canMinimizeToTray)
+            bool canMinimizeToTray,
+            NativeLayoutsDocument layouts)
         {
+            _layouts = layouts;
             Profiles = profiles;
             _selectedProfile = selectedProfile;
             MappingEditor = mappingEditor;
             _settings = settings;
+            RefreshLightingSources();
             _gameCatalog = gameCatalog;
             _selectionState = selectionState;
             _applicationState = applicationState;
@@ -367,6 +373,34 @@ namespace FocusRgb.App.ViewModels
         }
         public bool SavedIncludeBetaPlugins =>
             (_applicationState?.Current.Settings ?? _settings).Application?.IncludeBetaPlugins ?? ApplicationVersion.IsPrerelease;
+        public ObservableCollection<string> LightingSources { get; } = ["External provider", "FocusRGB Built-in"];
+        public string LightingSource
+        {
+            get => LightingSources[_builtInDraft ? 1 : 0];
+            set
+            {
+                if (value is not null)
+                {
+                    SetApplicationSettingsDraft(ref _builtInDraft, value == LightingSources[1]);
+                }
+            }
+        }
+
+        private void RefreshLightingSources()
+        {
+            var pluginId = TemplateFor(SelectedProfile.Id).Bindings?.FirstOrDefault()?.Plugin;
+            var label = string.IsNullOrWhiteSpace(pluginId) ? "External provider" : PluginInventory.DisplayNameFor(pluginId);
+            if (LightingSources[0] == label)
+            {
+                return;
+            }
+
+            LightingSources[0] = label;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LightingSource)));
+        }
+
+        public bool IsBuiltIn => _settings.Application!.LightingSource == "built-in";
+
         public IReadOnlyList<string> SwitchingSpeeds { get; } = ["Fast (300 ms)", "Normal (750 ms)", "Smooth (2000 ms)"];
         public string SwitchingSpeed
         {
@@ -469,6 +503,7 @@ namespace FocusRgb.App.ViewModels
                     : "Not applied";
             }
         }
+        public bool HasReleaseWarning => _runtimeStatus?.Pending.Any(item => item.ReasonCode == "release-unconfirmed") == true;
         public bool HasRecoveryNotification => _runtimeStatus?.Notifications.Count > 0;
         public string RecoveryNotificationMessage => HasRecoveryNotification
             ? $"Plugin '{_runtimeStatus!.Notifications[0].PluginId}' recovered. Resume current lighting intent?"
@@ -562,6 +597,12 @@ namespace FocusRgb.App.ViewModels
             if (!BeginSettingsSave()) return false;
             try
             {
+                var sourceChanged = IsBuiltIn != _builtInDraft;
+                if (sourceChanged && IsProfileDirty)
+                {
+                    ApplicationSettingsStatus = "Save or cancel the profile draft before changing lighting source.";
+                    return false;
+                }
                 var application = new ApplicationSettings
                 {
                     CloseButtonBehavior = CloseButtonBehavior == "Exit application" ? "exit" : "minimize-to-tray",
@@ -577,6 +618,7 @@ namespace FocusRgb.App.ViewModels
                         AdditionalProperties = _settings.Application!.Notification?.AdditionalProperties
                     },
                     IncludeBetaPlugins = IncludeBetaPlugins,
+                    LightingSource = _builtInDraft ? "built-in" : "external",
                     SwitchingSpeed = SwitchingSpeed.Split(' ')[0].ToLowerInvariant(),
                     AdditionalProperties = _settings.Application!.AdditionalProperties
                 };
@@ -588,6 +630,15 @@ namespace FocusRgb.App.ViewModels
                     return false;
                 }
 
+                if (sourceChanged)
+                {
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsBuiltIn)));
+                    ReloadProfileDraft(sourceChanged: true);
+                    if (!IsBuiltIn)
+                    {
+                        await RefreshProfileResourcesAsync(cancellationToken);
+                    }
+                }
                 IsApplicationSettingsDirty = false;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShouldMinimizeOnClose)));
                 ApplicationSettingsStatus = SavedStatus("Application preferences saved.");
@@ -724,7 +775,7 @@ namespace FocusRgb.App.ViewModels
         {
             var revision = Interlocked.Increment(ref _profileResourceRevision);
             var profile = EditingProfile;
-            if (_pluginGateway is null || profile is null) return;
+            if (IsBuiltIn || _pluginGateway is null || profile is null) return;
             var binding = _settings.Profiles!.SingleOrDefault(item => item.Id == profile.Id)?.Bindings?[0];
             if (binding is null) return;
             var effectDraft = DraftResource(SelectedProfileEffect, ProfileEffect);
@@ -1465,7 +1516,8 @@ namespace FocusRgb.App.ViewModels
                 pluginGateway,
                 current.SelectionReason,
                 current.RuntimeStatus,
-                canMinimizeToTray);
+                canMinimizeToTray,
+                snapshot.NativeLayouts);
             var notify = dispatch ?? (action => action());
             stateService.SnapshotChanged += (_, changed) => notify(() => viewModel.ApplyApplicationSnapshot(changed));
             viewModel.IsManual = current.SelectionState.Mode == "manual";
@@ -1492,7 +1544,8 @@ namespace FocusRgb.App.ViewModels
             IPluginOutputGateway? pluginGateway,
             SelectionReason? selectionReason,
             SelectionRuntimeStatus? runtimeStatus,
-            bool canMinimizeToTray)
+            bool canMinimizeToTray,
+            NativeLayoutsDocument? layouts = null)
         {
             ArgumentNullException.ThrowIfNull(settings);
             ArgumentNullException.ThrowIfNull(gameCatalog);
@@ -1518,7 +1571,8 @@ namespace FocusRgb.App.ViewModels
                 pluginGateway,
                 selectionReason,
                 runtimeStatus,
-                canMinimizeToTray);
+                canMinimizeToTray,
+                layouts ?? NativeLayoutsDocument.CreateDefault());
         }
 
         private async Task RunRuntimeCommandAsync(
@@ -1614,6 +1668,7 @@ namespace FocusRgb.App.ViewModels
         private void NotifyStateChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            RefreshLightingSources();
             if (propertyName is nameof(IsManual))
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAutomatic)));
@@ -1622,6 +1677,7 @@ namespace FocusRgb.App.ViewModels
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DesiredProfileName)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AppliedProfileName)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectionReason)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasReleaseWarning)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasRecoveryNotification)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RecoveryNotificationMessage)));
         }
@@ -1765,7 +1821,7 @@ namespace FocusRgb.App.ViewModels
             foreach (var executable in DraftExecutables) group.Executables.Add(executable);
         }
 
-        private void ReloadProfileDraft()
+        private void ReloadProfileDraft(bool sourceChanged = false)
         {
             if (EditingProfile is null) return;
             _loadingProfileDraft = true;
@@ -1773,6 +1829,10 @@ namespace FocusRgb.App.ViewModels
             ProfileEffect = EditingProfile.EffectName;
             ProfileLayout = EditingProfile.LayoutName;
             LoadProfileFallback(EditingProfile);
+            if (IsBuiltIn || sourceChanged)
+            {
+                LoadSavedProviderResources(EditingProfile);
+            }
             _loadingProfileDraft = false;
             IsProfileDirty = false;
         }
@@ -1787,14 +1847,43 @@ namespace FocusRgb.App.ViewModels
                 : null;
         }
 
+        private static ProviderResourceOptionViewModel LoadNativeOptions(
+            ObservableCollection<ProviderResourceOptionViewModel> options,
+            IEnumerable<(string Id, string Name)> catalog, string id)
+        {
+            foreach (var item in catalog)
+            {
+                options.Add(new() { ResourceId = item.Id, DisplayName = item.Name, IsAvailable = true });
+            }
+            var selected = options.FirstOrDefault(item => item.ResourceId == id);
+            if (selected is null)
+            {
+                selected = new() { ResourceId = id, DisplayName = id, IsAvailable = false, UnavailableReason = "choose a replacement" };
+                options.Add(selected);
+            }
+            return selected;
+        }
+
         private void LoadSavedProviderResources(ProfileOptionViewModel? profile)
         {
+            Interlocked.Increment(ref _profileResourceRevision);
             ProfileEffectOptions.Clear();
             ProfileLayoutOptions.Clear();
             SelectedProfileEffect = null;
             SelectedProfileLayout = null;
             if (profile is null) return;
-            var binding = _settings.Profiles!.Single(item => item.Id == profile.Id).Bindings![0];
+            var saved = TemplateFor(profile.Id);
+            if (IsBuiltIn)
+            {
+                var choice = saved.BuiltIn ?? BuiltInSelection.Default;
+                SelectedProfileEffect = LoadNativeOptions(ProfileEffectOptions,
+                    OfflineRenderer.Presets.Select(item => (item.Id, item.Name)), choice.EffectId);
+                SelectedProfileLayout = LoadNativeOptions(ProfileLayoutOptions,
+                    _layouts.Layouts.Select(item => (item.Id, item.Name)), choice.LayoutId);
+                ProfileResourceStatus = "FocusRGB Built-in renders offline. It does not control real lights yet.";
+                return;
+            }
+            var binding = saved.Bindings![0];
             ReplaceResourceOptions(ProfileEffectOptions, [], binding.Effect, retainCurrent: false);
             ReplaceResourceOptions(ProfileLayoutOptions, [], binding.Layout, retainCurrent: true);
             SelectProviderResources(binding.Effect, binding.Layout);
@@ -1902,6 +1991,20 @@ namespace FocusRgb.App.ViewModels
 
         private ProfileSettings CreateProfileSettings(string id, string name, ProfileSettings template)
         {
+            if (IsBuiltIn)
+            {
+                var choice = template.BuiltIn ?? BuiltInSelection.Default;
+                return new ProfileSettings
+                {
+                    Id = id,
+                    DisplayName = name,
+                    Bindings = template.Bindings,
+                    Fallback = template.Fallback,
+                    AdditionalProperties = template.AdditionalProperties,
+                    BuiltIn = new(SelectedProfileEffect?.ResourceId ?? choice.EffectId,
+                        SelectedProfileLayout?.ResourceId ?? choice.LayoutId)
+                };
+            }
             var binding = template.Bindings![0];
             var savedFallback = template.Fallback!.FirstOrDefault();
             var effectName = ProfileEffect.Trim();
@@ -1932,6 +2035,7 @@ namespace FocusRgb.App.ViewModels
             {
                 Id = id,
                 DisplayName = name,
+                BuiltIn = template.BuiltIn,
                 Bindings =
                 [
                     new BindingSettings
@@ -2041,6 +2145,8 @@ namespace FocusRgb.App.ViewModels
         {
             _loadingApplicationSettings = true;
             var application = _settings.Application!;
+            LightingSource = LightingSources[IsBuiltIn ? 1 : 0];
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsBuiltIn)));
             CloseButtonBehavior = CanMinimizeToTray
                 && application.CloseButtonBehavior == "minimize-to-tray"
                 ? "Minimize to system tray"
@@ -2195,6 +2301,13 @@ namespace FocusRgb.App.ViewModels
             if (EditingProfile is null) return true;
             var saved = TemplateFor(EditingProfile.Id);
             var fallback = saved.Fallback!.FirstOrDefault();
+            if (IsBuiltIn)
+            {
+                var choice = saved.BuiltIn ?? BuiltInSelection.Default;
+                return ProfileName == EditingProfile.DisplayName
+                    && SelectedProfileEffect?.ResourceId == choice.EffectId
+                    && SelectedProfileLayout?.ResourceId == choice.LayoutId;
+            }
             var savedEffect = saved.Bindings![0].Effect!;
             var savedLayoutResource = saved.Bindings[0].Layout;
             var savedLayout = saved.Bindings![0].Layout?.DisplayName ?? "Current provider layout";

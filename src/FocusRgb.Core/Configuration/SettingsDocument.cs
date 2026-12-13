@@ -31,6 +31,7 @@ namespace FocusRgb.Core.Configuration
     /// <summary>Stores desktop lifecycle, appearance, and diagnostic preferences.</summary>
     public sealed class ApplicationSettings : ExtensibleConfiguration
     {
+        public string LightingSource { get; init; } = "external";
         public string? CloseButtonBehavior { get; init; }
         public bool? StartMinimized { get; init; }
         public string? Theme { get; init; }
@@ -61,10 +62,17 @@ namespace FocusRgb.Core.Configuration
     /// <summary>A reusable output choice whose fallback does not replace user intent.</summary>
     public sealed class ProfileSettings : ExtensibleConfiguration
     {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public BuiltInSelection? BuiltIn { get; init; }
         public string? Id { get; init; }
         public string? DisplayName { get; init; }
         public List<BindingSettings>? Bindings { get; init; }
         public List<FallbackSettings>? Fallback { get; init; }
+    }
+
+    public sealed record BuiltInSelection(string EffectId, string LayoutId)
+    {
+        public static BuiltInSelection Default { get; } = new("warm-white", "starter");
     }
 
     /// <summary>Delegates an effect and optional placement layout to a provider-neutral plugin.</summary>

@@ -69,6 +69,7 @@ namespace FocusRgb.Core.Configuration
             }
             else
             {
+                Choice(document.Application.LightingSource, "application.lightingSource", "external", "built-in");
                 Choice(
                     document.Application.CloseButtonBehavior,
                     "application.closeButtonBehavior",
@@ -134,6 +135,11 @@ namespace FocusRgb.Core.Configuration
                     {
                         Error(path, "required profile object");
                         continue;
+                    }
+                    if (profile.BuiltIn is { } selection)
+                    {
+                        Required(selection.EffectId, path + ".builtIn.effectId");
+                        Required(selection.LayoutId, path + ".builtIn.layoutId");
                     }
                     Id(profile.Id, path + ".id");
                     DisplayName(profile.DisplayName, path + ".displayName");

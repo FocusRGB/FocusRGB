@@ -1,0 +1,85 @@
+using System.Text.Json;
+using FocusRgb.Core.Rendering;
+
+namespace FocusRgb.Core.Configuration
+{
+    public sealed record NativeLayoutsDocument(int SchemaVersion, NativeLayout[] Layouts)
+    {
+        public static NativeLayoutsDocument CreateDefault() => new(1,
+        [
+            new("starter", "Starter strip", [new("virtual-strip", "main",
+                Enumerable.Range(0, 30).Select(i => new Led($"led-{i}")).ToArray(), new Placement(0, 0.5))])
+        ]);
+    }
+
+    public static class NativeLayoutsJson
+    {
+        public static string Serialize(NativeLayoutsDocument document) =>
+            JsonSerializer.Serialize(document, ConfigurationJson.Options);
+
+        public static NativeLayoutsDocument? Load(string json, out List<ConfigurationError> errors)
+        {
+            try
+            {
+                var document = JsonSerializer.Deserialize<NativeLayoutsDocument>(json, ConfigurationJson.Options);
+                errors = Validate(document);
+                return errors.Count == 0 ? document : null;
+            }
+            catch (JsonException ex)
+            {
+                errors = [new() { Path = ex.Path ?? "$", Message = ex.Message }];
+                return null;
+            }
+        }
+
+        public static List<ConfigurationError> Validate(NativeLayoutsDocument? document)
+        {
+            var errors = new List<ConfigurationError>();
+            void Invalid(string path) => errors.Add(new() { Path = path, Message = "Invalid or duplicate layout data." });
+            if (document is not { SchemaVersion: 1, Layouts: not null })
+            {
+                Invalid("$");
+                return errors;
+            }
+            var layouts = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var layout in document.Layouts)
+            {
+                if (layout?.Strips is null || string.IsNullOrWhiteSpace(layout.Id)
+                    || string.IsNullOrWhiteSpace(layout.Name) || !layouts.Add(layout.Id))
+                {
+                    Invalid("layouts");
+                    continue;
+                }
+                var zones = new HashSet<(string, string)>();
+                foreach (var strip in layout.Strips)
+                {
+                    if (strip?.Leds is not { Length: > 0 } || string.IsNullOrWhiteSpace(strip.DeviceId)
+                        || string.IsNullOrWhiteSpace(strip.ZoneId) || !zones.Add((strip.DeviceId, strip.ZoneId))
+                        || strip.Placement is { } p && (!(p.ScaleX > 0 && p.ScaleY > 0)
+                            || !double.IsFinite(p.Rotation) || !double.IsFinite(p.ScaleX) || !double.IsFinite(p.ScaleY)))
+                    {
+                        Invalid($"layouts[{layout.Id}].strips");
+                        continue;
+                    }
+                    var ids = new HashSet<string>(StringComparer.Ordinal);
+                    for (int i = 0; i < strip.Leds.Length; i++)
+                    {
+                        var led = strip.Leds[i];
+                        if (string.IsNullOrWhiteSpace(led?.Id) || !ids.Add(led.Id))
+                        {
+                            Invalid($"layouts[{layout.Id}].strips[{strip.ZoneId}].leds[{i}]");
+                            break;
+                        }
+                        var point = strip.SamplePosition(i);
+                        if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
+                        {
+                            Invalid($"layouts[{layout.Id}].strips[{strip.ZoneId}].placement");
+                            break;
+                        }
+                    }
+                }
+            }
+            return errors;
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using FocusRgb.Core.Rendering;
 using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
@@ -517,6 +518,58 @@ namespace FocusRgb.Core.Tests
                 Assert.True(await coordinator.DeactivateAsync(token));
                 Assert.Equal(["apply plugin-a", "release plugin-a", "deactivate plugin-a"], gateway.Calls);
             }
+        }
+
+        [Theory]
+        [InlineData("released", true)]
+        [InlineData("unsupported", false)]
+        public async Task ApplyAsync_RendersOfflineAndRetainsUnconfirmedOwnership_WhenChangingSource(string outcome, bool confirmed)
+        {
+            var token = TestContext.Current.CancellationToken;
+            var gateway = new FakeGateway("plugin-a") { ReleaseOutcome = outcome, DeactivationOutcome = "still-running" };
+            var sink = new InMemoryFrameSink();
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault(), sink: sink);
+            var external = Settings(("default", "plugin-a", "provider-managed", null));
+            var json = JsonNode.Parse(SettingsJson.Serialize(external))!;
+            json["application"]!["lightingSource"] = "built-in";
+            var native = SettingsJson.Load(json.ToJsonString()).Settings!;
+            var notices = 0;
+            coordinator.ExternalApplicationStillRunning += (_, _) => notices++;
+            await coordinator.ApplyAsync(external, State("default"), SelectionReason.Manual(), token);
+            var status = await coordinator.ApplyAsync(native, State("default"), SelectionReason.Manual(), token);
+            Assert.Null(status.Applied);
+            Assert.Contains("Rendered offline", status.AppliedDetail);
+            Assert.Equal(confirmed, coordinator.CurrentOutput is null);
+            Assert.Equal(!confirmed, status.Pending.Any(p => p.ReasonCode == "release-unconfirmed"));
+            Assert.Equal(confirmed ? 1 : 0, notices);
+            Assert.Equal(30, sink.Latest!.Samples.Length);
+            await coordinator.ApplyAsync(native, State("movie"), SelectionReason.Manual(), token);
+            Assert.Equal("movie", sink.Latest!.ProfileId);
+            Assert.Single(gateway.Released);
+            await coordinator.ApplyAsync(external, State("default"), SelectionReason.Manual(), token);
+            Assert.Null(sink.Latest);
+            List<string> expected = confirmed
+                ? ["apply plugin-a", "release plugin-a", "deactivate plugin-a", "apply plugin-a"]
+                : ["apply plugin-a", "release plugin-a", "apply plugin-a"];
+            Assert.Equal(expected, gateway.Calls);
+        }
+
+        [Fact]
+        public async Task ApplyAsync_ClearsFrameWithoutProviderFallback_WhenLayoutDisappears()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var gateway = new FakeGateway();
+            var sink = new InMemoryFrameSink();
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault(), sink: sink);
+            var json = JsonNode.Parse(SettingsJson.Serialize(Settings()))!;
+            json["application"]!["lightingSource"] = "built-in";
+            await coordinator.ApplyAsync(SettingsJson.Load(json.ToJsonString()).Settings!, State("default"), SelectionReason.Manual(), token);
+            Assert.NotNull(sink.Latest);
+            json["profiles"]![0]!["builtIn"] = JsonNode.Parse("""{"effectId":"sunset","layoutId":"gone"}""");
+            var status = await coordinator.ApplyAsync(SettingsJson.Load(json.ToJsonString()).Settings!, State("default"), SelectionReason.Manual(), token);
+            Assert.Null(sink.Latest);
+            Assert.Contains("Choose", status.AppliedDetail);
+            Assert.Empty(gateway.Calls);
         }
 
         private static SelectionStateDocument State(string profile) => new()

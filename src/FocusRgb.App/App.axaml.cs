@@ -126,7 +126,7 @@ namespace FocusRgb.App
                 _pluginConfigurationStore = new PluginConfigurationStore(
                     packagesDirectory, Path.Combine(directory, "plugin-data"));
                 var enabledPluginIds = startup.Snapshot.Settings.Plugins!.Enabled!.ToArray();
-                var outputCoordinator = new OutputCoordinator(pluginGateway, startup.Snapshot.NativeSetup);
+                var outputCoordinator = new OutputCoordinator(pluginGateway, startup.Snapshot.NativeSetup, startup.Snapshot.NativeLayouts);
                 _outputCoordinator = outputCoordinator;
                 var initialOutput = await outputCoordinator.ApplyAsync(
                     startup.Snapshot.Settings,
