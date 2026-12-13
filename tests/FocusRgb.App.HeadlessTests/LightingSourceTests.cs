@@ -92,7 +92,7 @@ namespace FocusRgb.App.HeadlessTests
                 runtimeStatus: initial, pluginGateway: gateway);
             var editor = model.LayoutEditor;
             editor.Index = 1;
-            editor.ToggleIncluded();
+            editor.ToggleEnabled();
             await editor.SaveAsync();
             Assert.Single(gateway.Calls);
             Assert.Null(sink.Latest);
@@ -100,7 +100,7 @@ namespace FocusRgb.App.HeadlessTests
             Assert.True(await model.SaveApplicationSettingsAsync(token));
             Assert.Equal(46, sink.Latest!.Samples.Length);
             editor.Index = 2;
-            editor.ToggleIncluded();
+            editor.ToggleEnabled();
             Assert.Equal(46, sink.Latest.Samples.Length);
             Assert.Equal(30, editor.Frame!.Samples.Length);
             await editor.SaveAsync();

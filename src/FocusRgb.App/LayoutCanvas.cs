@@ -134,12 +134,9 @@ namespace FocusRgb.App
                 }
             }
             context.DrawRectangle(null, FramePen, new Rect(origin, new Size(unit, unit)));
-            foreach (var strip in editor.Draft.Strips.OrderBy(s => ReferenceEquals(s, editor.Current)))
+            foreach (var index in VisibleStrips(editor).OrderBy(i => i == editor.Index))
             {
-                if (strip.Excluded || strip.Placement is null)
-                {
-                    continue;
-                }
+                var strip = editor.Draft.Strips[index];
                 for (var i = 0; i < strip.Leds.Length; i++)
                 {
                     var rect = LedBounds(strip, i);
@@ -185,14 +182,17 @@ namespace FocusRgb.App
             e.Handled = true;
         }
 
+        private static IEnumerable<int> VisibleStrips(LayoutEditorViewModel editor) =>
+            Enumerable.Range(0, editor.Draft.Strips.Length).Where(i =>
+                !editor.IsHidden(i) && editor.Draft.Strips[i] is { Excluded: false, Placement: not null });
+
         private int HitStrip(LayoutEditorViewModel editor, Point point)
         {
             var padding = editor.Zoom > 1 ? 0 : 3;
-            foreach (var index in Enumerable.Range(0, editor.Devices.Length).Reverse().OrderByDescending(i => i == editor.Index))
+            foreach (var index in VisibleStrips(editor).Reverse().OrderByDescending(i => i == editor.Index))
             {
                 var strip = editor.Draft.Strips[index];
-                if (!strip.Excluded && strip.Placement is not null &&
-                    Enumerable.Range(0, strip.Leds.Length).Any(i => LedBounds(strip, i).Inflate(padding).Contains(point)))
+                if (Enumerable.Range(0, strip.Leds.Length).Any(i => LedBounds(strip, i).Inflate(padding).Contains(point)))
                 {
                     return index;
                 }

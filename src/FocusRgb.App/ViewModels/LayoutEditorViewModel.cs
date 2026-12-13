@@ -19,14 +19,18 @@ namespace FocusRgb.App.ViewModels
         public string Mode { get; private set; } = "";
         public Color Swatch { get; private set; } = Colors.Transparent;
 
-        internal void Refresh(Strip current, Rgb? color)
+        internal void RefreshMode(Strip current, bool hidden)
         {
-            var mode = current.Excluded ? "Excluded" : current.Placement is null ? "Direct only" : "Canvas";
+            var mode = current.Excluded ? "Disabled" : current.Placement is null ? "Direct only" : hidden ? "Hidden" : "Canvas";
             if (mode != Mode)
             {
                 Mode = mode;
                 PropertyChanged?.Invoke(this, new(nameof(Mode)));
             }
+        }
+
+        internal void RefreshSwatch(Rgb? color)
+        {
             var swatch = color is { } c ? Color.FromRgb(c.R, c.G, c.B) : Colors.Transparent;
             if (Swatch != swatch)
             {
@@ -41,7 +45,7 @@ namespace FocusRgb.App.ViewModels
         private readonly ApplicationStateService? _service;
         private readonly Action<NativeLayoutsDocument> _saved;
         private readonly InMemoryFrameSink _sink = new();
-        private readonly Dictionary<int, Placement> _placements = [];
+        private readonly HashSet<int> _hidden = [];
         private NativeLayoutsDocument _document;
         private NativeLayout? _original;
         private int _index;
@@ -77,9 +81,11 @@ namespace FocusRgb.App.ViewModels
         public string ZoomLabel => $"{Zoom:P0}";
         public Strip? Current => Draft.Strips.ElementAtOrDefault(_index);
         public bool HasDevice => Current is not null;
-        public bool CanTransform => Current is { Excluded: false, Placement: not null };
-        public bool Included => Current is { Excluded: false };
-        public bool Direct => Current is { Placement: null };
+        public bool Enabled => Current is { Excluded: false };
+        public bool CanHide => Current is { Excluded: false, Placement: not null };
+        public bool Hidden => _hidden.Contains(_index);
+        internal bool IsHidden(int index) => _hidden.Contains(index);
+        public bool CanTransform => CanHide && !Hidden;
         public bool Reversed => Current?.Reversed == true;
         public string Position => Current?.Placement is { } p
             ? $"{CanvasGrid.Pixel(p.X):0}, {CanvasGrid.Pixel(p.Y):0}" : "";
@@ -141,7 +147,7 @@ namespace FocusRgb.App.ViewModels
         {
             _original = layout;
             Draft = layout ?? new("starter", "", []);
-            _placements.Clear();
+            _hidden.Clear();
             _index = Draft.Strips.Length == 0 ? -1 : 0;
             Status = message;
             ResetDevices();
@@ -193,7 +199,11 @@ namespace FocusRgb.App.ViewModels
                         }
                     }
                 }
-                Devices[i].Refresh(strip, color);
+                if (!phaseOnly)
+                {
+                    Devices[i].RefreshMode(strip, IsHidden(i));
+                }
+                Devices[i].RefreshSwatch(color);
                 if (!strip.Excluded)
                 {
                     offset += strip.Leds.Length;
@@ -240,7 +250,7 @@ namespace FocusRgb.App.ViewModels
             Render();
         }
 
-        public void ToggleIncluded()
+        public void ToggleEnabled()
         {
             if (Current is { } strip)
             {
@@ -248,16 +258,18 @@ namespace FocusRgb.App.ViewModels
             }
         }
 
-        public void ToggleDirect()
+        public void ToggleHidden()
         {
-            if (Current is { } strip)
+            if (!CanHide || Current is not { } strip)
             {
-                if (strip.Placement is { } p)
-                {
-                    _placements[_index] = p;
-                }
-                Replace(strip with { Placement = Direct ? _placements.GetValueOrDefault(_index, new(0, 0.5)) : null });
+                return;
             }
+            if (!_hidden.Add(_index))
+            {
+                _hidden.Remove(_index);
+            }
+            Devices[_index].RefreshMode(strip, Hidden);
+            Notify();
         }
 
         public void Reverse()
@@ -270,7 +282,7 @@ namespace FocusRgb.App.ViewModels
 
         public void Transform(double dx = 0, double dy = 0, double angle = 0)
         {
-            if (Current is { Excluded: false, Placement: { } p } strip)
+            if (CanTransform && Current is { Placement: { } p } strip)
             {
                 var next = p with { X = p.X + dx, Y = p.Y + dy, Rotation = (p.Rotation + angle) % 360 };
                 if (double.IsFinite(next.X) && double.IsFinite(next.Y) && double.IsFinite(next.Rotation))

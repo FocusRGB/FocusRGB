@@ -126,13 +126,16 @@ namespace FocusRgb.App.HeadlessTests
                 window.UpdateLayout();
                 window.FindControl<TextBox>("LayoutName")!.Text = "Desk only";
                 var devices = window.FindControl<ListBox>("LayoutDevices")!;
-                var include = window.FindControl<CheckBox>("IncludeStrip")!;
+                var enable = window.FindControl<CheckBox>("EnableStrip")!;
                 for (var i = 0; i < 2; i++)
                 {
                     devices.SelectedIndex = i;
-                    Assert.True(include.IsChecked);
-                    Click(include);
-                    Assert.False(include.IsChecked);
+                    Assert.True(enable.IsChecked);
+                    Click(enable);
+                    Assert.False(enable.IsChecked);
+                    Assert.Equal("Disabled", model.LayoutEditor.Devices[i].Mode);
+                    Assert.Equal(Colors.Transparent, model.LayoutEditor.Devices[i].Swatch);
+                    Assert.False(window.FindControl<CheckBox>("HideStrip")!.IsEnabled);
                 }
                 Assert.Equal(16, model.LayoutEditor.Frame!.Samples.Length);
                 Assert.False(window.FindControl<ComboBox>("LayoutPicker")!.IsEnabled);
@@ -367,6 +370,91 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public void Canvas_HidesOutlinesAndAllowsDraggingUnderneath_WhenLightingStaysEnabled()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var editor = model.LayoutEditor;
+            var monitor = editor.Current!;
+            var wall = editor.Draft.Strips[1];
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var tabs = window.FindControl<TabControl>("MainTabs")!;
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                window.UpdateLayout();
+                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
+                var hide = window.FindControl<CheckBox>("HideStrip")!;
+                var enable = window.FindControl<CheckBox>("EnableStrip")!;
+                var visible = OutlineCount();
+                var frame = editor.Frame!;
+                Click(hide);
+                Assert.True(hide.IsChecked);
+                Assert.False(editor.IsDirty);
+                Assert.False(editor.CanTransform);
+                Assert.True(hide.IsEnabled);
+                Assert.Equal("Hidden", editor.Devices[0].Mode);
+                Assert.Same(frame, editor.Frame);
+                Assert.Equal(106, editor.Frame!.Samples.Length);
+                var hidden = OutlineCount();
+                Assert.True(hidden < visible);
+                editor.Effect = editor.Effects[5];
+                editor.SetPhase(17d / 64);
+                Assert.Equal(Colors.Lime, editor.Devices[0].Swatch);
+                Assert.Equal(new Rgb(0, 255, 0), editor.Frame.Samples[0].Color);
+                Assert.False(editor.IsDirty);
+                Click(enable);
+                Assert.True(editor.IsDirty);
+                Assert.Equal("Disabled", editor.Devices[0].Mode);
+                Assert.Equal(Colors.Transparent, editor.Devices[0].Swatch);
+                Assert.DoesNotContain(editor.Frame!.Samples, s => s.Target.DeviceId == monitor.DeviceId);
+                Assert.Equal(hidden, OutlineCount());
+                Click(enable);
+                Click(hide);
+                Assert.Equal(visible, OutlineCount());
+                Assert.False(editor.IsDirty);
+
+                editor.Index = 1;
+                editor.Transform(dx: monitor.Placement!.X - wall.Placement!.X,
+                    dy: monitor.Placement.Y - wall.Placement.Y);
+                var aligned = editor.Current!.Placement;
+                editor.Index = 0;
+                Click(hide);
+                var start = canvas.TranslatePoint(canvas.LedBounds(monitor, 0).Center, window)!.Value;
+                var end = start + new Vector(18, 12);
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(end, MouseButton.Left);
+                Assert.Equal(1, editor.Index);
+                Assert.NotEqual(aligned, editor.Current!.Placement);
+                Assert.Equal(monitor, editor.Draft.Strips[0]);
+
+                void Click(CheckBox box)
+                {
+                    window.UpdateLayout();
+                    var point = box.TranslatePoint(new Point(10, 12), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                }
+
+                int OutlineCount()
+                {
+                    var drawing = new DrawingGroup();
+                    using (var context = drawing.Open())
+                    {
+                        canvas.Render(context);
+                    }
+                    return drawing.Children.OfType<GeometryDrawing>().Count(item => item.Pen is not null);
+                }
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void Canvas_UsesSquareCellsAndKeepsCoordinates_WhenStackingAndZooming()
         {
             var model = MainWindowViewModel.CreatePreview();
@@ -424,13 +512,6 @@ namespace FocusRgb.App.HeadlessTests
                     var x = (square.Center.X - left) / width;
                     Assert.Equal(editor.Effect.Sample(new(x, 0)), sample.Color);
                 }
-                var direct = window.FindControl<CheckBox>("DirectStrip")!;
-                var toggle = direct.TranslatePoint(new Point(10, 12), window)!.Value;
-                window.MouseDown(toggle, MouseButton.Left);
-                window.MouseUp(toggle, MouseButton.Left);
-                Assert.True(editor.Direct);
-                Assert.Equal("Direct only", editor.Devices[0].Mode);
-                Assert.Null(editor.Current!.Placement);
             }
             finally
             {

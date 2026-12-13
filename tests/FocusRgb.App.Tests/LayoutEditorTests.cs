@@ -17,8 +17,29 @@ namespace FocusRgb.App.Tests
             var p = editor.Current!.Placement!;
             editor.Transform(dx: -p.X, dy: -p.Y);
             Assert.Equal("0, 0", editor.Position);
-            editor.ToggleDirect();
+        }
+
+        [Fact]
+        public void Load_ResetsVisibilityAndPreservesLegacyDirectStrips_WhenSwitchingLayouts()
+        {
+            var document = NativeLayoutsDocument.CreateDefault();
+            var starter = document.Layouts[0];
+            var direct = starter.Strips[0] with { Placement = null };
+            var legacy = starter with { Id = "legacy", Strips = [direct] };
+            var editor = new LayoutEditorViewModel(new(1, [starter, legacy]), BuiltInSelection.Default, null, _ => { });
+            editor.ToggleHidden();
+            Assert.True(editor.Hidden);
+            Assert.False(editor.IsDirty);
+            editor.Selected = legacy;
+            editor.ToggleHidden();
+            Assert.False(editor.CanHide);
+            Assert.False(editor.Hidden);
             Assert.Empty(editor.Position);
+            Assert.Equal("Direct only", editor.Devices[0].Mode);
+            Assert.Equal(30, editor.Frame!.Samples.Length);
+            editor.Selected = starter;
+            Assert.False(editor.Hidden);
+            Assert.Equal("Canvas", editor.Devices[0].Mode);
         }
 
         [Fact]
@@ -42,13 +63,13 @@ namespace FocusRgb.App.Tests
         }
 
         [Fact]
-        public void Preview_PreservesTargetsAndRestoresPlacement_WhenEditingMonitorOnly()
+        public void Preview_PreservesTargetsAndPlacement_WhenHidingMonitorOnly()
         {
             var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
             editor.Index = 1;
-            editor.ToggleIncluded();
+            editor.ToggleEnabled();
             editor.Index = 2;
-            editor.ToggleIncluded();
+            editor.ToggleEnabled();
             editor.Index = 0;
             var samples = editor.Frame!.Samples;
             Assert.Equal(30, samples.Length);
@@ -60,13 +81,15 @@ namespace FocusRgb.App.Tests
             Assert.NotEqual(color, editor.Frame.Samples[0].Color);
             var placement = editor.Current!.Placement;
             editor.Reverse();
-            editor.ToggleDirect();
-            Assert.Null(editor.Current.Placement);
-            Assert.Equal(editor.Effect.Stops[^1], editor.Frame.Samples[0].Color);
-            Assert.Equal(samples.Select(s => s.Target), editor.Frame.Samples.Select(s => s.Target));
-            editor.ToggleDirect();
+            editor.ToggleHidden();
+            Assert.False(editor.CanTransform);
+            editor.Transform(dx: 1, angle: 90);
             Assert.Equal(placement, editor.Current.Placement);
-            editor.ToggleIncluded();
+            Assert.Equal(samples.Select(s => s.Target), editor.Frame.Samples.Select(s => s.Target));
+            editor.ToggleHidden();
+            Assert.True(editor.CanTransform);
+            Assert.Equal(placement, editor.Current.Placement);
+            editor.ToggleEnabled();
             Assert.Null(editor.Frame);
             editor.Cancel();
             Assert.False(editor.IsDirty);
@@ -88,9 +111,9 @@ namespace FocusRgb.App.Tests
             Assert.Contains("protected", editor.Status);
             editor.Name = "Monitor";
             editor.Index = 1;
-            editor.ToggleIncluded();
+            editor.ToggleEnabled();
             editor.Index = 2;
-            editor.ToggleIncluded();
+            editor.ToggleEnabled();
             editor.Index = 0;
             editor.Transform(angle: 35);
             editor.ToggleGrid();

@@ -306,8 +306,9 @@
                 </ListBox>
                 <Button Content="Add missing devices" IsVisible="{Binding CanAdd}" Command="{Binding AddDevices}" />
                 <StackPanel IsEnabled="{Binding HasDevice}">
-                  <CheckBox x:Name="IncludeStrip" Content="Included" IsChecked="{Binding Included, Mode=OneWay}" Command="{Binding ToggleIncluded}" />
-                  <CheckBox x:Name="DirectStrip" Content="Direct only" IsChecked="{Binding Direct, Mode=OneWay}" Command="{Binding ToggleDirect}" />
+                  <CheckBox x:Name="EnableStrip" Content="Enabled" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding ToggleEnabled}" />
+                  <CheckBox x:Name="HideStrip" Content="Hide on canvas" IsEnabled="{Binding CanHide}"
+                            IsChecked="{Binding Hidden, Mode=OneWay}" Command="{Binding ToggleHidden}" />
                   <CheckBox x:Name="ReverseStrip" Content="Reverse" IsChecked="{Binding Reversed, Mode=OneWay}" Command="{Binding Reverse}" />
                 </StackPanel>
                 <StackPanel IsEnabled="{Binding CanTransform}" Spacing="4">
