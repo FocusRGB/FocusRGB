@@ -20,6 +20,7 @@ namespace FocusRgb.App.ViewModels
         private readonly int _count = strip.Leds.Length;
         public string Name => $"{Label}  ({_count})";
         public string Mode { get; private set; } = "Not on canvas";
+        public bool CanQuickAdd => Mode is "Not on canvas" or "Disabled";
         public Color Swatch { get; private set; } = Colors.Transparent;
 
         internal void RefreshMode(Strip current, bool hidden)
@@ -29,6 +30,7 @@ namespace FocusRgb.App.ViewModels
             {
                 Mode = mode;
                 PropertyChanged?.Invoke(this, new(nameof(Mode)));
+                PropertyChanged?.Invoke(this, new(nameof(CanQuickAdd)));
             }
         }
 
@@ -49,7 +51,7 @@ namespace FocusRgb.App.ViewModels
         private readonly Action<NativeLayoutsDocument> _saved;
         private readonly InMemoryFrameSink _sink = new();
         private readonly HashSet<int> _hidden = [];
-        private readonly Dictionary<(string Layout, string Device, string Zone), Placement> _remembered = [];
+        private readonly Dictionary<(string Layout, string Device, string Zone), (Placement Placement, int Size)> _remembered = [];
         private readonly Strip[] _starters = NativeLayoutsDocument.CreateDefault().Layouts[0].Strips;
         private Strip[] _missing = [];
         private NativeLayoutsDocument _document;
@@ -96,12 +98,14 @@ namespace FocusRgb.App.ViewModels
 
         public RgbFrame? Frame => _sink.Latest;
         public IReadOnlyList<Preset> Effects { get; } = OfflineRenderer.Presets;
-        public bool IsDirty => _original is null ? Draft.Strips.Length > 0 || Name.Length > 0
-            : Name != _original.Name || !Draft.Strips.SequenceEqual(_original.Strips);
+        public bool IsDirty => _original is null ? Draft.Strips.Length > 0 || Name.Length > 0 || GridSize != CanvasGrid.Size
+            : Name != _original.Name || GridSize != _original.GridSize || !Draft.Strips.SequenceEqual(_original.Strips);
         public bool CanEdit => !_busy;
         public bool CanSwitch => !_busy && !IsDirty;
         public bool CanRemove => CanSwitch && _original is not null;
         public string Status { get; private set; } = "";
+        public int GridSize => Draft.GridSize;
+        public string GridSizeLabel => $"{GridSize}\u00D7{GridSize}";
         public bool Grid { get; private set; }
         public double Zoom { get; private set; } = 1;
         public double PanX { get; private set; }
@@ -119,7 +123,7 @@ namespace FocusRgb.App.ViewModels
         public bool CanTransform => CanHide && !Hidden;
         public bool Reversed => IsPlaced && Current?.Reversed == true;
         public string Position => Current?.Placement is { } p
-            ? $"{CanvasGrid.Pixel(p.X):0}, {CanvasGrid.Pixel(p.Y):0}" : "";
+            ? $"{CanvasGrid.Pixel(p.X, GridSize):0}, {CanvasGrid.Pixel(p.Y, GridSize):0}" : "";
         public string Rotation => $"{Current?.Placement?.Rotation:0.##}°";
 
         public NativeLayout? Selected
@@ -268,20 +272,96 @@ namespace FocusRgb.App.ViewModels
         private Placement DefaultPlacement(Strip strip)
         {
             var starter = _starters.FirstOrDefault(s => s.DeviceId == strip.DeviceId && s.ZoneId == strip.ZoneId);
-            if (starter?.Placement is { } placement)
+            return starter?.Placement is { } placement && starter.Leds.Length == strip.Leds.Length
+                ? ResizePlacement(strip, placement, CanvasGrid.Size, GridSize)
+                : Centered(strip.Leds.Length);
+        }
+
+        private Placement Centered(int count)
+        {
+            // Single LEDs sample at local X = 0.5. Keep that offset within the origin cell and scale positive.
+            var scale = (count == 1 ? 0.5 : count - 1d) / GridSize;
+            return new Placement(CanvasGrid.Center(Math.Max(0, (GridSize - count) / 2), GridSize),
+                CanvasGrid.Center(GridSize / 2, GridSize), ScaleX: scale);
+        }
+
+        public void ShrinkCanvas() => ResizeCanvas(GridSize - 8);
+        public void GrowCanvas() => ResizeCanvas(GridSize + 8);
+        public void FitCanvas() => ResizeCanvas(Draft.Strips.Select(s => s.Leds.Length).DefaultIfEmpty(GridSize).Max());
+
+        private void ResizeCanvas(int size)
+        {
+            size = Math.Clamp(size, CanvasGrid.Minimum, CanvasGrid.Maximum);
+            if (_busy || size == GridSize)
             {
-                return placement;
+                return;
             }
-            var scale = strip.Placement?.ScaleX ?? Math.Max(1, strip.Leds.Length - 1) / (double)CanvasGrid.Size;
-            return new Placement((1 - scale) / 2, CanvasGrid.Center(32), ScaleX: scale);
+            var strips = Draft.Strips.Select(s => s.Placement is { } p
+                ? s with { Placement = ResizePlacement(s, p, GridSize, size) } : s).ToArray();
+            Draft = Draft with { GridSize = size, Strips = strips };
+            Status = "";
+            Render();
+        }
+
+        private static Placement ResizePlacement(Strip strip, Placement p, int oldSize, int size)
+        {
+            if (oldSize == size)
+            {
+                return p;
+            }
+            // Measure offsets in cells so rotations and custom LED coordinates survive resizing.
+            var scaled = p with { X = 0, Y = 0, ScaleX = p.ScaleX * oldSize, ScaleY = p.ScaleY * oldSize };
+            var local = strip with { Placement = scaled };
+            double left = 0, right = 0, top = 0, bottom = 0;
+            for (var i = 0; i < strip.Leds.Length; i++)
+            {
+                var point = local.SamplePosition(i);
+                left = Math.Min(left, point.X);
+                right = Math.Max(right, point.X);
+                top = Math.Min(top, point.Y);
+                bottom = Math.Max(bottom, point.Y);
+            }
+            double ClampOrigin(double origin, double min, double max)
+            {
+                var low = 0.5 - min;
+                var high = size - 0.5 - max;
+                // When a strip exceeds the grid, keep its origin reachable without compressing it.
+                var cell = low <= high ? Math.Clamp(origin * oldSize, low, high)
+                    : Math.Clamp((low + high) / 2, 0.5, size - 0.5);
+                return cell / size;
+            }
+            return new Placement(ClampOrigin(p.X, left, right), ClampOrigin(p.Y, top, bottom),
+                p.Rotation, scaled.ScaleX / size, scaled.ScaleY / size);
         }
 
         public void ResetSelected()
         {
-            if (Current is { Placement: { } p } strip)
+            if (Current is { Placement: not null } strip)
             {
-                var start = DefaultPlacement(strip);
-                Replace(strip with { Placement = p with { X = start.X, Y = start.Y, Rotation = 0 } });
+                Replace(strip with { Placement = Centered(strip.Leds.Length) });
+            }
+        }
+
+        public void AddOrEnable(LayoutDeviceViewModel device, Point2D? drop = null)
+        {
+            if (_busy || !device.CanQuickAdd || Devices.ElementAtOrDefault(device.Index) != device)
+            {
+                return;
+            }
+            Index = device.Index;
+            _hidden.Remove(_index);
+            if (CanAdd)
+            {
+                AddToCanvas();
+            }
+            else
+            {
+                ToggleEnabled();
+            }
+            if (drop is { } point && Current is { Placement: { } p } strip)
+            {
+                var center = CanvasGrid.Snap(point, GridSize);
+                Replace(strip with { Placement = p with { X = center.X, Y = center.Y } });
             }
         }
 
@@ -292,7 +372,8 @@ namespace FocusRgb.App.ViewModels
                 return;
             }
             var key = (Draft.Id, strip.DeviceId, strip.ZoneId);
-            var placement = _remembered.GetValueOrDefault(key) ?? DefaultPlacement(strip);
+            var placement = _remembered.TryGetValue(key, out var saved)
+                ? ResizePlacement(strip, saved.Placement, saved.Size, GridSize) : DefaultPlacement(strip);
             var placed = strip with { Placement = placement, Excluded = false };
             if (_index >= Draft.Strips.Length)
             {
@@ -310,7 +391,7 @@ namespace FocusRgb.App.ViewModels
         {
             if (!_busy && Current is { Placement: { } placement } strip)
             {
-                _remembered[(Draft.Id, strip.DeviceId, strip.ZoneId)] = placement;
+                _remembered[(Draft.Id, strip.DeviceId, strip.ZoneId)] = (placement, GridSize);
                 _hidden.Remove(_index);
                 Replace(strip with { Placement = null, Excluded = true });
             }

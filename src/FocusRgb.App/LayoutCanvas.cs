@@ -24,8 +24,9 @@ namespace FocusRgb.App
         private static readonly Pen Outline = new(Brush.Parse("#BBDCE6F2"), 0.85);
         private static readonly Pen Highlight = new(Brushes.White, 1.35);
         private static readonly Pen StartMarker = new(Brushes.DeepSkyBlue, 1.5);
-        private readonly SolidColorBrush[] _columns = Enumerable.Range(0, CanvasGrid.Size)
-            .Select(_ => new SolidColorBrush()).ToArray();
+        internal static readonly DataFormat<LayoutDeviceViewModel> DeviceFormat =
+            DataFormat.CreateInProcessFormat<LayoutDeviceViewModel>("focusrgb-layout-device");
+        private SolidColorBrush[] _columns = [];
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
         private long _lastTick;
         internal bool IsAnimationTimerRunning => _timer.IsEnabled;
@@ -33,7 +34,8 @@ namespace FocusRgb.App
         private Point? _drag;
         private bool _panning;
         private double Unit => Math.Max(1, Math.Min(Bounds.Width, Bounds.Height) - 24) * (_editor?.Zoom ?? 1);
-        public double Cell => Unit / CanvasGrid.Size;
+        private int GridSize => _editor?.GridSize ?? CanvasGrid.Size;
+        public double Cell => Unit / GridSize;
         private Point Origin => new((Bounds.Width - Unit) / 2 + (_editor?.PanX ?? 0),
             (Bounds.Height - Unit) / 2 + (_editor?.PanY ?? 0));
 
@@ -41,11 +43,15 @@ namespace FocusRgb.App
         {
             ClipToBounds = true;
             Focusable = true;
+            DragDrop.SetAllowDrop(this, true);
+            DragDrop.AddDragOverHandler(this, DeviceDrag);
+            DragDrop.AddDropHandler(this, DeviceDrag);
+            PointerExited += (_, _) => ToolTip.SetTip(this, null);
             ContextRequested += (_, e) =>
             {
                 if (_editor is { } editor && e.TryGetPosition(this, out var point))
                 {
-                    var hit = HitStrip(editor, point);
+                    var hit = HitLed(point)?.Strip ?? -1;
                     if (hit >= 0)
                     {
                         editor.Index = hit;
@@ -113,11 +119,29 @@ namespace FocusRgb.App
             InvalidateVisual();
         }
 
+        private void DeviceDrag(object? sender, DragEventArgs e)
+        {
+            var device = e.DataTransfer.TryGetValue(DeviceFormat);
+            var offset = e.GetPosition(this) - Origin;
+            e.DragEffects = DragDropEffects.None;
+            if (_editor is { CanEdit: true } editor && device is { CanQuickAdd: true }
+                && editor.Devices.ElementAtOrDefault(device.Index) == device
+                && offset.X >= 0 && offset.X < Unit && offset.Y >= 0 && offset.Y < Unit)
+            {
+                e.DragEffects = DragDropEffects.Move;
+                if (e.RoutedEvent == DragDrop.DropEvent)
+                {
+                    editor.AddOrEnable(device, new Point2D(offset.X / Unit, offset.Y / Unit));
+                }
+            }
+            e.Handled = true;
+        }
+
         public Rect LedBounds(Strip strip, int index)
         {
             var p = strip.SamplePosition(index);
-            return new(Origin.X + CanvasGrid.Pixel(p.X) * Cell,
-                Origin.Y + CanvasGrid.Pixel(p.Y) * Cell, Cell, Cell);
+            return new(Origin.X + CanvasGrid.Pixel(p.X, GridSize) * Cell,
+                Origin.Y + CanvasGrid.Pixel(p.Y, GridSize) * Cell, Cell, Cell);
         }
 
         public override void Render(DrawingContext context)
@@ -130,19 +154,23 @@ namespace FocusRgb.App
             var origin = Origin;
             var unit = Unit;
             var cell = Cell;
+            if (_columns.Length != editor.GridSize)
+            {
+                _columns = Enumerable.Range(0, editor.GridSize).Select(_ => new SolidColorBrush()).ToArray();
+            }
             // All built-in effects are constant along Y. Sample the same column centers as the grid.
             using (context.PushRenderOptions(new RenderOptions { EdgeMode = EdgeMode.Aliased }))
             {
                 for (var i = 0; i < _columns.Length; i++)
                 {
-                    var color = editor.Effect.Sample(new(CanvasGrid.Center(i), 0.5), editor.Phase);
+                    var color = editor.Effect.Sample(new(CanvasGrid.Center(i, GridSize), 0.5), editor.Phase, GridSize);
                     _columns[i].Color = Color.FromRgb(color.R, color.G, color.B);
                     context.FillRectangle(_columns[i], new Rect(origin.X + i * cell, origin.Y, cell, unit));
                 }
             }
             if (editor.Grid)
             {
-                for (var i = 1; i < CanvasGrid.Size; i++)
+                for (var i = 1; i < GridSize; i++)
                 {
                     var x = origin.X + i * cell;
                     var y = origin.Y + i * cell;
@@ -175,7 +203,7 @@ namespace FocusRgb.App
                 }
                 if (bounds.Intersects(new Rect(Bounds.Size)))
                 {
-                    DrawLabel(context, editor.Devices[index].Label, bounds, index == editor.Index);
+                    DrawLabel(context, editor.Devices[index].Label, LedBounds(strip, 0), index == editor.Index);
                 }
             }
         }
@@ -185,21 +213,33 @@ namespace FocusRgb.App
             if (!_labels.TryGetValue(label, out var text))
             {
                 text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                    Typeface.Default, 12, Brushes.White);
+                    Typeface.Default, 12, Brushes.White)
+                {
+                    MaxLineCount = 1,
+                    Trimming = TextTrimming.CharacterEllipsis
+                };
                 _labels.Add(label, text);
+            }
+            var left = Math.Max(1, Origin.X + 1);
+            var right = Math.Min(Bounds.Width, Origin.X + Unit) - 1;
+            var available = Math.Max(1, right - left - 14);
+            if (text.MaxTextWidth != available)
+            {
+                text.MaxTextWidth = available;
             }
             var width = text.Width + 14;
             var height = text.Height + 6;
-            var x = Math.Clamp(bounds.Center.X - width / 2, 1, Math.Max(1, Bounds.Width - width - 1));
             var top = Math.Max(1, Origin.Y + 1);
-            var y = Math.Max(top, bounds.Top - height - 5);
+            var bottom = Math.Min(Bounds.Height, Origin.Y + Unit) - 1;
+            var x = Math.Clamp(bounds.Center.X - width / 2, left, Math.Max(left, right - width));
+            var y = Math.Clamp(bounds.Top - height - 5, top, Math.Max(top, bottom - height));
             var pill = new Rect(Math.Round(x), Math.Round(y), width, height);
             // Stacked strips can have identical bounds. Keep their labels separate.
             while (_labelBounds.Any(pill.Intersects) && pill.Y - height - 2 >= top)
             {
                 pill = pill.Translate(new Vector(0, -Math.Ceiling(height + 2)));
             }
-            while (_labelBounds.Any(pill.Intersects) && pill.Bottom + height + 2 <= Bounds.Height)
+            while (_labelBounds.Any(pill.Intersects) && pill.Bottom + height + 2 <= bottom)
             {
                 pill = pill.Translate(new Vector(0, Math.Ceiling(height + 2)));
             }
@@ -246,7 +286,7 @@ namespace FocusRgb.App
                 return;
             }
             var point = e.GetPosition(this);
-            var hit = buttons.IsMiddleButtonPressed ? -1 : HitStrip(editor, point);
+            var hit = buttons.IsMiddleButtonPressed ? -1 : (HitLed(point)?.Strip ?? -1);
             _panning = hit < 0;
             if (_panning && editor.Zoom <= 1)
             {
@@ -256,6 +296,7 @@ namespace FocusRgb.App
             {
                 editor.Index = hit;
             }
+            ToolTip.SetTip(this, null);
             _drag = point;
             e.Pointer.Capture(this);
             e.Handled = true;
@@ -265,23 +306,38 @@ namespace FocusRgb.App
             Enumerable.Range(0, editor.Draft.Strips.Length).Where(i =>
                 !editor.IsHidden(i) && editor.Draft.Strips[i] is { Excluded: false, Placement: not null });
 
-        private int HitStrip(LayoutEditorViewModel editor, Point point)
+        internal (int Strip, int Led)? HitLed(Point point)
         {
-            var padding = editor.Zoom > 1 ? 0 : 3;
+            if (_editor is not { } editor)
+            {
+                return null;
+            }
             foreach (var index in VisibleStrips(editor).Reverse().OrderByDescending(i => i == editor.Index))
             {
                 var strip = editor.Draft.Strips[index];
-                if (Enumerable.Range(0, strip.Leds.Length).Any(i => LedBounds(strip, i).Inflate(padding).Contains(point)))
+                for (var i = 0; i < strip.Leds.Length; i++)
                 {
-                    return index;
+                    if (LedBounds(strip, i).Contains(point))
+                    {
+                        return (index, i);
+                    }
                 }
             }
-            return -1;
+            return null;
         }
 
         protected override void OnPointerMoved(PointerEventArgs e)
         {
             base.OnPointerMoved(e);
+            if (_drag is null && _editor is { } model)
+            {
+                var tip = HitLed(e.GetPosition(this)) is { } hit
+                    ? $"{model.Devices[hit.Strip].Label} \u00B7 LED {hit.Led}" : null;
+                if (!Equals(ToolTip.GetTip(this), tip))
+                {
+                    ToolTip.SetTip(this, tip);
+                }
+            }
             if (_drag is { } start && _editor is { } editor)
             {
                 var point = e.GetPosition(this);
@@ -336,7 +392,7 @@ namespace FocusRgb.App
             {
                 return;
             }
-            const double step = 1d / CanvasGrid.Size;
+            var step = 1d / GridSize;
             switch (e.Key)
             {
                 case Key.Left: editor.Transform(dx: -step); break;

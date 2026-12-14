@@ -270,6 +270,12 @@
               <Button x:Name="CopyLayout" Content="Save As" Command="{Binding SaveAsAsync}" />
               <Button Content="Cancel" Command="{Binding Cancel}" />
               <Button Content="Remove" Command="{Binding RemoveAsync}" IsEnabled="{Binding CanRemove}" />
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+                <Button Content="&#x2212;" Command="{Binding ShrinkCanvas}" ToolTip.Tip="Decrease canvas size" />
+                <TextBlock Text="{Binding GridSizeLabel}" VerticalAlignment="Center" />
+                <Button Content="+" Command="{Binding GrowCanvas}" ToolTip.Tip="Increase canvas size" />
+                <Button x:Name="FitCanvasButton" Content="Fit" Command="{Binding FitCanvas}" ToolTip.Tip="Fit longest device" />
+              </StackPanel>
             </WrapPanel>
           </Grid>
           <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
@@ -286,9 +292,17 @@
             <app:LayoutCanvas x:Name="LedCanvas" />
             <ScrollViewer Grid.Column="1">
               <StackPanel Spacing="6" Margin="0,0,10,0">
+                <StackPanel.Styles>
+                  <Style Selector="Button.quickAdd">
+                    <Setter Property="IsVisible" Value="False" />
+                  </Style>
+                  <Style Selector="ListBoxItem:pointerover Button.quickAdd.available">
+                    <Setter Property="IsVisible" Value="True" />
+                  </Style>
+                </StackPanel.Styles>
                 <StackPanel.Resources>
                     <DataTemplate x:Key="LayoutDevice" x:DataType="vm:LayoutDeviceViewModel">
-                      <Grid ColumnDefinitions="12,*" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="6">
                         <Border Height="12" CornerRadius="2">
                           <Border.Background>
                             <SolidColorBrush Color="{Binding Swatch}" />
@@ -298,6 +312,9 @@
                           <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
                           <TextBlock Text="{Binding Mode}" FontSize="11" Opacity="0.7" />
                         </StackPanel>
+                        <Button Grid.Column="2" Classes="quickAdd" Classes.available="{Binding CanQuickAdd}"
+                                Content="+" Padding="7,2" VerticalAlignment="Center" Click="QuickAdd_OnClick"
+                                ToolTip.Tip="Add or enable on canvas" />
                       </Grid>
                     </DataTemplate>
                 </StackPanel.Resources>
@@ -310,7 +327,6 @@
                 <ListBox x:Name="UnplacedDevices" ItemsSource="{Binding UnplacedDevices}" MaxHeight="150"
                          ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedUnplaced}"
                          ContextRequested="LayoutDevice_OnContextRequested" />
-                <Button x:Name="AddToCanvasButton" Content="Add to canvas" IsVisible="{Binding CanAdd}" Command="{Binding AddToCanvas}" />
                 <StackPanel IsEnabled="{Binding IsPlaced}">
                   <CheckBox x:Name="EnableStrip" Content="Enabled" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding ToggleEnabled}" />
                   <CheckBox x:Name="HideStrip" Content="Hide on canvas" IsEnabled="{Binding CanHide}"

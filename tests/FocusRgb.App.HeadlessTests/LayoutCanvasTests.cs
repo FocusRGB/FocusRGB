@@ -82,7 +82,7 @@ namespace FocusRgb.App.HeadlessTests
                     var tabs = window.FindControl<TabControl>("MainTabs")!;
                     tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                     var picker = window.FindControl<ComboBox>("LayoutPicker")!;
-                    CheckSelection(0, "Starter");
+                    CheckSelection(0, "Default");
                     if (launch == 0)
                     {
                         model.LayoutEditor.Name = "Monitor only";
@@ -372,6 +372,85 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public void Canvas_MovesLabelAndReportsPhysicalLedNumber_WhenReversed()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var canvas = new LayoutCanvas { DataContext = editor };
+            var window = new Window { Content = canvas, Width = 600, Height = 600 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var start = canvas.LedBounds(editor.Current!, 0).Center;
+                var label = SelectedLabel();
+                Assert.InRange(Math.Abs(start.X - label.Center.X), 0, 0.5);
+                editor.Reverse();
+                var end = canvas.LedBounds(editor.Current!, 0).Center;
+                Assert.InRange(Math.Abs(end.X - SelectedLabel().Center.X), 0, 0.5);
+                Assert.Equal((0, 0), canvas.HitLed(end));
+                Assert.Equal((0, 29), canvas.HitLed(start));
+                window.MouseMove(canvas.TranslatePoint(end, window)!.Value);
+                Assert.Equal("Monitor strip \u00B7 LED 0", ToolTip.GetTip(canvas));
+                window.MouseMove(canvas.TranslatePoint(start, window)!.Value);
+                Assert.Equal("Monitor strip \u00B7 LED 29", ToolTip.GetTip(canvas));
+                window.MouseMove(new Point(2, 2));
+                Assert.Null(ToolTip.GetTip(canvas));
+
+                Rect SelectedLabel()
+                {
+                    var drawing = new DrawingGroup();
+                    using (var context = drawing.Open())
+                    {
+                        canvas.Render(context);
+                    }
+                    return drawing.Children.OfType<GeometryDrawing>()
+                        .Single(g => g.Brush is not null && g.Pen is not null).Geometry!.Bounds;
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public void Canvas_PlacesAndEnablesDevicesAtDropCell_WhenZoomed()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var canvas = new LayoutCanvas { DataContext = editor };
+            var window = new Window { Content = canvas, Width = 600, Height = 600 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                editor.FitCanvas();
+                editor.ZoomIn();
+                editor.ToggleEnabled();
+                Drop(editor.SelectedPlaced!, 4, 17);
+                editor.RemoveFromCanvas();
+                Drop(editor.SelectedUnplaced!, 9, 21);
+
+                void Drop(LayoutDeviceViewModel device, int col, int row)
+                {
+                    var data = new DataTransfer();
+                    data.Add(DataTransferItem.Create(LayoutCanvas.DeviceFormat, device));
+                    var origin = (canvas.Bounds.Width - canvas.Cell * editor.GridSize) / 2;
+                    var point = new Point(origin + (col + 0.5) * canvas.Cell, origin + (row + 0.5) * canvas.Cell);
+                    var args = new DragEventArgs(DragDrop.DropEvent, data, canvas, point, KeyModifiers.None);
+                    canvas.RaiseEvent(args);
+                    Assert.Equal(DragDropEffects.Move, args.DragEffects);
+                    Assert.True(editor.Enabled);
+                    Assert.Equal($"{col}, {row}", editor.Position);
+                    Assert.Equal((0, 0), canvas.HitLed(point));
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void DeviceMenus_SelectAndEditTheTarget_WhenRightClickedOnCanvasOrInLists()
         {
             var model = MainWindowViewModel.CreatePreview();
@@ -386,7 +465,13 @@ namespace FocusRgb.App.HeadlessTests
                 var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
                 var placed = window.FindControl<ListBox>("PlacedDevices")!;
                 var unplaced = window.FindControl<ListBox>("UnplacedDevices")!;
-                var add = window.FindControl<Button>("AddToCanvasButton")!;
+                var fit = window.FindControl<Button>("FitCanvasButton")!;
+                var fitPoint = fit.TranslatePoint(new Point(10, 10), window)!.Value;
+                window.MouseDown(fitPoint, MouseButton.Left);
+                window.MouseUp(fitPoint, MouseButton.Left);
+                Assert.Equal(60, editor.GridSize);
+                editor.Cancel();
+                window.UpdateLayout();
                 var wall = editor.Draft.Strips[1];
                 RightClick(canvas, new Rect(canvas.Bounds.Size).Center);
                 Assert.Null(canvas.ContextMenu);
@@ -401,7 +486,8 @@ namespace FocusRgb.App.HeadlessTests
                 OpenRow(placed, 1);
                 Assert.Equal(1, editor.Index);
                 Invoke(placed, 0);
-                Assert.Equal(wall.Placement, editor.Current!.Placement);
+                Assert.Equal("2, 32", editor.Position);
+                Assert.Equal(0, editor.Current!.Placement!.Rotation);
                 OpenRow(placed, 1);
                 Invoke(placed, 2);
                 Assert.True(editor.Hidden);
@@ -418,7 +504,6 @@ namespace FocusRgb.App.HeadlessTests
                 Invoke(placed, 4);
                 Assert.Null(placed.SelectedItem);
                 Assert.Same(editor.SelectedUnplaced, unplaced.SelectedItem);
-                Assert.True(add.IsVisible);
                 Assert.False(window.FindControl<CheckBox>("EnableStrip")!.IsEffectivelyEnabled);
                 Assert.Equal(46, editor.Frame!.Samples.Length);
                 placed.SelectedIndex = 0;
@@ -430,15 +515,29 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Same(editor.SelectedPlaced, placed.SelectedItem);
                 Assert.Equal(1, placed.SelectedIndex);
                 Assert.Null(unplaced.SelectedItem);
-                Assert.False(add.IsVisible);
                 Assert.Equal(106, editor.Frame.Samples.Length);
                 editor.RemoveFromCanvas();
                 window.UpdateLayout();
-                var point = add.TranslatePoint(new Point(10, 12), window)!.Value;
-                window.MouseDown(point, MouseButton.Left);
-                window.MouseUp(point, MouseButton.Left);
+                QuickAdd(unplaced, 0);
                 Assert.Equal(1, placed.SelectedIndex);
                 Assert.Empty(editor.UnplacedDevices);
+                editor.ToggleEnabled();
+                QuickAdd(placed, 1);
+                Assert.True(editor.Enabled);
+
+                void QuickAdd(ListBox list, int index)
+                {
+                    window.UpdateLayout();
+                    var row = (ListBoxItem)list.ContainerFromIndex(index)!;
+                    window.MouseMove(row.TranslatePoint(new Point(10, 10), window)!.Value);
+                    window.UpdateLayout();
+                    var add = row.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("quickAdd"));
+                    Assert.True(add.IsEffectivelyVisible);
+                    var point = add.TranslatePoint(new Point(10, 12), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                    window.UpdateLayout();
+                }
 
                 void OpenRow(ListBox list, int index)
                 {
