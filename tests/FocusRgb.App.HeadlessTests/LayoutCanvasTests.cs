@@ -387,7 +387,18 @@ namespace FocusRgb.App.HeadlessTests
                     window.UpdateLayout();
                     var menu = target.ContextMenu!;
                     Assert.True(menu.IsOpen);
-                    var item = menu.Items.Cast<MenuItem>().Single(i => Equals(i.Header, label));
+                    if (label == "Group selected")
+                    {
+                        Assert.IsType<Separator>(menu.Items[1]);
+                    }
+                    else
+                    {
+                        Assert.Equal("Ungroup", Assert.IsType<MenuItem>(menu.Items[0]).Header);
+                        Assert.Equal("Remove from group", Assert.IsType<MenuItem>(menu.Items[1]).Header);
+                        Assert.IsType<Separator>(menu.Items[5]);
+                        Assert.Equal("Reset Device in Layout", Assert.IsType<MenuItem>(menu.Items[6]).Header);
+                    }
+                    var item = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, label));
                     item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                     menu.Close();
                     window.UpdateLayout();
@@ -403,6 +414,27 @@ namespace FocusRgb.App.HeadlessTests
                 Command(list, Row(0), "Group selected");
                 Assert.Same(original, editor.Draft.Strips);
                 Assert.Equal("Group 1", editor.PlacedDevices[0].GroupHeading);
+                var name = window.FindControl<TextBox>("GroupNameBox")!;
+                Assert.True(name.IsEffectivelyVisible);
+                name.Text = "Desk";
+                window.UpdateLayout();
+                Assert.Equal("Desk", editor.PlacedDevices[0].GroupHeading);
+                Border Edge(int i, Thickness thickness) => ((ListBoxItem)list.ContainerFromIndex(i)!)
+                    .GetVisualDescendants().OfType<Border>().Single(b => b.BorderThickness == thickness);
+                var upper = Edge(0, new(1, 1, 1, 0));
+                var lower = Edge(1, new(1, 0, 1, 1));
+                Assert.Equal(upper.Bounds.Width, lower.Bounds.Width);
+                Assert.Equal(upper.TranslatePoint(new Point(0, upper.Bounds.Height), list),
+                    lower.TranslatePoint(new Point(0, 0), list));
+                var drawing = new DrawingGroup();
+                using (var context = drawing.Open())
+                {
+                    canvas.Render(context);
+                }
+                var expected = canvas.LedBounds(original[1], 0).Union(canvas.LedBounds(original[1], 59))
+                    .Union(canvas.LedBounds(original[0], 0)).Inflate(5);
+                Assert.Contains(drawing.Children.OfType<GeometryDrawing>(), d =>
+                    d.Geometry?.Bounds == expected && d.Pen?.Thickness == 2);
                 var start = Led(1);
                 var end = start + new Vector(12, 8);
                 window.MouseDown(start, MouseButton.Left);
@@ -417,9 +449,13 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Equal(5, editor.ActiveGroup!.Rotation);
                 Assert.All(editor.Draft.Strips.Take(2), s => Assert.Equal(5, s.Placement!.Rotation));
                 Assert.Same(original[2], editor.Draft.Strips[2]);
-                var reference = editor.Draft.Strips[0].Placement;
                 Command(canvas, Led(0), "Stack on top");
-                Assert.Equal(reference, editor.Draft.Strips[1].Placement);
+                var reference = editor.Draft.Strips[0].Placement!;
+                var stacked = editor.Draft.Strips[1].Placement!;
+                Assert.Equal(reference.X, stacked.X);
+                Assert.Equal(reference.Y, stacked.Y);
+                Assert.Equal(reference.Rotation, stacked.Rotation);
+                Assert.Equal(original[1].Placement!.ScaleX, stacked.ScaleX);
                 Command(list, Row(1), "Reverse");
                 Assert.True(editor.Draft.Strips[1].Reversed);
                 Assert.False(editor.Draft.Strips[0].Reversed);
@@ -591,7 +627,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Null(canvas.ContextMenu);
                 RightClick(canvas, canvas.LedBounds(wall, 1).Center);
                 Assert.Equal(1, editor.Index);
-                Assert.Equal(["Reset position & rotation", "Reverse", "Hide on canvas", "Disable", "Remove from canvas"],
+                Assert.Equal(["Reset Device in Layout", "Reverse", "Hide on canvas", "Disable", "Remove from canvas"],
                     Headers(canvas));
                 Invoke(canvas, 1);
                 Assert.True(editor.Reversed);

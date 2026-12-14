@@ -9,7 +9,7 @@ namespace FocusRgb.Core.Tests
         public void Render_SamplesSharedFootprintAtPhysicalResolution_WhenStackedAndReversed()
         {
             static Strip Make(string zone, int count) => new("device", zone,
-                Enumerable.Range(0, count).Select(i => new Led($"led{i}")).ToArray(), new(0, 0));
+                Enumerable.Range(0, count).Select(i => new Led($"led{i}")).ToArray(), new(0, 0, ScaleX: 0.8));
             var active = Make("long", 100) with { Placement = new(0.1, 0.25, ScaleX: 0.8) };
             var strips = LayoutGroupGeometry.Stack([Make("short", 30) with { Reversed = true }, active,
                 Make("single", 1), Make("off", 20) with { Excluded = true }], active);

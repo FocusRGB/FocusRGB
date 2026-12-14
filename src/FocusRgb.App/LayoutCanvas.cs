@@ -22,6 +22,9 @@ namespace FocusRgb.App
         private static readonly Pen FramePen = new(Brush.Parse("#99A0AEC0"));
         private static readonly Pen Shadow = new(Brush.Parse("#CD080F1A"), 2.5);
         private static readonly Pen Outline = new(Brush.Parse("#BBDCE6F2"), 0.85);
+        private static readonly Pen GroupOutline = new(Brush.Parse("#D0658BAF"), 1.5);
+        private static readonly Pen ActiveGroupOutline = new(Brushes.DeepSkyBlue, 2);
+        private readonly Dictionary<LayoutGroup, Rect> _groupBounds = [];
         private static readonly Pen Highlight = new(Brushes.White, 1.35);
         private static readonly Pen StartMarker = new(Brushes.DeepSkyBlue, 1.5);
         internal static readonly DataFormat<LayoutDeviceViewModel> DeviceFormat =
@@ -183,6 +186,7 @@ namespace FocusRgb.App
             }
             context.DrawRectangle(null, FramePen, new Rect(origin, new Size(unit, unit)));
             _labelBounds.Clear();
+            _groupBounds.Clear();
             foreach (var index in VisibleStrips(editor).OrderBy(i => i == editor.Index))
             {
                 var strip = editor.Draft.Strips[index];
@@ -204,9 +208,24 @@ namespace FocusRgb.App
                         context.DrawRectangle(null, StartMarker, rect.Inflate(3));
                     }
                 }
+                if (editor.GroupOf(index) is { } group)
+                {
+                    _groupBounds[group] = _groupBounds.TryGetValue(group, out var previous)
+                        ? previous.Union(bounds) : bounds;
+                }
                 if (bounds.Intersects(new Rect(Bounds.Size)))
                 {
                     DrawLabel(context, editor.Devices[index].Label, LedBounds(strip, 0), selected);
+                }
+            }
+            foreach (var (group, bounds) in _groupBounds)
+            {
+                var outline = bounds.Inflate(5);
+                if (outline.Intersects(new Rect(Bounds.Size)))
+                {
+                    var active = group == editor.ActiveGroup;
+                    context.DrawRectangle(null, active ? ActiveGroupOutline : GroupOutline, outline, 6, 6);
+                    DrawLabel(context, editor.DisplayName(group), outline, active, cache: false);
                 }
             }
             if (_marquee is { } area)
@@ -215,9 +234,9 @@ namespace FocusRgb.App
             }
         }
 
-        private void DrawLabel(DrawingContext context, string label, Rect bounds, bool selected)
+        private void DrawLabel(DrawingContext context, string label, Rect bounds, bool selected, bool cache = true)
         {
-            if (!_labels.TryGetValue(label, out var text))
+            if (!cache || !_labels.TryGetValue(label, out var text))
             {
                 text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                     Typeface.Default, 12, Brushes.White)
@@ -225,7 +244,10 @@ namespace FocusRgb.App
                     MaxLineCount = 1,
                     Trimming = TextTrimming.CharacterEllipsis
                 };
-                _labels.Add(label, text);
+                if (cache)
+                {
+                    _labels.Add(label, text);
+                }
             }
             var left = Math.Max(1, Origin.X + 1);
             var right = Math.Min(Bounds.Width, Origin.X + Unit) - 1;
@@ -270,6 +292,7 @@ namespace FocusRgb.App
                 if (editor.CanGroup)
                 {
                     Add("Group selected", editor.GroupSelected);
+                    menu.Items.Add(new Separator());
                 }
                 Add("Enable", () => editor.EditSelection(enabled: true));
                 Add("Disable", () => editor.EditSelection(enabled: false));
@@ -282,12 +305,13 @@ namespace FocusRgb.App
                 if (editor.ActiveGroup is not null)
                 {
                     Add("Ungroup", () => editor.Ungroup(false));
+                    Add("Remove from group", () => editor.Ungroup(true));
                     Add("Stack on top", editor.Stack);
                     Add("Align horizontally", () => editor.Align(true));
                     Add("Align vertically", () => editor.Align(false));
-                    Add("Remove from group", () => editor.Ungroup(true));
+                    menu.Items.Add(new Separator());
                 }
-                Add("Reset position & rotation", editor.ResetSelected);
+                Add("Reset Device in Layout", editor.ResetSelected);
                 Add("Reverse", editor.Reverse);
                 Add(editor.Hidden ? "Show on canvas" : "Hide on canvas", editor.ToggleHidden, editor.CanHide);
                 Add(editor.Enabled ? "Disable" : "Enable", editor.ToggleEnabled);

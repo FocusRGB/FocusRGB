@@ -22,7 +22,7 @@ namespace FocusRgb.Core.Tests
             var document = (await store.InitializeAsync(Start, token)).Snapshot!.NativeLayouts;
             var layout = Assert.Single(document.Layouts);
             Assert.Empty(layout.Groups);
-            var group = new LayoutGroup("desk", layout.Strips.Select(LayoutMember.From).ToArray(), 25);
+            var group = new LayoutGroup("desk", layout.Strips.Select(LayoutMember.From).ToArray(), 25, "Desk lighting");
             document.Layouts[0] = layout with { Groups = [group] };
             Assert.True((await store.SaveLayoutsAsync(document, token)).IsSuccess);
             var restored = (await store.InitializeAsync(Start, token)).Snapshot!.NativeLayouts;
@@ -31,6 +31,15 @@ namespace FocusRgb.Core.Tests
             Assert.Equal(group.Id, saved.Id);
             Assert.Equal(group.Members, saved.Members);
             Assert.Equal(25, saved.Rotation);
+            Assert.Equal("Desk lighting", saved.Name);
+            var older = JsonNode.Parse(NativeLayoutsJson.Serialize(restored))!;
+            var first = older["layouts"]![0]!["groups"]![0]!.AsObject();
+            first.Remove("name");
+            var loaded = NativeLayoutsJson.Load(older.ToJsonString(), out var errors);
+            Assert.Empty(errors);
+            Assert.Equal("Group 1", loaded!.Layouts[0].Groups[0].Name);
+            first["name"] = "   ";
+            Assert.Equal("Group 1", NativeLayoutsJson.Load(older.ToJsonString(), out _)!.Layouts[0].Groups[0].Name);
         }
 
         [Fact]

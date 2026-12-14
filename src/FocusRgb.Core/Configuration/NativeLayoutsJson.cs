@@ -35,7 +35,22 @@ namespace FocusRgb.Core.Configuration
             {
                 var document = JsonSerializer.Deserialize<NativeLayoutsDocument>(json, ConfigurationJson.Options);
                 errors = Validate(document);
-                return errors.Count == 0 ? document : null;
+                if (errors.Count != 0 || document is null)
+                {
+                    return null;
+                }
+                foreach (var layout in document.Layouts)
+                {
+                    for (var i = 0; i < layout.Groups.Length; i++)
+                    {
+                        var group = layout.Groups[i];
+                        if (string.IsNullOrWhiteSpace(group.Name))
+                        {
+                            layout.Groups[i] = group with { Name = $"Group {i + 1}" };
+                        }
+                    }
+                }
+                return document;
             }
             catch (JsonException ex)
             {

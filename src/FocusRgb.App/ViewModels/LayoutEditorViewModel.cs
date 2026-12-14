@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Media;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;
@@ -19,7 +20,15 @@ namespace FocusRgb.App.ViewModels
         };
         private readonly int _count = strip.Leds.Length;
         public string Name => $"{Label}  ({_count})";
-        public string? GroupHeading { get; internal set; }
+        public string? GroupHeading { get; private set; }
+        public Thickness GroupBorder { get; internal set; }
+        public CornerRadius GroupCorners { get; internal set; }
+
+        internal void SetHeading(string name)
+        {
+            GroupHeading = name;
+            PropertyChanged?.Invoke(this, new(nameof(GroupHeading)));
+        }
         public bool Grouped { get; internal set; }
         public bool Highlighted { get; private set; }
 
@@ -166,10 +175,31 @@ namespace FocusRgb.App.ViewModels
         }
 
         internal LayoutGroup? ActiveGroup => GroupOf(_index);
+        public bool HasGroup => ActiveGroup is not null;
+        internal string DisplayName(LayoutGroup group) => string.IsNullOrWhiteSpace(group.Name)
+            ? $"Group {Array.IndexOf(Draft.Groups, group) + 1}" : group.Name;
+
+        public string GroupName
+        {
+            get => ActiveGroup is { } group ? DisplayName(group) : "";
+            set
+            {
+                if (_busy || ActiveGroup is not { } group || string.IsNullOrWhiteSpace(value) || value == GroupName)
+                {
+                    return;
+                }
+                var groups = (LayoutGroup[])Draft.Groups.Clone();
+                groups[Array.IndexOf(groups, group)] = group with { Name = value };
+                Draft = Draft with { Groups = groups };
+                Devices[Indices(group)[0]].SetHeading(value);
+                Notify();
+            }
+        }
+
         internal bool Multiple => _selection.Count > 1;
         internal bool CanGroup => Multiple && _selection.All(i => GroupOf(i) is null);
 
-        private LayoutGroup? GroupOf(int index)
+        internal LayoutGroup? GroupOf(int index)
         {
             if (Draft.Groups.Length == 0 || Draft.Strips.ElementAtOrDefault(index) is not { } strip)
             {
@@ -227,7 +257,13 @@ namespace FocusRgb.App.ViewModels
             }
             var members = PlacedDevices.Where(d => _selection.Contains(d.Index))
                 .Select(d => LayoutMember.From(Draft.Strips[d.Index])).ToArray();
-            Draft = Draft with { Groups = [.. Draft.Groups, new(Guid.NewGuid().ToString("N"), members)] };
+            var number = Draft.Groups.Length + 1;
+            while (Draft.Groups.Any(g => DisplayName(g) == $"Group {number}"))
+            {
+                number++;
+            }
+            var group = new LayoutGroup(Guid.NewGuid().ToString("N"), members, Name: $"Group {number}");
+            Draft = Draft with { Groups = [.. Draft.Groups, group] };
             _selection.Clear();
             ResetDevices();
         }
@@ -253,7 +289,7 @@ namespace FocusRgb.App.ViewModels
         {
             if (ActiveGroup is { } group)
             {
-                EditGroup(group, strips => LayoutGroupGeometry.Stack(strips, Current!), group.Rotation);
+                EditGroup(group, strips => LayoutGroupGeometry.Stack(strips, Current!, GridSize), group.Rotation);
             }
         }
 
@@ -381,10 +417,13 @@ namespace FocusRgb.App.ViewModels
                 else if (seen.Add(group))
                 {
                     var members = Indices(group).Select(i => Devices[i]).ToArray();
-                    members[0].GroupHeading = $"Group {seen.Count}";
+                    members[0].SetHeading(DisplayName(group));
+                    members[0].GroupCorners = new(6, 6, 0, 0);
+                    members[^1].GroupCorners = new(0, 0, 6, 6);
                     foreach (var member in members)
                     {
                         member.Grouped = true;
+                        member.GroupBorder = new(1, member == members[0] ? 1 : 0, 1, member == members[^1] ? 1 : 0);
                         rows.Add(member);
                     }
                 }

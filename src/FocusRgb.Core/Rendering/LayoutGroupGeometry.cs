@@ -51,25 +51,22 @@ namespace FocusRgb.Core.Rendering
             return Transform(restored, 0.5 - center.X, 0.5 - center.Y);
         }
 
-        public static Strip[] Stack(Strip[] strips, Strip active)
+        public static Strip[] Stack(Strip[] strips, Strip active, int size = CanvasGrid.Size)
         {
-            var footprint = active.Placement!;
-            if (footprint.SamplePath is null && strips.Any(s => s.Leds.Any(l => l.Position is not null)))
+            var anchor = active.Placement!;
+            var stacked = strips.Select(strip => strip with
             {
-                Point2D[] path = active.Leds.Any(l => l.Position is not null)
-                    ? Enumerable.Range(0, active.Leds.Length).Select(active.LocalPosition).ToArray()
-                    : [new(0, 0), new(1, 0)];
-                footprint = footprint with { SamplePath = path };
-            }
-            return strips.Select(s => s with { Placement = footprint }).ToArray();
+                Placement = strip.Placement! with { X = anchor.X, Y = anchor.Y, Rotation = anchor.Rotation }
+            }).ToArray();
+            return KeepInBounds(stacked, size, preserveOrigin: true);
         }
 
         public static Strip[] Align(Strip[] strips, bool horizontal, int size)
         {
             var center = Measure(strips).Center;
             var bounds = strips.Select(s => Measure([s])).ToArray();
-            // Extents run between LED centers. Leave one empty cell between adjacent edges.
-            var gap = 2d / size;
+            // Adjacent LED centers are one cell apart.
+            var gap = 1d / size;
             var length = bounds.Sum(b => horizontal ? b.Width : b.Height) + gap * (strips.Length - 1);
             var cursor = (horizontal ? center.X : center.Y) - length / 2;
             return strips.Select((strip, i) =>
@@ -94,14 +91,25 @@ namespace FocusRgb.Core.Rendering
                     X = p.X * ratio, Y = p.Y * ratio, ScaleX = p.ScaleX * ratio, ScaleY = p.ScaleY * ratio
                 } };
             }).ToArray();
-            var bounds = Measure(scaled);
+            return KeepInBounds(scaled, size, preserveOrigin: false);
+        }
+
+        private static Strip[] KeepInBounds(Strip[] strips, int size, bool preserveOrigin)
+        {
+            var bounds = Measure(strips);
             double Shift(double min, double max)
             {
+                if (preserveOrigin && min >= 0 && max < 1)
+                {
+                    return 0;
+                }
                 var low = 0.5 / size - min;
                 var high = 1 - 0.5 / size - max;
                 return low <= high ? Math.Clamp(0, low, high) : (low + high) / 2;
             }
-            return Transform(scaled, Shift(bounds.Left, bounds.Right), Shift(bounds.Top, bounds.Bottom));
+            var dx = Shift(bounds.Left, bounds.Right);
+            var dy = Shift(bounds.Top, bounds.Bottom);
+            return dx == 0 && dy == 0 ? strips : Transform(strips, dx, dy);
         }
     }
 }

@@ -302,8 +302,9 @@
                 </StackPanel.Styles>
                 <StackPanel.Resources>
                     <DataTemplate x:Key="LayoutDevice" x:DataType="vm:LayoutDeviceViewModel">
-                      <StackPanel>
-                        <TextBlock Text="{Binding GroupHeading}" IsVisible="{Binding GroupHeading, Converter={x:Static ObjectConverters.IsNotNull}}" FontWeight="SemiBold" />
+                      <Border BorderBrush="#658BAF" BorderThickness="{Binding GroupBorder}" CornerRadius="{Binding GroupCorners}">
+                      <StackPanel Margin="6,3">
+                        <TextBlock Text="{Binding GroupHeading}" TextTrimming="CharacterEllipsis" IsVisible="{Binding GroupHeading, Converter={x:Static ObjectConverters.IsNotNull}}" FontWeight="SemiBold" />
                         <Grid ColumnDefinitions="Auto,12,*,Auto" ColumnSpacing="6" Classes.highlighted="{Binding Highlighted}">
                           <Grid.Styles>
                             <Style Selector="Grid.highlighted">
@@ -325,17 +326,30 @@
                                   ToolTip.Tip="Add or enable on canvas" />
                         </Grid>
                       </StackPanel>
+                      </Border>
                     </DataTemplate>
                 </StackPanel.Resources>
                 <TextBlock Text="Devices (LED count)" FontWeight="SemiBold" />
                 <TextBlock Text="Placed" FontWeight="SemiBold" />
                 <ListBox x:Name="PlacedDevices" ItemsSource="{Binding PlacedDevices}" MaxHeight="175"
                          ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedPlaced}"
-                         ContextRequested="LayoutDevice_OnContextRequested" />
+                         ContextRequested="LayoutDevice_OnContextRequested">
+                  <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                      <Setter Property="Padding" Value="0" />
+                      <Setter Property="Margin" Value="0" />
+                      <Setter Property="BorderThickness" Value="0" />
+                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                    </Style>
+                  </ListBox.Styles>
+                </ListBox>
                 <TextBlock Text="Unplaced" FontWeight="SemiBold" />
                 <ListBox x:Name="UnplacedDevices" ItemsSource="{Binding UnplacedDevices}" MaxHeight="150"
                          ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedUnplaced}"
                          ContextRequested="LayoutDevice_OnContextRequested" />
+                <TextBox x:Name="GroupNameBox" IsVisible="{Binding HasGroup}" Text="{Binding GroupName}"
+                         PlaceholderText="Group name" AutomationProperties.Name="Group name" />
                 <StackPanel IsEnabled="{Binding IsPlaced}">
                   <CheckBox x:Name="EnableStrip" Content="Enabled" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding ToggleEnabled}" />
                   <CheckBox x:Name="HideStrip" Content="Hide on canvas" IsEnabled="{Binding CanHide}"

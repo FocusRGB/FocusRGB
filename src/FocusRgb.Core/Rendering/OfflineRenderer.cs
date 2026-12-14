@@ -39,7 +39,7 @@ namespace FocusRgb.Core.Rendering
     public sealed record Led(string Id, Point2D? Position = null);
     public sealed record Placement(double X, double Y, double Rotation = 0, double ScaleX = 1, double ScaleY = 1)
     {
-        // A stacked custom footprint overrides local coordinates without rewriting physical LEDs.
+        // Preserve custom placement paths without rewriting physical LEDs.
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Point2D[]? SamplePath { get; init; }
 
@@ -54,7 +54,7 @@ namespace FocusRgb.Core.Rendering
     public sealed record Strip(string DeviceId, string ZoneId, Led[] Leds, Placement? Placement = null,
         bool Reversed = false, bool Excluded = false)
     {
-        internal Point2D LocalPosition(int index)
+        private Point2D LocalPosition(int index)
         {
             double t = Leds.Length == 1 ? 0.5 : (double)index / (Leds.Length - 1);
             if (Placement?.SamplePath is not { Length: > 0 } path)
@@ -81,7 +81,7 @@ namespace FocusRgb.Core.Rendering
         public static LayoutMember From(Strip strip) => new(strip.DeviceId, strip.ZoneId);
     }
 
-    public sealed record LayoutGroup(string Id, LayoutMember[] Members, double Rotation = 0);
+    public sealed record LayoutGroup(string Id, LayoutMember[] Members, double Rotation = 0, string Name = "");
 
     public sealed record NativeLayout(string Id, string Name, Strip[] Strips, int GridSize = CanvasGrid.Size)
     {
