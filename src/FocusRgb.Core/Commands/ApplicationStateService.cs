@@ -75,6 +75,41 @@ namespace FocusRgb.Core.Commands
             }
         }
 
+        public async Task<SaveResult> SaveLayoutsAsync(NativeLayoutsDocument layouts, string? removedId,
+            CancellationToken cancellationToken = default)
+        {
+            await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (removedId is not null)
+                {
+                    var references = _settings.Profiles!
+                        .Where(p => (p.BuiltIn ?? BuiltInSelection.Default).LayoutId == removedId)
+                        .Select(p => p.DisplayName ?? p.Id).ToArray();
+                    if (removedId == BuiltInSelection.Default.LayoutId || references.Length > 0)
+                    {
+                        return SaveResult.Fail(new PersistenceError
+                        {
+                            FileName = LocalStateStore.LayoutsFileName,
+                            Message = (removedId == BuiltInSelection.Default.LayoutId ? "Default layout is protected. " : "")
+                                + (references.Length == 0 ? "" : $"Used by profiles: {string.Join(", ", references)}.")
+                        });
+                    }
+                }
+                var result = await _store.SaveLayoutsAsync(layouts, cancellationToken).ConfigureAwait(false);
+                if (result.IsSuccess && _outputCoordinator is { IsDisposed: false })
+                {
+                    // Once the primary file is committed, finish the refresh even if the caller cancels.
+                    await _outputCoordinator.UpdateLayoutsAsync(layouts).ConfigureAwait(false);
+                }
+                return result;
+            }
+            finally
+            {
+                _commandGate.Release();
+            }
+        }
+
         public Task<ApplicationCommandResult> SelectProfileAsync(
             string profileId,
             DateTimeOffset now,

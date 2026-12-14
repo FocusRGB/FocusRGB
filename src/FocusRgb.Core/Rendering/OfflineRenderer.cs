@@ -4,6 +4,19 @@ namespace FocusRgb.Core.Rendering
 {
     public readonly record struct LedTarget(string DeviceId, string ZoneId, string LedId);
     public readonly record struct Point2D(double X, double Y);
+
+    public static class CanvasGrid
+    {
+        public const int Size = 64;
+
+        public const int Minimum = 16;
+        public const int Maximum = 256;
+        public static double Pixel(double coordinate, int size = Size) => Math.Floor(coordinate * size);
+        public static double Center(double pixel, int size = Size) => (pixel + 0.5) / size;
+        public static Point2D Snap(Point2D point, int size = Size) =>
+            new(Center(Pixel(point.X, size), size), Center(Pixel(point.Y, size), size));
+    }
+
     public readonly record struct Rgb(byte R, byte G, byte B);
     public readonly record struct LedSample(LedTarget Target, int Index, Rgb Color);
     public sealed record RgbFrame(string ProfileId, ImmutableArray<LedSample> Samples);
@@ -45,12 +58,32 @@ namespace FocusRgb.Core.Rendering
         }
     }
 
-    public sealed record NativeLayout(string Id, string Name, Strip[] Strips);
+    public sealed record NativeLayout(string Id, string Name, Strip[] Strips, int GridSize = CanvasGrid.Size);
     public sealed record Preset(string Id, string Name, ImmutableArray<Rgb> Stops)
     {
-        public Rgb Sample(Point2D point)
+        public bool IsScan => Id == "green-scan";
+
+        public Rgb Sample(Point2D point, double phase = 0, int size = CanvasGrid.Size)
         {
-            var offset = Math.Clamp(point.X, 0, 1) * (Stops.Length - 1);
+            phase -= Math.Floor(phase);
+            if (IsScan)
+            {
+                return CanvasGrid.Pixel(point.X, size) == CanvasGrid.Pixel(phase, size) ? Stops[0] : Stops[1];
+            }
+
+            var x = Math.Clamp(point.X, 0, 1);
+            if (phase != 0 && Stops.Length > 1)
+            {
+                // Mirror non-looping gradients at their ends to avoid a visible seam.
+                x = Stops[0] == Stops[^1]
+                    ? (x - phase + 1) % 1
+                    : Math.Abs(x - 2 * phase);
+                if (x > 1)
+                {
+                    x = 2 - x;
+                }
+            }
+            var offset = x * (Stops.Length - 1);
             var index = (int)offset;
             var a = Stops[index];
             var b = Stops[Math.Min(index + 1, Stops.Length - 1)];
@@ -68,11 +101,13 @@ namespace FocusRgb.Core.Rendering
             new("aurora", "Aurora Gradient", [new(29, 243, 163), new(22, 149, 255), new(153, 49, 255)]),
             new("sunset", "Sunset Gradient", [new(255, 196, 44), new(255, 72, 56), new(118, 20, 162)]),
             new("rainbow", "Horizontal Rainbow", [new(255, 0, 0), new(255, 255, 0), new(0, 255, 0),
-                new(0, 255, 255), new(0, 0, 255), new(255, 0, 255), new(255, 0, 0)])
+                new(0, 255, 255), new(0, 0, 255), new(255, 0, 255), new(255, 0, 0)]),
+            new("green-scan", "Green Scan Line", [new(0, 255, 0), new(0, 0, 0)])
         ];
 
         // The selected layout is the profile's assignment list. Omitted devices have no samples.
-        public static void Render(string profileId, NativeLayout layout, Preset effect, IRgbFrameSink sink)
+        public static void Render(string profileId, NativeLayout layout, Preset effect, IRgbFrameSink sink,
+            bool snapToGrid = false, double phase = 0)
         {
             var samples = ImmutableArray.CreateBuilder<LedSample>();
             foreach (var strip in layout.Strips)
@@ -84,7 +119,12 @@ namespace FocusRgb.Core.Rendering
                 for (var i = 0; i < strip.Leds.Length; i++)
                 {
                     var target = new LedTarget(strip.DeviceId, strip.ZoneId, strip.Leds[i].Id);
-                    samples.Add(new(target, i, effect.Sample(strip.SamplePosition(i))));
+                    var point = strip.SamplePosition(i);
+                    if (snapToGrid && strip.Placement is not null)
+                    {
+                        point = CanvasGrid.Snap(point, layout.GridSize);
+                    }
+                    samples.Add(new(target, i, effect.Sample(point, phase, layout.GridSize)));
                 }
             }
             if (samples.Count == 0)

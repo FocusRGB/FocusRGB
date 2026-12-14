@@ -77,6 +77,37 @@ namespace FocusRgb.App.HeadlessTests
             Assert.Null(sink.Latest);
         }
 
+        [AvaloniaFact]
+        public async Task SaveLayouts_RefreshesOnlyBuiltInOutput_WhenEditingActiveLayout()
+        {
+            using var temp = new TempDirectory(nameof(LightingSourceTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var gateway = new Gateway();
+            var sink = new InMemoryFrameSink();
+            using var coordinator = new OutputCoordinator(gateway, startup.NativeSetup, startup.NativeLayouts, sink);
+            var initial = await coordinator.ApplyAsync(startup.Settings, startup.State, startup.Desired.Reason, token);
+            var model = MainWindowViewModel.CreatePersistent(startup, store, outputCoordinator: coordinator,
+                runtimeStatus: initial, pluginGateway: gateway);
+            var editor = model.LayoutEditor;
+            editor.Index = 1;
+            editor.ToggleEnabled();
+            await editor.SaveAsync();
+            Assert.Single(gateway.Calls);
+            Assert.Null(sink.Latest);
+            model.LightingSource = "FocusRGB Built-in";
+            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            Assert.Equal(46, sink.Latest!.Samples.Length);
+            editor.Index = 2;
+            editor.ToggleEnabled();
+            Assert.Equal(46, sink.Latest.Samples.Length);
+            Assert.Equal(30, editor.Frame!.Samples.Length);
+            await editor.SaveAsync();
+            Assert.Equal(30, sink.Latest.Samples.Length);
+            Assert.Equal(["apply", "release", "deactivate"], gateway.Calls);
+        }
+
         private sealed class Gateway : IPluginOutputGateway
         {
             public List<string> Calls { get; } = [];
@@ -140,7 +171,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.True(model.IsBuiltIn);
                 Assert.Contains("does not control real lights", model.ProfileResourceStatus);
                 var effect = window.FindControl<ComboBox>("ProfileEffectPicker")!;
-                Assert.Equal(5, effect.ItemCount);
+                Assert.Equal(6, effect.ItemCount);
                 Assert.Equal("Solid Warm White", model.ProfileEffect);
                 Assert.Equal(1, window.FindControl<ComboBox>("ProfileLayoutPicker")!.ItemCount);
                 effect.SelectedIndex = 3;

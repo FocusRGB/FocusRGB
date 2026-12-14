@@ -23,7 +23,7 @@ namespace FocusRgb.Core.Tests
             var original = "  " + NativeSetupJson.Serialize(snapshot.NativeSetup);
             await File.WriteAllTextAsync(path, original, token);
             var layouts = snapshot.NativeLayouts;
-            Assert.Equal(30, Assert.Single(Assert.Single(layouts.Layouts).Strips).Leds.Length);
+            Assert.Equal([30, 60, 16], Assert.Single(layouts.Layouts).Strips.Select(s => s.Leds.Length));
             layouts.Layouts[0] = layouts.Layouts[0] with { Name = "Desk" };
             Assert.True((await store.SaveLayoutsAsync(layouts, token)).IsSuccess);
             await File.WriteAllTextAsync(PathFor(LocalStateStore.LayoutsFileName), "{", token);

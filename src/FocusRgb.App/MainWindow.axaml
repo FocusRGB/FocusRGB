@@ -1,5 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:FocusRgb.App"
+        xmlns:rendering="using:FocusRgb.Core.Rendering"
         xmlns:vm="using:FocusRgb.App.ViewModels"
         x:Class="FocusRgb.App.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -248,6 +250,111 @@
             <TextBlock Text="{Binding ProfileEditorStatus}" Opacity="0.7" />
           </StackPanel>
         </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Layouts">
+        <Grid DataContext="{Binding LayoutEditor}" x:DataType="vm:LayoutEditorViewModel"
+              Margin="18,12" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" IsEnabled="{Binding CanEdit}">
+          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" ColumnSpacing="6" RowSpacing="6">
+            <ComboBox x:Name="LayoutPicker" ItemsSource="{Binding Layouts}" SelectedItem="{Binding Selected}"
+                      IsEnabled="{Binding CanSwitch}" HorizontalAlignment="Stretch">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="rendering:NativeLayout">
+                  <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBox Grid.Column="1" x:Name="LayoutName" Text="{Binding Name}" PlaceholderText="Layout name" />
+            <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" ItemSpacing="6" LineSpacing="6">
+              <Button x:Name="SaveLayout" Content="Save" Command="{Binding SaveAsync}" />
+              <Button x:Name="CopyLayout" Content="Save As" Command="{Binding SaveAsAsync}" />
+              <Button Content="Cancel" Command="{Binding Cancel}" />
+              <Button Content="Remove" Command="{Binding RemoveAsync}" IsEnabled="{Binding CanRemove}" />
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+                <Button Content="&#x2212;" Command="{Binding ShrinkCanvas}" ToolTip.Tip="Decrease canvas size" />
+                <TextBlock Text="{Binding GridSizeLabel}" VerticalAlignment="Center" />
+                <Button Content="+" Command="{Binding GrowCanvas}" ToolTip.Tip="Increase canvas size" />
+                <Button x:Name="FitCanvasButton" Content="Fit" Command="{Binding FitCanvas}" ToolTip.Tip="Fit longest device" />
+              </StackPanel>
+            </WrapPanel>
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+            <TextBlock Text="Offline preview" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" x:Name="PreviewEffect" ItemsSource="{Binding Effects}" SelectedItem="{Binding Effect}"
+                      HorizontalAlignment="Stretch" DisplayMemberBinding="{Binding Name}" />
+            <CheckBox Grid.Column="2" x:Name="LayoutGrid" Content="Grid" IsChecked="{Binding Grid, Mode=OneWay}"
+                      Command="{Binding ToggleGrid}" />
+            <Button Grid.Column="3" Content="&#x2212;" Command="{Binding ZoomOut}" ToolTip.Tip="Zoom out" />
+            <Button Grid.Column="4" Content="{Binding ZoomLabel}" Command="{Binding ResetZoom}" ToolTip.Tip="Reset zoom" />
+            <Button Grid.Column="5" Content="+" Command="{Binding ZoomIn}" ToolTip.Tip="Zoom in" />
+          </Grid>
+          <Grid Grid.Row="2" ColumnDefinitions="*,218" ColumnSpacing="12">
+            <app:LayoutCanvas x:Name="LedCanvas" />
+            <ScrollViewer Grid.Column="1">
+              <StackPanel Spacing="6" Margin="0,0,10,0">
+                <StackPanel.Styles>
+                  <Style Selector="Button.quickAdd">
+                    <Setter Property="IsVisible" Value="False" />
+                  </Style>
+                  <Style Selector="ListBoxItem:pointerover Button.quickAdd.available">
+                    <Setter Property="IsVisible" Value="True" />
+                  </Style>
+                </StackPanel.Styles>
+                <StackPanel.Resources>
+                    <DataTemplate x:Key="LayoutDevice" x:DataType="vm:LayoutDeviceViewModel">
+                      <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="6">
+                        <Border Height="12" CornerRadius="2">
+                          <Border.Background>
+                            <SolidColorBrush Color="{Binding Swatch}" />
+                          </Border.Background>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                          <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Mode}" FontSize="11" Opacity="0.7" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Classes="quickAdd" Classes.available="{Binding CanQuickAdd}"
+                                Content="+" Padding="7,2" VerticalAlignment="Center" Click="QuickAdd_OnClick"
+                                ToolTip.Tip="Add or enable on canvas" />
+                      </Grid>
+                    </DataTemplate>
+                </StackPanel.Resources>
+                <TextBlock Text="Devices (LED count)" FontWeight="SemiBold" />
+                <TextBlock Text="Placed" FontWeight="SemiBold" />
+                <ListBox x:Name="PlacedDevices" ItemsSource="{Binding PlacedDevices}" MaxHeight="175"
+                         ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedPlaced}"
+                         ContextRequested="LayoutDevice_OnContextRequested" />
+                <TextBlock Text="Unplaced" FontWeight="SemiBold" />
+                <ListBox x:Name="UnplacedDevices" ItemsSource="{Binding UnplacedDevices}" MaxHeight="150"
+                         ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedUnplaced}"
+                         ContextRequested="LayoutDevice_OnContextRequested" />
+                <StackPanel IsEnabled="{Binding IsPlaced}">
+                  <CheckBox x:Name="EnableStrip" Content="Enabled" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding ToggleEnabled}" />
+                  <CheckBox x:Name="HideStrip" Content="Hide on canvas" IsEnabled="{Binding CanHide}"
+                            IsChecked="{Binding Hidden, Mode=OneWay}" Command="{Binding ToggleHidden}" />
+                  <CheckBox x:Name="ReverseStrip" Content="Reverse" IsChecked="{Binding Reversed, Mode=OneWay}" Command="{Binding Reverse}" />
+                </StackPanel>
+                <StackPanel IsEnabled="{Binding CanTransform}" Spacing="4">
+                  <TextBlock Text="{Binding Position, StringFormat='Position  {0}'}" />
+                  <Grid ColumnDefinitions="*,Auto,48,Auto" ColumnSpacing="3">
+                    <TextBlock VerticalAlignment="Center" Text="Rotate" />
+                    <Button Grid.Column="1" Content="&#x2212;" Command="{Binding RotateLeft}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding Rotation}" />
+                    <Button Grid.Column="3" x:Name="RotateRight" Content="+" Command="{Binding RotateRight}" />
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+          <StackPanel Grid.Row="3" Spacing="3">
+            <TextBlock Text="Drag or use arrows to move. Q/E rotate, R reverses. Wheel or +/- zooms."
+                       TextWrapping="Wrap" Opacity="0.75" FontSize="12" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" MinHeight="20">
+              <TextBlock Text="Unsaved layout" IsVisible="{Binding IsDirty}" Foreground="#FBBF24" />
+              <TextBlock Grid.Column="1" Text="{Binding Status}" TextWrapping="Wrap" MaxLines="3"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
+            </Grid>
+          </StackPanel>
+        </Grid>
       </TabItem>
 
       <TabItem Header="Application Groups">
