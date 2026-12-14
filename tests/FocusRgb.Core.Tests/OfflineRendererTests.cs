@@ -5,6 +5,36 @@ namespace FocusRgb.Core.Tests
 {
     public sealed class OfflineRendererTests
     {
+        [Fact]
+        public void Render_SamplesSharedFootprintAtPhysicalResolution_WhenStackedAndReversed()
+        {
+            static Strip Make(string zone, int count) => new("device", zone,
+                Enumerable.Range(0, count).Select(i => new Led($"led{i}")).ToArray(), new(0, 0));
+            var active = Make("long", 100) with { Placement = new(0.1, 0.25, ScaleX: 0.8) };
+            var strips = LayoutGroupGeometry.Stack([Make("short", 30) with { Reversed = true }, active,
+                Make("single", 1), Make("off", 20) with { Excluded = true }], active);
+            var layout = new NativeLayout("id", "Stack", strips)
+            {
+                Groups = [new("stack", strips.Select(LayoutMember.From).ToArray())]
+            };
+            var sink = new InMemoryFrameSink();
+            var effect = OfflineRenderer.Presets[2];
+            OfflineRenderer.Render("test", layout, effect, sink);
+            var samples = sink.Latest!.Samples;
+            Assert.Equal(131, samples.Length);
+            var offset = 0;
+            foreach (var strip in strips.Take(3))
+            {
+                for (var i = 0; i < strip.Leds.Length; i++)
+                {
+                    var t = strip.Leds.Length == 1 ? 0.5 : strip.Reversed ? (29 - i) / 29d : i / 99d;
+                    var sample = samples[offset++];
+                    Assert.Equal(new LedTarget("device", strip.ZoneId, $"led{i}"), sample.Target);
+                    Assert.Equal(effect.Sample(new(0.1 + t * 0.8, 0.25)), sample.Color);
+                }
+            }
+        }
+
         private static readonly Led[] Leds = [new("a"), new("b"), new("c")];
 
         [Fact]
