@@ -99,6 +99,8 @@ namespace FocusRgb.App.ViewModels
         public LayoutDeviceViewModel[] Devices { get; private set; } = [];
         public LayoutDeviceViewModel[] PlacedDevices { get; private set; } = [];
         public LayoutDeviceViewModel[] UnplacedDevices { get; private set; } = [];
+        public bool IsPlacedListEmpty => PlacedDevices.Length == 0;
+        public bool IsUnplacedListEmpty => UnplacedDevices.Length == 0;
         public LayoutDeviceViewModel? SelectedPlaced
         {
             get => IsPlaced ? Devices[_index] : null;

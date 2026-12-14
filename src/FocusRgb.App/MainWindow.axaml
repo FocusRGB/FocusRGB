@@ -293,6 +293,19 @@
             <ScrollViewer Grid.Column="1">
               <StackPanel Spacing="6" Margin="0,0,10,0">
                 <StackPanel.Styles>
+                  <Style Selector="ListBox">
+                    <Setter Property="MinHeight" Value="44" />
+                    <Setter Property="Background" Value="#14658BAF" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderMidBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="4" />
+                  </Style>
+                  <Style Selector="TextBlock.devicePlaceholder">
+                    <Setter Property="HorizontalAlignment" Value="Center" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Opacity" Value="0.65" />
+                    <Setter Property="IsHitTestVisible" Value="False" />
+                  </Style>
                   <Style Selector="Button.quickAdd">
                     <Setter Property="IsVisible" Value="False" />
                   </Style>
@@ -331,23 +344,29 @@
                 </StackPanel.Resources>
                 <TextBlock Text="Devices (LED count)" FontWeight="SemiBold" />
                 <TextBlock Text="Placed" FontWeight="SemiBold" />
-                <ListBox x:Name="PlacedDevices" ItemsSource="{Binding PlacedDevices}" MaxHeight="175"
-                         ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedPlaced}"
-                         ContextRequested="LayoutDevice_OnContextRequested">
-                  <ListBox.Styles>
-                    <Style Selector="ListBoxItem">
-                      <Setter Property="Padding" Value="0" />
-                      <Setter Property="Margin" Value="0" />
-                      <Setter Property="BorderThickness" Value="0" />
-                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                      <Setter Property="VerticalContentAlignment" Value="Stretch" />
-                    </Style>
-                  </ListBox.Styles>
-                </ListBox>
+                <Grid>
+                  <ListBox x:Name="PlacedDevices" ItemsSource="{Binding PlacedDevices}" MaxHeight="175"
+                           ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedPlaced}"
+                           ContextRequested="LayoutDevice_OnContextRequested">
+                    <ListBox.Styles>
+                      <Style Selector="ListBoxItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="BorderThickness" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                      </Style>
+                    </ListBox.Styles>
+                  </ListBox>
+                  <TextBlock Classes="devicePlaceholder" Text="No placed devices" IsVisible="{Binding IsPlacedListEmpty}" />
+                </Grid>
                 <TextBlock Text="Unplaced" FontWeight="SemiBold" />
-                <ListBox x:Name="UnplacedDevices" ItemsSource="{Binding UnplacedDevices}" MaxHeight="150"
-                         ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedUnplaced}"
-                         ContextRequested="LayoutDevice_OnContextRequested" />
+                <Grid>
+                  <ListBox x:Name="UnplacedDevices" ItemsSource="{Binding UnplacedDevices}" MaxHeight="150"
+                           ItemTemplate="{StaticResource LayoutDevice}" SelectedItem="{Binding SelectedUnplaced}"
+                           ContextRequested="LayoutDevice_OnContextRequested" />
+                  <TextBlock Classes="devicePlaceholder" Text="No unplaced devices" IsVisible="{Binding IsUnplacedListEmpty}" />
+                </Grid>
                 <TextBox x:Name="GroupNameBox" IsVisible="{Binding HasGroup}" Text="{Binding GroupName}"
                          PlaceholderText="Group name" AutomationProperties.Name="Group name" />
                 <StackPanel IsEnabled="{Binding IsPlaced}">

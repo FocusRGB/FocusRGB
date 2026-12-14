@@ -601,6 +601,47 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public void DeviceLists_KeepVisibleBoxesAndShowPlaceholders_WhenEmpty()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var editor = model.LayoutEditor;
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var tabs = window.FindControl<TabControl>("MainTabs")!;
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                window.UpdateLayout();
+                var unplaced = window.FindControl<ListBox>("UnplacedDevices")!;
+                var placed = window.FindControl<ListBox>("PlacedDevices")!;
+                var emptyMessage = AssertEmptyBox(unplaced, "No unplaced devices");
+                editor.SelectArea(editor.PlacedDevices.Select(d => d.Index));
+                editor.EditSelection(remove: true);
+                window.UpdateLayout();
+                AssertEmptyBox(placed, "No placed devices");
+                Assert.False(emptyMessage.IsEffectivelyVisible);
+
+                static TextBlock AssertEmptyBox(ListBox list, string message)
+                {
+                    Assert.Empty(list.Items);
+                    Assert.True(list.Bounds.Height >= 40);
+                    var box = Assert.IsType<Grid>(list.GetVisualParent());
+                    Assert.True(box.Bounds.Height >= 40);
+                    var placeholder = Assert.Single(box.Children.OfType<TextBlock>());
+                    Assert.Equal(message, placeholder.Text);
+                    Assert.True(placeholder.IsEffectivelyVisible);
+                    Assert.False(placeholder.IsHitTestVisible);
+                    return placeholder;
+                }
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void DeviceMenus_SelectAndEditTheTarget_WhenRightClickedOnCanvasOrInLists()
         {
             var model = MainWindowViewModel.CreatePreview();
