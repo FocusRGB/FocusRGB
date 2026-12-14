@@ -39,6 +39,10 @@ namespace FocusRgb.Core.Rendering
     public sealed record Led(string Id, Point2D? Position = null);
     public sealed record Placement(double X, double Y, double Rotation = 0, double ScaleX = 1, double ScaleY = 1)
     {
+        // Preserve custom placement paths without rewriting physical LEDs.
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Point2D[]? SamplePath { get; init; }
+
         public Point2D Transform(Point2D local)
         {
             var (sin, cos) = Math.SinCos((Rotation % 360) * Math.PI / 180);
@@ -50,15 +54,39 @@ namespace FocusRgb.Core.Rendering
     public sealed record Strip(string DeviceId, string ZoneId, Led[] Leds, Placement? Placement = null,
         bool Reversed = false, bool Excluded = false)
     {
+        private Point2D LocalPosition(int index)
+        {
+            double t = Leds.Length == 1 ? 0.5 : (double)index / (Leds.Length - 1);
+            if (Placement?.SamplePath is not { Length: > 0 } path)
+            {
+                return Leds[index].Position ?? new Point2D(t, 0);
+            }
+            var offset = t * (path.Length - 1);
+            var first = (int)offset;
+            var a = path[first];
+            var b = path[Math.Min(first + 1, path.Length - 1)];
+            return new(a.X + (b.X - a.X) * (offset - first), a.Y + (b.Y - a.Y) * (offset - first));
+        }
+
         public Point2D SamplePosition(int index)
         {
             var position = Reversed ? Leds.Length - 1 - index : index;
             double t = Leds.Length == 1 ? 0.5 : (double)position / (Leds.Length - 1);
-            return Placement?.Transform(Leds[position].Position ?? new Point2D(t, 0)) ?? new Point2D(t, 0);
+            return Placement?.Transform(LocalPosition(position)) ?? new Point2D(t, 0);
         }
     }
 
-    public sealed record NativeLayout(string Id, string Name, Strip[] Strips, int GridSize = CanvasGrid.Size);
+    public sealed record LayoutMember(string DeviceId, string ZoneId)
+    {
+        public static LayoutMember From(Strip strip) => new(strip.DeviceId, strip.ZoneId);
+    }
+
+    public sealed record LayoutGroup(string Id, LayoutMember[] Members, double Rotation = 0, string Name = "");
+
+    public sealed record NativeLayout(string Id, string Name, Strip[] Strips, int GridSize = CanvasGrid.Size)
+    {
+        public LayoutGroup[] Groups { get; init; } = [];
+    }
     public sealed record Preset(string Id, string Name, ImmutableArray<Rgb> Stops)
     {
         public bool IsScan => Id == "green-scan";

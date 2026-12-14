@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Persistence;
+using FocusRgb.Core.Rendering;
 using FocusRgb.TestSupport;
 
 namespace FocusRgb.Core.Tests
@@ -9,6 +10,58 @@ namespace FocusRgb.Core.Tests
     /// <summary>Checks atomic local persistence, startup restoration, and explicit recovery.</summary>
     public sealed class LocalStateStoreTests : IDisposable
     {
+        [Fact]
+        public async Task InitializeAsync_PreservesGroupsAndRotation_WhenUpgradingLegacyLayout()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var store = Store();
+            var initial = (await store.InitializeAsync(Start, token)).Snapshot!.NativeLayouts;
+            var legacy = JsonNode.Parse(NativeLayoutsJson.Serialize(initial))!;
+            legacy["layouts"]![0]!.AsObject().Remove("groups");
+            await File.WriteAllTextAsync(PathFor(LocalStateStore.LayoutsFileName), legacy.ToJsonString(), token);
+            var document = (await store.InitializeAsync(Start, token)).Snapshot!.NativeLayouts;
+            var layout = Assert.Single(document.Layouts);
+            Assert.Empty(layout.Groups);
+            var group = new LayoutGroup("desk", layout.Strips.Select(LayoutMember.From).ToArray(), 25, "Desk lighting");
+            document.Layouts[0] = layout with { Groups = [group] };
+            Assert.True((await store.SaveLayoutsAsync(document, token)).IsSuccess);
+            var restored = (await store.InitializeAsync(Start, token)).Snapshot!.NativeLayouts;
+            Assert.Equal(1, restored.SchemaVersion);
+            var saved = Assert.Single(restored.Layouts[0].Groups);
+            Assert.Equal(group.Id, saved.Id);
+            Assert.Equal(group.Members, saved.Members);
+            Assert.Equal(25, saved.Rotation);
+            Assert.Equal("Desk lighting", saved.Name);
+            var older = JsonNode.Parse(NativeLayoutsJson.Serialize(restored))!;
+            var first = older["layouts"]![0]!["groups"]![0]!.AsObject();
+            first.Remove("name");
+            var loaded = NativeLayoutsJson.Load(older.ToJsonString(), out var errors);
+            Assert.Empty(errors);
+            Assert.Equal("Group 1", loaded!.Layouts[0].Groups[0].Name);
+            first["name"] = "   ";
+            Assert.Equal("Group 1", NativeLayoutsJson.Load(older.ToJsonString(), out _)!.Layouts[0].Groups[0].Name);
+        }
+
+        [Fact]
+        public void Validate_RejectsInvalidMembership_WhenGroupsOverlapOrReferenceMissingStrips()
+        {
+            var document = NativeLayoutsDocument.CreateDefault();
+            var layout = document.Layouts[0];
+            var members = layout.Strips.Select(LayoutMember.From).ToArray();
+            var group = new LayoutGroup("g", members[..2]);
+            void Invalid(params LayoutGroup[] groups)
+            {
+                document.Layouts[0] = layout with { Groups = groups };
+                Assert.NotEmpty(NativeLayoutsJson.Validate(document));
+            }
+            Invalid(group, new("second", members[1..]));
+            Invalid(group with { Members = [members[0], members[0]] });
+            Invalid(group with { Members = [members[0]] });
+            Invalid(group with { Members = [members[0], new("unknown", "main")] });
+            layout.Strips[0] = layout.Strips[0] with { Placement = null };
+            Invalid(group);
+        }
+
         private static readonly DateTimeOffset Start = new(2026, 10, 12, 14, 0, 0, TimeSpan.Zero);
         private readonly TempDirectory _tempDirectory = new(nameof(LocalStateStoreTests));
         private string _directory => _tempDirectory.Path;

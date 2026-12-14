@@ -188,6 +188,26 @@ namespace FocusRgb.App
         private void DeviceDrag_OnPressed(object? sender, PointerPressedEventArgs e)
         {
             _deviceDrag = null;
+            if (sender == PlacedDevices && e.Source is Control row
+                && row.FindAncestorOfType<Button>(includeSelf: true) is null
+                && row.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is LayoutDeviceViewModel placed)
+            {
+                var buttons = e.GetCurrentPoint(this).Properties;
+                if (buttons.IsLeftButtonPressed)
+                {
+                    var toggle = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+                    ViewModel.LayoutEditor.Select(placed.Index, toggle);
+                    if (toggle)
+                    {
+                        e.Handled = true;
+                        return;
+                    }
+                }
+                else if (buttons.IsRightButtonPressed)
+                {
+                    ViewModel.LayoutEditor.Select(placed.Index, context: true);
+                }
+            }
             if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source is Control source
                 && source.FindAncestorOfType<Button>(includeSelf: true) is null
                 && source.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext
@@ -215,7 +235,7 @@ namespace FocusRgb.App
             if (sender is ListBox list && e.Source is Control source &&
                 source.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is LayoutDeviceViewModel device)
             {
-                ViewModel.LayoutEditor.Index = device.Index;
+                ViewModel.LayoutEditor.Select(device.Index, context: true);
                 LayoutCanvas.OpenDeviceMenu(list, ViewModel.LayoutEditor);
                 e.Handled = true;
             }

@@ -8,6 +8,134 @@ namespace FocusRgb.App.Tests
     public sealed class LayoutEditorTests
     {
         [Fact]
+        public async Task GroupSelected_PreservesMemberStateAndPlacement_WhenSavedResizedAndUngrouped()
+        {
+            using var temp = new TempDirectory(nameof(LayoutEditorTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var editor = MainWindowViewModel.CreatePersistent(startup, store).LayoutEditor;
+            var initial = editor.Draft.Strips;
+            editor.Select(1, toggle: true);
+            editor.GroupSelected();
+            Assert.True(editor.IsDirty);
+            Assert.Same(initial, editor.Draft.Strips);
+            editor.Select(2, toggle: true);
+            Assert.True(editor.Multiple);
+            Assert.False(editor.CanGroup);
+            editor.GroupSelected();
+            Assert.Single(editor.Draft.Groups);
+            editor.Select(2, toggle: true);
+            Assert.False(editor.Multiple);
+            editor.Cancel();
+            Assert.Empty(editor.Draft.Groups);
+            editor.Select(1, toggle: true);
+            editor.Select(2, toggle: true);
+            editor.GroupSelected();
+            editor.ToggleHidden();
+            editor.Reverse();
+            editor.Index = 1;
+            editor.ToggleEnabled();
+            editor.Index = 0;
+            editor.Transform(0.1, 0.1, 30);
+            Assert.True(editor.IsHidden(2));
+            Assert.True(editor.Draft.Strips[2].Reversed);
+            Assert.True(editor.Draft.Strips[1].Excluded);
+            Assert.All(editor.Draft.Strips, s => Assert.Equal(30, s.Placement!.Rotation));
+            var before = editor.Draft.Strips;
+            editor.ShrinkCanvas();
+            var after = editor.Draft.Strips;
+            for (var i = 1; i < after.Length; i++)
+            {
+                Assert.Equal((before[i].Placement!.X - before[0].Placement!.X) * 64,
+                    (after[i].Placement!.X - after[0].Placement!.X) * 56, 10);
+                Assert.Equal((before[i].Placement!.Y - before[0].Placement!.Y) * 64,
+                    (after[i].Placement!.Y - after[0].Placement!.Y) * 56, 10);
+            }
+            editor.Name = "Group copy";
+            await editor.SaveAsAsync();
+            Assert.False(editor.IsDirty);
+            Assert.True(editor.HasGroup);
+            Assert.Equal("Group 1", editor.GroupName);
+            editor.GroupName = "   ";
+            Assert.False(editor.IsDirty);
+            editor.GroupName = "Monitor lights";
+            Assert.True(editor.IsDirty);
+            Assert.Equal("Monitor lights", Assert.Single(editor.Draft.Groups).Name);
+            Assert.Equal("Monitor lights", editor.PlacedDevices[0].GroupHeading);
+            await editor.SaveAsync();
+            Assert.False(editor.IsDirty);
+            var restart = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var restored = MainWindowViewModel.CreatePersistent(restart, store).LayoutEditor;
+            Assert.Empty(restored.Draft.Groups);
+            Assert.False(restored.HasGroup);
+            restored.Selected = restored.Layouts.Single(l => l.Name == "Group copy");
+            Assert.Equal(30, restored.ActiveGroup!.Rotation);
+            Assert.Equal("Monitor lights", restored.GroupName);
+            Assert.Equal("Monitor lights", restored.PlacedDevices[0].GroupHeading);
+            Assert.False(restored.IsHidden(2));
+            restored.ResetSelected();
+            Assert.All(restored.Draft.Strips, s => Assert.Equal(0, s.Placement!.Rotation));
+            restored.Cancel();
+            var placed = restored.Draft.Strips;
+            restored.Ungroup(true);
+            Assert.Equal(2, Assert.Single(restored.Draft.Groups).Members.Length);
+            restored.Index = 1;
+            restored.Ungroup(true);
+            Assert.Empty(restored.Draft.Groups);
+            Assert.Same(placed, restored.Draft.Strips);
+            Assert.True(restored.IsDirty);
+            restored.Cancel();
+            restored.RemoveFromCanvas();
+            Assert.Equal(2, Assert.Single(restored.Draft.Groups).Members.Length);
+        }
+
+        [Fact]
+        public void Stack_KeepsBothWidthsInsideGrid_WhenUngroupedAfterStackingOnShorterStrip()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            editor.Select(1, toggle: true);
+            editor.GroupSelected();
+            editor.Index = 0;
+            var original = editor.Draft.Strips;
+            editor.Stack();
+            var stacked = editor.Draft.Strips;
+            Assert.Equal(stacked[0].Placement!.X, stacked[1].Placement!.X);
+            Assert.Equal(stacked[0].Placement!.Y, stacked[1].Placement!.Y);
+            for (var i = 0; i < 2; i++)
+            {
+                var strip = stacked[i];
+                Assert.Equal(original[i].Placement!.ScaleX, strip.Placement!.ScaleX);
+                var first = strip.SamplePosition(0).X;
+                var last = strip.SamplePosition(strip.Leds.Length - 1).X;
+                Assert.InRange(first, 0, 1);
+                Assert.InRange(last, 0, 1);
+                Assert.Equal(i == 0 ? 30 : 60, (last - first) * 64 + 1, 10);
+            }
+            editor.Ungroup(false);
+            Assert.Same(stacked, editor.Draft.Strips);
+        }
+
+        [Fact]
+        public void EditSelection_UpdatesOnlySelectedStrips_WhenBulkActionsRun()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            editor.Select(2, toggle: true);
+            editor.EditSelection(hidden: true);
+            Assert.True(editor.IsHidden(0) && editor.IsHidden(2));
+            Assert.False(editor.IsDirty);
+            editor.EditSelection(hidden: false);
+            Assert.False(editor.IsHidden(0) || editor.IsHidden(2));
+            editor.EditSelection(enabled: false);
+            Assert.Equal(60, editor.Frame!.Samples.Length);
+            editor.EditSelection(enabled: true);
+            Assert.Equal(106, editor.Frame!.Samples.Length);
+            editor.EditSelection(remove: true);
+            Assert.Equal("Wall strip", Assert.Single(editor.PlacedDevices).Label);
+            Assert.Equal(2, editor.UnplacedDevices.Length);
+        }
+
+        [Fact]
         public void Position_UsesTopLeftPixelCoordinates_WhenMovingAcrossCells()
         {
             var editor = MainWindowViewModel.CreatePreview().LayoutEditor;

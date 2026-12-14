@@ -35,7 +35,22 @@ namespace FocusRgb.Core.Configuration
             {
                 var document = JsonSerializer.Deserialize<NativeLayoutsDocument>(json, ConfigurationJson.Options);
                 errors = Validate(document);
-                return errors.Count == 0 ? document : null;
+                if (errors.Count != 0 || document is null)
+                {
+                    return null;
+                }
+                foreach (var layout in document.Layouts)
+                {
+                    for (var i = 0; i < layout.Groups.Length; i++)
+                    {
+                        var group = layout.Groups[i];
+                        if (string.IsNullOrWhiteSpace(group.Name))
+                        {
+                            layout.Groups[i] = group with { Name = $"Group {i + 1}" };
+                        }
+                    }
+                }
+                return document;
             }
             catch (JsonException ex)
             {
@@ -72,6 +87,7 @@ namespace FocusRgb.Core.Configuration
                     if (strip?.Leds is not { Length: > 0 } || string.IsNullOrWhiteSpace(strip.DeviceId)
                         || string.IsNullOrWhiteSpace(strip.ZoneId) || !zones.Add((strip.DeviceId, strip.ZoneId))
                         || strip.Placement is { } p && (!(p.ScaleX > 0 && p.ScaleY > 0)
+                            || p.SamplePath is { Length: 0 } || p.SamplePath?.Any(v => !double.IsFinite(v.X) || !double.IsFinite(v.Y)) == true
                             || !double.IsFinite(p.Rotation) || !double.IsFinite(p.ScaleX) || !double.IsFinite(p.ScaleY)))
                     {
                         Invalid($"layouts[{layout.Id}].strips");
@@ -92,6 +108,22 @@ namespace FocusRgb.Core.Configuration
                             Invalid($"layouts[{layout.Id}].strips[{strip.ZoneId}].placement");
                             break;
                         }
+                    }
+                }
+                if (layout.Groups is null)
+                {
+                    Invalid($"layouts[{layout.Id}].groups");
+                    continue;
+                }
+                var idsInLayout = new HashSet<string>(StringComparer.Ordinal);
+                var available = layout.Strips.Where(s => s?.Placement is not null).Select(LayoutMember.From).ToHashSet();
+                foreach (var group in layout.Groups)
+                {
+                    if (group?.Members is not { Length: >= 2 } || string.IsNullOrWhiteSpace(group.Id)
+                        || !idsInLayout.Add(group.Id) || !double.IsFinite(group.Rotation)
+                        || group.Members.Any(member => !available.Remove(member)))
+                    {
+                        Invalid($"layouts[{layout.Id}].groups");
                     }
                 }
             }

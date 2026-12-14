@@ -22,6 +22,9 @@ namespace FocusRgb.App
         private static readonly Pen FramePen = new(Brush.Parse("#99A0AEC0"));
         private static readonly Pen Shadow = new(Brush.Parse("#CD080F1A"), 2.5);
         private static readonly Pen Outline = new(Brush.Parse("#BBDCE6F2"), 0.85);
+        private static readonly Pen GroupOutline = new(Brush.Parse("#D0658BAF"), 1.5);
+        private static readonly Pen ActiveGroupOutline = new(Brushes.DeepSkyBlue, 2);
+        private readonly Dictionary<LayoutGroup, Rect> _groupBounds = [];
         private static readonly Pen Highlight = new(Brushes.White, 1.35);
         private static readonly Pen StartMarker = new(Brushes.DeepSkyBlue, 1.5);
         internal static readonly DataFormat<LayoutDeviceViewModel> DeviceFormat =
@@ -33,6 +36,9 @@ namespace FocusRgb.App
         private LayoutEditorViewModel? _editor;
         private Point? _drag;
         private bool _panning;
+        private Point? _anchor;
+        private Rect? _marquee;
+        private static readonly IBrush MarqueeFill = Brush.Parse("#403894FF");
         private double Unit => Math.Max(1, Math.Min(Bounds.Width, Bounds.Height) - 24) * (_editor?.Zoom ?? 1);
         private int GridSize => _editor?.GridSize ?? CanvasGrid.Size;
         public double Cell => Unit / GridSize;
@@ -54,7 +60,7 @@ namespace FocusRgb.App
                     var hit = HitLed(point)?.Strip ?? -1;
                     if (hit >= 0)
                     {
-                        editor.Index = hit;
+                        editor.Select(hit, context: true);
                         OpenDeviceMenu(this, editor);
                         e.Handled = true;
                     }
@@ -180,9 +186,11 @@ namespace FocusRgb.App
             }
             context.DrawRectangle(null, FramePen, new Rect(origin, new Size(unit, unit)));
             _labelBounds.Clear();
+            _groupBounds.Clear();
             foreach (var index in VisibleStrips(editor).OrderBy(i => i == editor.Index))
             {
                 var strip = editor.Draft.Strips[index];
+                var selected = editor.IsSelected(index);
                 var bounds = LedBounds(strip, 0);
                 for (var i = 0; i < strip.Leds.Length; i++)
                 {
@@ -192,7 +200,6 @@ namespace FocusRgb.App
                     {
                         continue;
                     }
-                    var selected = ReferenceEquals(strip, editor.Current);
                     context.DrawRectangle(null, Shadow, rect);
                     context.DrawRectangle(null, selected ? Highlight : Outline, rect);
                     if (selected && i == 0)
@@ -201,16 +208,35 @@ namespace FocusRgb.App
                         context.DrawRectangle(null, StartMarker, rect.Inflate(3));
                     }
                 }
+                if (editor.GroupOf(index) is { } group)
+                {
+                    _groupBounds[group] = _groupBounds.TryGetValue(group, out var previous)
+                        ? previous.Union(bounds) : bounds;
+                }
                 if (bounds.Intersects(new Rect(Bounds.Size)))
                 {
-                    DrawLabel(context, editor.Devices[index].Label, LedBounds(strip, 0), index == editor.Index);
+                    DrawLabel(context, editor.Devices[index].Label, LedBounds(strip, 0), selected);
                 }
+            }
+            foreach (var (group, bounds) in _groupBounds)
+            {
+                var outline = bounds.Inflate(5);
+                if (outline.Intersects(new Rect(Bounds.Size)))
+                {
+                    var active = group == editor.ActiveGroup;
+                    context.DrawRectangle(null, active ? ActiveGroupOutline : GroupOutline, outline, 6, 6);
+                    DrawLabel(context, editor.DisplayName(group), outline, active, cache: false);
+                }
+            }
+            if (_marquee is { } area)
+            {
+                context.DrawRectangle(MarqueeFill, StartMarker, area);
             }
         }
 
-        private void DrawLabel(DrawingContext context, string label, Rect bounds, bool selected)
+        private void DrawLabel(DrawingContext context, string label, Rect bounds, bool selected, bool cache = true)
         {
-            if (!_labels.TryGetValue(label, out var text))
+            if (!cache || !_labels.TryGetValue(label, out var text))
             {
                 text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                     Typeface.Default, 12, Brushes.White)
@@ -218,7 +244,10 @@ namespace FocusRgb.App
                     MaxLineCount = 1,
                     Trimming = TextTrimming.CharacterEllipsis
                 };
-                _labels.Add(label, text);
+                if (cache)
+                {
+                    _labels.Add(label, text);
+                }
             }
             var left = Math.Max(1, Origin.X + 1);
             var right = Math.Min(Bounds.Width, Origin.X + Unit) - 1;
@@ -258,9 +287,31 @@ namespace FocusRgb.App
                 menu.Items.Add(item);
             }
 
-            if (editor.IsPlaced)
+            if (editor.Multiple)
             {
-                Add("Reset position & rotation", editor.ResetSelected);
+                if (editor.CanGroup)
+                {
+                    Add("Group selected", editor.GroupSelected);
+                    menu.Items.Add(new Separator());
+                }
+                Add("Enable", () => editor.EditSelection(enabled: true));
+                Add("Disable", () => editor.EditSelection(enabled: false));
+                Add("Hide on canvas", () => editor.EditSelection(hidden: true));
+                Add("Show on canvas", () => editor.EditSelection(hidden: false));
+                Add("Remove from canvas", () => editor.EditSelection(remove: true));
+            }
+            else if (editor.IsPlaced)
+            {
+                if (editor.ActiveGroup is not null)
+                {
+                    Add("Ungroup", () => editor.Ungroup(false));
+                    Add("Remove from group", () => editor.Ungroup(true));
+                    Add("Stack on top", editor.Stack);
+                    Add("Align horizontally", () => editor.Align(true));
+                    Add("Align vertically", () => editor.Align(false));
+                    menu.Items.Add(new Separator());
+                }
+                Add("Reset Device in Layout", editor.ResetSelected);
                 Add("Reverse", editor.Reverse);
                 Add(editor.Hidden ? "Show on canvas" : "Hide on canvas", editor.ToggleHidden, editor.CanHide);
                 Add(editor.Enabled ? "Disable" : "Enable", editor.ToggleEnabled);
@@ -287,14 +338,24 @@ namespace FocusRgb.App
             }
             var point = e.GetPosition(this);
             var hit = buttons.IsMiddleButtonPressed ? -1 : (HitLed(point)?.Strip ?? -1);
-            _panning = hit < 0;
+            _panning = buttons.IsMiddleButtonPressed;
             if (_panning && editor.Zoom <= 1)
             {
                 return;
             }
-            if (!_panning)
+            if (hit >= 0)
             {
-                editor.Index = hit;
+                var toggle = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+                editor.Select(hit, toggle);
+                if (toggle)
+                {
+                    e.Handled = true;
+                    return;
+                }
+            }
+            else if (!_panning)
+            {
+                _anchor = point;
             }
             ToolTip.SetTip(this, null);
             _drag = point;
@@ -342,7 +403,12 @@ namespace FocusRgb.App
             {
                 var point = e.GetPosition(this);
                 var delta = point - start;
-                if (_panning)
+                if (_anchor is { } anchor)
+                {
+                    _marquee = new Rect(anchor, point).Normalize();
+                    InvalidateVisual();
+                }
+                else if (_panning)
                 {
                     editor.Pan(delta.X, delta.Y);
                 }
@@ -360,8 +426,20 @@ namespace FocusRgb.App
             base.OnPointerReleased(e);
             if (_drag is not null)
             {
+                if (_anchor is { } anchor && _editor is { } editor)
+                {
+                    var area = new Rect(anchor, e.GetPosition(this)).Normalize();
+                    editor.SelectArea(VisibleStrips(editor).Where(index =>
+                    {
+                        var strip = editor.Draft.Strips[index];
+                        return Enumerable.Range(0, strip.Leds.Length).Any(i => area.Intersects(LedBounds(strip, i)));
+                    }));
+                }
+                _anchor = null;
+                _marquee = null;
                 _drag = null;
                 e.Pointer.Capture(null);
+                InvalidateVisual();
                 e.Handled = true;
             }
         }
@@ -369,6 +447,9 @@ namespace FocusRgb.App
         protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
         {
             _drag = null;
+            _anchor = null;
+            _marquee = null;
+            InvalidateVisual();
             base.OnPointerCaptureLost(e);
         }
 

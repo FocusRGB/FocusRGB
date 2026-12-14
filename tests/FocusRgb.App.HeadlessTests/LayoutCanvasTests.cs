@@ -326,6 +326,156 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public void Canvas_SelectsVisibleStrips_WhenDraggingMarqueeAtDifferentZoomLevels()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var canvas = new LayoutCanvas { DataContext = editor };
+            var window = new Window { Width = 600, Height = 600, Content = canvas };
+            window.Show();
+            try
+            {
+                foreach (var zoom in new Action[] { editor.ZoomOut, editor.ResetZoom, editor.ZoomIn })
+                {
+                    zoom();
+                    editor.Pan(9, -5);
+                    editor.Select(2);
+                    var start = canvas.TranslatePoint(canvas.LedBounds(editor.Draft.Strips[1], 24).Center, window)!.Value
+                        - new Vector(0, 15);
+                    var end = canvas.TranslatePoint(canvas.LedBounds(editor.Draft.Strips[0], 15).Center, window)!.Value
+                        + new Vector(0, 15);
+                    window.MouseDown(end, MouseButton.Left);
+                    window.MouseMove(start, RawInputModifiers.LeftMouseButton);
+                    window.MouseUp(start, MouseButton.Left);
+                    Assert.True(editor.CanGroup);
+                    Assert.True(editor.IsSelected(0) && editor.IsSelected(1));
+                    Assert.False(editor.IsSelected(2));
+                    Assert.False(editor.IsDirty);
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public void Canvas_EditsGroupAcrossBothSurfaces_WhenUsingCtrlClickAndContextMenus()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var editor = model.LayoutEditor;
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var tabs = window.FindControl<TabControl>("MainTabs")!;
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                window.UpdateLayout();
+                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
+                var list = window.FindControl<ListBox>("PlacedDevices")!;
+                Point Led(int index) => canvas.TranslatePoint(canvas.LedBounds(editor.Draft.Strips[index], 5).Center, window)!.Value;
+                Point Row(int index) => ((ListBoxItem)list.ContainerFromIndex(index)!).TranslatePoint(new Point(18, 12), window)!.Value;
+                void Toggle(Point point)
+                {
+                    window.MouseDown(point, MouseButton.Left, RawInputModifiers.Control);
+                    window.MouseUp(point, MouseButton.Left, RawInputModifiers.Control);
+                    window.UpdateLayout();
+                }
+                void Command(Control target, Point point, string label)
+                {
+                    window.MouseDown(point, MouseButton.Right);
+                    window.MouseUp(point, MouseButton.Right);
+                    window.UpdateLayout();
+                    var menu = target.ContextMenu!;
+                    Assert.True(menu.IsOpen);
+                    if (label == "Group selected")
+                    {
+                        Assert.IsType<Separator>(menu.Items[1]);
+                    }
+                    else
+                    {
+                        Assert.Equal("Ungroup", Assert.IsType<MenuItem>(menu.Items[0]).Header);
+                        Assert.Equal("Remove from group", Assert.IsType<MenuItem>(menu.Items[1]).Header);
+                        Assert.IsType<Separator>(menu.Items[5]);
+                        Assert.Equal("Reset Device in Layout", Assert.IsType<MenuItem>(menu.Items[6]).Header);
+                    }
+                    var item = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, label));
+                    item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    menu.Close();
+                    window.UpdateLayout();
+                }
+
+                Toggle(Led(1));
+                Assert.True(editor.CanGroup);
+                Toggle(Row(1));
+                Assert.False(editor.Multiple);
+                Toggle(Row(1));
+                Assert.True(editor.CanGroup);
+                var original = editor.Draft.Strips;
+                Command(list, Row(0), "Group selected");
+                Assert.Same(original, editor.Draft.Strips);
+                Assert.Equal("Group 1", editor.PlacedDevices[0].GroupHeading);
+                var name = window.FindControl<TextBox>("GroupNameBox")!;
+                Assert.True(name.IsEffectivelyVisible);
+                name.Text = "Desk";
+                window.UpdateLayout();
+                Assert.Equal("Desk", editor.PlacedDevices[0].GroupHeading);
+                Border Edge(int i, Thickness thickness) => ((ListBoxItem)list.ContainerFromIndex(i)!)
+                    .GetVisualDescendants().OfType<Border>().Single(b => b.BorderThickness == thickness);
+                var upper = Edge(0, new(1, 1, 1, 0));
+                var lower = Edge(1, new(1, 0, 1, 1));
+                Assert.Equal(upper.Bounds.Width, lower.Bounds.Width);
+                Assert.Equal(upper.TranslatePoint(new Point(0, upper.Bounds.Height), list),
+                    lower.TranslatePoint(new Point(0, 0), list));
+                var drawing = new DrawingGroup();
+                using (var context = drawing.Open())
+                {
+                    canvas.Render(context);
+                }
+                var expected = canvas.LedBounds(original[1], 0).Union(canvas.LedBounds(original[1], 59))
+                    .Union(canvas.LedBounds(original[0], 0)).Inflate(5);
+                Assert.Contains(drawing.Children.OfType<GeometryDrawing>(), d =>
+                    d.Geometry?.Bounds == expected && d.Pen?.Thickness == 2);
+                var start = Led(1);
+                var end = start + new Vector(12, 8);
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(end, MouseButton.Left);
+                for (var i = 0; i < 2; i++)
+                {
+                    Assert.True(editor.Draft.Strips[i].Placement!.X > original[i].Placement!.X);
+                    Assert.True(editor.Draft.Strips[i].Placement!.Y > original[i].Placement!.Y);
+                }
+                window.KeyPress(Key.E, RawInputModifiers.None, PhysicalKey.E, null);
+                Assert.Equal(5, editor.ActiveGroup!.Rotation);
+                Assert.All(editor.Draft.Strips.Take(2), s => Assert.Equal(5, s.Placement!.Rotation));
+                Assert.Same(original[2], editor.Draft.Strips[2]);
+                Command(canvas, Led(0), "Stack on top");
+                var reference = editor.Draft.Strips[0].Placement!;
+                var stacked = editor.Draft.Strips[1].Placement!;
+                Assert.Equal(reference.X, stacked.X);
+                Assert.Equal(reference.Y, stacked.Y);
+                Assert.Equal(reference.Rotation, stacked.Rotation);
+                Assert.Equal(original[1].Placement!.ScaleX, stacked.ScaleX);
+                Command(list, Row(1), "Reverse");
+                Assert.True(editor.Draft.Strips[1].Reversed);
+                Assert.False(editor.Draft.Strips[0].Reversed);
+                Command(list, Row(1), "Align vertically");
+                Assert.True(editor.Draft.Strips[1].Placement!.Y > editor.Draft.Strips[0].Placement!.Y);
+                Command(list, Row(0), "Align horizontally");
+                Assert.True(editor.Draft.Strips[1].Placement!.X > editor.Draft.Strips[0].Placement!.X);
+                var final = editor.Draft.Strips;
+                Command(list, Row(0), "Ungroup");
+                Assert.Empty(editor.Draft.Groups);
+                Assert.Same(final, editor.Draft.Strips);
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void Canvas_PansWithoutEditingAndResets_WhenZoomedIn()
         {
             var model = MainWindowViewModel.CreatePreview();
@@ -343,7 +493,7 @@ namespace FocusRgb.App.HeadlessTests
                 editor.ZoomIn();
                 var zoomed = canvas.LedBounds(strip, 0);
                 var delta = new Vector(13, -9);
-                Drag(new Rect(canvas.Bounds.Size).Center, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+                Drag(new Rect(canvas.Bounds.Size).Center, MouseButton.Middle, RawInputModifiers.MiddleMouseButton);
                 Assert.Equal(zoomed.Center + delta, canvas.LedBounds(strip, 0).Center);
                 Drag(canvas.LedBounds(strip, 0).Center, MouseButton.Middle, RawInputModifiers.MiddleMouseButton);
                 Assert.Equal(zoomed.Center + delta + delta, canvas.LedBounds(strip, 0).Center);
@@ -451,6 +601,47 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public void DeviceLists_KeepVisibleBoxesAndShowPlaceholders_WhenEmpty()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var editor = model.LayoutEditor;
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var tabs = window.FindControl<TabControl>("MainTabs")!;
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                window.UpdateLayout();
+                var unplaced = window.FindControl<ListBox>("UnplacedDevices")!;
+                var placed = window.FindControl<ListBox>("PlacedDevices")!;
+                var emptyMessage = AssertEmptyBox(unplaced, "No unplaced devices");
+                editor.SelectArea(editor.PlacedDevices.Select(d => d.Index));
+                editor.EditSelection(remove: true);
+                window.UpdateLayout();
+                AssertEmptyBox(placed, "No placed devices");
+                Assert.False(emptyMessage.IsEffectivelyVisible);
+
+                static TextBlock AssertEmptyBox(ListBox list, string message)
+                {
+                    Assert.Empty(list.Items);
+                    Assert.True(list.Bounds.Height >= 40);
+                    var box = Assert.IsType<Grid>(list.GetVisualParent());
+                    Assert.True(box.Bounds.Height >= 40);
+                    var placeholder = Assert.Single(box.Children.OfType<TextBlock>());
+                    Assert.Equal(message, placeholder.Text);
+                    Assert.True(placeholder.IsEffectivelyVisible);
+                    Assert.False(placeholder.IsHitTestVisible);
+                    return placeholder;
+                }
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void DeviceMenus_SelectAndEditTheTarget_WhenRightClickedOnCanvasOrInLists()
         {
             var model = MainWindowViewModel.CreatePreview();
@@ -477,7 +668,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Null(canvas.ContextMenu);
                 RightClick(canvas, canvas.LedBounds(wall, 1).Center);
                 Assert.Equal(1, editor.Index);
-                Assert.Equal(["Reset position & rotation", "Reverse", "Hide on canvas", "Disable", "Remove from canvas"],
+                Assert.Equal(["Reset Device in Layout", "Reverse", "Hide on canvas", "Disable", "Remove from canvas"],
                     Headers(canvas));
                 Invoke(canvas, 1);
                 Assert.True(editor.Reversed);
