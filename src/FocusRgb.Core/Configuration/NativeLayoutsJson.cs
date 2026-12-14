@@ -7,7 +7,7 @@ namespace FocusRgb.Core.Configuration
     {
         public static NativeLayoutsDocument CreateDefault() => new(1,
         [
-            new("starter", "Starter", [
+            new("starter", "Default", [
                 VirtualStrip("virtual-strip", 30, 24),
                 VirtualStrip("virtual-wall", 60, 10),
                 VirtualStrip("virtual-desk", 16, 42)
@@ -61,6 +61,10 @@ namespace FocusRgb.Core.Configuration
                 {
                     Invalid("layouts");
                     continue;
+                }
+                if (layout.GridSize is < CanvasGrid.Minimum or > CanvasGrid.Maximum)
+                {
+                    Invalid($"layouts[{layout.Id}].gridSize");
                 }
                 var zones = new HashSet<(string, string)>();
                 foreach (var strip in layout.Strips)

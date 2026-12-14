@@ -91,7 +91,7 @@ namespace FocusRgb.Core.Commands
                         return SaveResult.Fail(new PersistenceError
                         {
                             FileName = LocalStateStore.LayoutsFileName,
-                            Message = (removedId == BuiltInSelection.Default.LayoutId ? "Starter layout is protected. " : "")
+                            Message = (removedId == BuiltInSelection.Default.LayoutId ? "Default layout is protected. " : "")
                                 + (references.Length == 0 ? "" : $"Used by profiles: {string.Join(", ", references)}.")
                         });
                     }

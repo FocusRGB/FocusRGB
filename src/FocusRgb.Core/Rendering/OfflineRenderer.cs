@@ -9,11 +9,12 @@ namespace FocusRgb.Core.Rendering
     {
         public const int Size = 64;
 
-        // Normalized coordinates describe pixel edges. The first pixel spans [0, 1/64).
-        public static double Pixel(double coordinate) => Math.Floor(coordinate * Size);
-        public static double Center(double pixel) => (pixel + 0.5) / Size;
-        public static Point2D Snap(Point2D point) =>
-            new(Center(Pixel(point.X)), Center(Pixel(point.Y)));
+        public const int Minimum = 16;
+        public const int Maximum = 256;
+        public static double Pixel(double coordinate, int size = Size) => Math.Floor(coordinate * size);
+        public static double Center(double pixel, int size = Size) => (pixel + 0.5) / size;
+        public static Point2D Snap(Point2D point, int size = Size) =>
+            new(Center(Pixel(point.X, size), size), Center(Pixel(point.Y, size), size));
     }
 
     public readonly record struct Rgb(byte R, byte G, byte B);
@@ -57,17 +58,17 @@ namespace FocusRgb.Core.Rendering
         }
     }
 
-    public sealed record NativeLayout(string Id, string Name, Strip[] Strips);
+    public sealed record NativeLayout(string Id, string Name, Strip[] Strips, int GridSize = CanvasGrid.Size);
     public sealed record Preset(string Id, string Name, ImmutableArray<Rgb> Stops)
     {
         public bool IsScan => Id == "green-scan";
 
-        public Rgb Sample(Point2D point, double phase = 0)
+        public Rgb Sample(Point2D point, double phase = 0, int size = CanvasGrid.Size)
         {
             phase -= Math.Floor(phase);
             if (IsScan)
             {
-                return CanvasGrid.Pixel(point.X) == CanvasGrid.Pixel(phase) ? Stops[0] : Stops[1];
+                return CanvasGrid.Pixel(point.X, size) == CanvasGrid.Pixel(phase, size) ? Stops[0] : Stops[1];
             }
 
             var x = Math.Clamp(point.X, 0, 1);
@@ -121,9 +122,9 @@ namespace FocusRgb.Core.Rendering
                     var point = strip.SamplePosition(i);
                     if (snapToGrid && strip.Placement is not null)
                     {
-                        point = CanvasGrid.Snap(point);
+                        point = CanvasGrid.Snap(point, layout.GridSize);
                     }
-                    samples.Add(new(target, i, effect.Sample(point, phase)));
+                    samples.Add(new(target, i, effect.Sample(point, phase, layout.GridSize)));
                 }
             }
             if (samples.Count == 0)
