@@ -7,18 +7,18 @@ using FocusRgb.Core.Rendering;
 
 namespace FocusRgb.App.ViewModels
 {
-    public sealed class LayoutDeviceViewModel(Strip strip, int index) : INotifyPropertyChanged
+    public sealed class LayoutDeviceViewModel(Strip strip, int index, string? label = null, int? count = null) : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
         internal int Index { get; } = index;
-        public string Label { get; } = strip.DeviceId switch
+        public string Label { get; } = label ?? strip.DeviceId switch
         {
             "virtual-strip" => "Monitor strip",
             "virtual-wall" => "Wall strip",
             "virtual-desk" => "Desk strip",
             _ => $"{strip.DeviceId} / {strip.ZoneId}"
         };
-        private readonly int _count = strip.Leds.Length;
+        private readonly int _count = count ?? strip.Leds.Length;
         public string Name => $"{Label}  ({_count})";
         public string? GroupHeading { get; private set; }
         public Thickness GroupBorder { get; internal set; }
@@ -77,6 +77,27 @@ namespace FocusRgb.App.ViewModels
         private readonly Dictionary<(string Layout, string Device, string Zone), (Placement Placement, int Size)> _remembered = [];
         private readonly Strip[] _starters = NativeLayoutsDocument.CreateDefault().Layouts[0].Strips;
         private Strip[] _missing = [];
+        private readonly Dictionary<(string Device, string Zone), (string Label, int Count)> _reported = [];
+
+        internal void SetDrivers(IReadOnlyCollection<InstalledPluginItemViewModel> drivers)
+        {
+            var selected = _index >= Draft.Strips.Length ? Current : null;
+            if (_reported.Count == 0 && drivers.Count == 0) { return; }
+            _reported.Clear();
+            foreach (var driver in drivers)
+            {
+                foreach (var device in driver.Devices)
+                {
+                    var id = driver.Id + "/" + device.DeviceId;
+                    foreach (var zone in device.Zones)
+                    {
+                        var label = $"{device.DisplayName} / {zone.ZoneId}" + (device.Online ? "" : " (offline)");
+                        _reported[(id, zone.ZoneId)] = (label, zone.LedCount);
+                    }
+                }
+            }
+            ResetDevices(selected);
+        }
         private NativeLayoutsDocument _document;
         private NativeLayout? _original;
         private int _index;
@@ -403,10 +424,22 @@ namespace FocusRgb.App.ViewModels
             ResetDevices();
         }
 
-        private void ResetDevices()
+        private void ResetDevices(Strip? selected = null)
         {
             _missing = Missing().Select(s => s with { Placement = null, Excluded = true }).ToArray();
-            Devices = Draft.Strips.Concat(_missing).Select((s, i) => new LayoutDeviceViewModel(s, i)).ToArray();
+            Devices = Draft.Strips.Concat(_missing).Select((s, i) =>
+            {
+                if (_reported.TryGetValue((s.DeviceId, s.ZoneId), out var zone))
+                {
+                    return new LayoutDeviceViewModel(s, i, zone.Label, s.Leds.Length == 0 ? zone.Count : s.Leds.Length);
+                }
+                return new LayoutDeviceViewModel(s, i, s.DeviceId.Contains('/') ? $"{s.DeviceId} / {s.ZoneId} (offline)" : null);
+            }).ToArray();
+            if (selected is not null)
+            {
+                var index = Array.FindIndex(_missing, s => s.DeviceId == selected.DeviceId && s.ZoneId == selected.ZoneId);
+                _index = index < 0 ? -1 : Draft.Strips.Length + index;
+            }
             var placed = Devices.Where(d => Draft.Strips.ElementAtOrDefault(d.Index)?.Placement is not null);
             var rows = new List<LayoutDeviceViewModel>();
             var seen = new HashSet<LayoutGroup>();
@@ -514,8 +547,9 @@ namespace FocusRgb.App.ViewModels
         private IEnumerable<Strip> Missing()
         {
             var known = Draft.Strips.Select(s => (s.DeviceId, s.ZoneId)).ToHashSet();
-            // Prefer existing hardware identities and counts over the starter templates.
-            return Layouts.SelectMany(l => l.Strips).Concat(_starters)
+            // Allocate per-LED data only when adding a reported zone to the draft.
+            return _reported.Keys.Select(key => new Strip(key.Device, key.Zone, []))
+                .Concat(Layouts.SelectMany(l => l.Strips)).Concat(_starters)
                 .Where(s => known.Add((s.DeviceId, s.ZoneId)));
         }
 
@@ -642,6 +676,11 @@ namespace FocusRgb.App.ViewModels
             if (_busy || Current is not { Placement: null } strip)
             {
                 return;
+            }
+            if (strip.Leds.Length == 0)
+            {
+                var count = _reported[(strip.DeviceId, strip.ZoneId)].Count;
+                strip = strip with { Leds = Enumerable.Range(0, count).Select(i => new Led($"led-{i}")).ToArray() };
             }
             var key = (Draft.Id, strip.DeviceId, strip.ZoneId);
             var placement = _remembered.TryGetValue(key, out var saved)

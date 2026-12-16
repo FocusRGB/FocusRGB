@@ -191,6 +191,25 @@ namespace FocusRgb.App.Tests
         }
 
         [Fact]
+        public async Task StageAndCommit_IdentifiesDriverEvenAfterLaunchFailure_WhenCustomZipIsInstalled()
+        {
+            var archive = CreatePackage(resources: ["network.lan"], driver: true);
+            var installer = new PluginPackageInstaller(PackagesDirectory);
+            var staged = await installer.StageAsync(archive, "fake-output", Sha256(archive), TestContext.Current.CancellationToken);
+            Assert.True(staged.IsSuccess, staged.ErrorMessage);
+            Assert.True(installer.Commit(staged.StagedPackage!).IsSuccess);
+            using var inventory = new PluginInventory(PackagesDirectory);
+            var installed = Assert.Single(inventory.List([], []));
+            Assert.True(installed.IsDriver);
+            Assert.False(installed.IsEnabled);
+            Assert.Null(installed.Error);
+            File.Delete(Path.Combine(PackagesDirectory, "fake-output", "plugin.exe"));
+            var broken = Assert.Single(inventory.List(["fake-output"], []));
+            Assert.True(broken.IsDriver);
+            Assert.NotNull(broken.Error);
+        }
+
+        [Fact]
         public async Task StageAndCommit_ReplacesOnlyMatchingPackage()
         {
             var archive = CreatePackage();
@@ -274,11 +293,11 @@ namespace FocusRgb.App.Tests
             bool symbolicLink = false,
             int additionalEntries = 0,
             string version = "1.0.0",
-            IReadOnlyList<string>? resources = null)
+            IReadOnlyList<string>? resources = null, bool driver = false)
         {
             var path = Path.Combine(_temporaryDirectory.Path, $"package-{Guid.NewGuid():N}.zip");
             using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
-            WriteEntry(archive, PluginPackage.ManifestFileName, ManifestJson(version, resources));
+            WriteEntry(archive, PluginPackage.ManifestFileName, ManifestJson(version, resources, driver));
             WriteEntry(archive, "plugin.exe", "plugin");
             if (extraEntry is not null) WriteEntry(archive, extraEntry, "unsafe");
             for (var index = 0; index < additionalEntries; index++)
@@ -332,16 +351,16 @@ namespace FocusRgb.App.Tests
 
         private static string ManifestJson(
             string version = "1.0.0",
-            IReadOnlyList<string>? resources = null) => JsonSerializer.Serialize(new
+            IReadOnlyList<string>? resources = null, bool driver = false) => JsonSerializer.Serialize(new
         {
             schemaVersion = 1,
             id = "fake-output",
             version,
-            contractVersion = "1.0",
+            contractVersion = driver ? "1.5" : "1.0",
             entryPoint = "plugin.exe",
             operatingSystems = OperatingSystems,
             architectures = Architectures,
-            roles = Roles,
+            roles = driver ? ["driver"] : Roles,
             resources = resources ?? Array.Empty<string>(),
             license = "MIT"
         }, PluginJson.Options);

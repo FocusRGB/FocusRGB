@@ -75,6 +75,31 @@ namespace FocusRgb.Core.Commands
             }
         }
 
+        public async Task<SaveResult> ApplyNativeSetupAsync(NativeSetupDocument setup, string profileId,
+            long revision, CancellationToken cancellationToken = default)
+        {
+            await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_settingsRevision != revision || _settings.Application!.LightingSource != "built-in"
+                    || Current.RuntimeStatus?.Desired.ProfileId != profileId || _preview is not null)
+                {
+                    return SaveResult.Fail(new PersistenceError
+                    {
+                        FileName = LocalStateStore.NativeSetupFileName,
+                        Message = "Check the active built-in profile and finish any preview before applying."
+                    });
+                }
+                var result = await _store.SaveNativeSetupAsync(setup, cancellationToken).ConfigureAwait(false);
+                if (result.IsSuccess) { _outputCoordinator?.UpdateNativeSetup(setup); }
+                return result;
+            }
+            finally
+            {
+                _commandGate.Release();
+            }
+        }
+
         public async Task<SaveResult> SaveLayoutsAsync(NativeLayoutsDocument layouts, string? removedId,
             CancellationToken cancellationToken = default)
         {

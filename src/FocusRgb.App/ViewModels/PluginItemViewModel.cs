@@ -1,4 +1,5 @@
 using FocusRgb.App.Plugins;
+using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.ViewModels
 {
@@ -43,6 +44,14 @@ namespace FocusRgb.App.ViewModels
                 && availableVersion > installedVersion ? available : null;
         }
 
+        public IReadOnlyList<DriverDevice> Devices { get; init; } = [];
+        public bool NeedsRecovery { get; init; }
+        public string DeviceSummary => Devices.Count == 0
+            ? Plugin.IsRunning ? "No devices reported." : "Driver offline."
+            : string.Join(Environment.NewLine, Devices.Select(device =>
+                $"{device.DisplayName} ({(device.Online ? "Online" : "Offline")})  " +
+                string.Join(", ", device.Zones.Select(zone => $"{zone.ZoneId} ({zone.LedCount} {(zone.LedCount == 1 ? "LED" : "LEDs")})"))));
+
         public InstalledPluginInfo Plugin { get; }
         public string Id => Plugin.Id;
         public string Name => Plugin.DisplayName;
@@ -50,7 +59,7 @@ namespace FocusRgb.App.ViewModels
         public string Origin => Plugin.IsOfficial ? "Official" : "Custom, unverified";
         public string Status => Plugin.Error is not null
             ? Plugin.Error
-            : Plugin.IsRunning ? "Running" : Plugin.IsEnabled ? "Enabled, not running" : "Disabled";
+            : Plugin.IsRunning ? "Running" : Plugin.IsEnabled ? Plugin.RuntimeError ?? "Enabled, not running" : "Disabled";
         public bool CanEnable => !Plugin.IsEnabled && Plugin.Error is null;
         public bool CanDisable => Plugin.IsEnabled;
         public OfficialPluginListing? AvailableRelease { get; }

@@ -638,7 +638,58 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
-      <TabItem Header="Devices" IsEnabled="False" />
+      <TabItem x:Name="DevicesTab" Header="Devices" IsEnabled="True">
+        <ScrollViewer>
+          <StackPanel Margin="28,16" Spacing="16">
+            <TextBlock Text="Devices" FontSize="26" FontWeight="SemiBold" />
+            <TextBlock Text="No drivers installed. Use the custom ZIP installer in Plugins to add a driver."
+                       IsVisible="{Binding HasNoDrivers}" TextWrapping="Wrap" />
+            <ItemsControl x:Name="InstalledDrivers" ItemsSource="{Binding Drivers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:InstalledPluginItemViewModel">
+                  <Border Padding="16" Margin="0,0,0,10" CornerRadius="8"
+                          BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="1">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Id}" Opacity="0.7" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                          <Button Content="Enable" IsVisible="{Binding !CanDisable}" IsEnabled="{Binding CanEnable}"
+                                  CommandParameter="{Binding}" Click="EnablePlugin_OnClick" />
+                          <Button Content="Disable" IsVisible="{Binding CanDisable}"
+                                  CommandParameter="{Binding}" Click="DisablePlugin_OnClick" />
+                          <Button Content="Configure" IsEnabled="{Binding CanConfigure}"
+                                  CommandParameter="{Binding}" Click="ConfigurePlugin_OnClick" />
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock Text="{Binding DeviceSummary}" TextWrapping="Wrap" />
+                      <StackPanel IsVisible="{Binding NeedsRecovery}" Spacing="8">
+                        <TextBlock Text="This driver recovered. Resume lighting?" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Button Content="Accept" CommandParameter="{Binding}" Click="AcceptRecovery_OnClick" />
+                          <Button Content="Decline" CommandParameter="{Binding}" Click="DeclineRecovery_OnClick" />
+                        </StackPanel>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding DeviceActionStatus}" TextWrapping="Wrap" />
+            <StackPanel Spacing="8" IsVisible="{Binding IsBuiltIn}">
+              <TextBlock Text="Native fallback" FontSize="18" FontWeight="SemiBold" />
+              <TextBlock Text="Save the active profile's built-in effect, layout and assigned devices for fallback."
+                         TextWrapping="Wrap" />
+              <Button x:Name="ApplyNativeSetupButton" Content="Apply native setup"
+                      IsEnabled="{Binding !IsSettingsSavePending}" Click="ApplyNativeSetup_OnClick" />
+              <TextBlock Text="{Binding NativeSetupStatus}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
       <TabItem Header="Settings">
         <ScrollViewer>
           <StackPanel Margin="28,16" Spacing="18" MaxWidth="720" HorizontalAlignment="Stretch">
@@ -667,6 +718,15 @@
                 <TextBlock Text="Lighting source" />
                 <ComboBox x:Name="LightingSourcePicker" ItemsSource="{Binding LightingSources}" SelectedItem="{Binding LightingSource}"
                           AutomationProperties.Name="Lighting source" />
+                <TextBlock Text="Lighting frame rate" />
+                <ComboBox x:Name="LightingFrameRatePicker" ItemsSource="{Binding LightingFrameRates}"
+                          SelectedItem="{Binding LightingFrameRate, Mode=TwoWay}" AutomationProperties.Name="Lighting frame rate">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="x:Int32">
+                      <TextBlock Text="{Binding StringFormat='{}{0} fps'}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
                 <TextBlock Text="Switching speed" />
                 <ComboBox x:Name="SwitchingSpeedPicker" ItemsSource="{Binding SwitchingSpeeds}" SelectedItem="{Binding SwitchingSpeed}"
                           AutomationProperties.Name="Switching speed" />

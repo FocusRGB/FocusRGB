@@ -25,8 +25,13 @@ namespace FocusRgb.App.Plugins
             return LoadDirectory(packageDirectory, pluginId);
         }
 
-        internal static PluginPackageResult LoadDirectory(string packageDirectory, string pluginId)
+        internal static PluginPackageResult LoadDirectory(string packageDirectory, string pluginId) =>
+            LoadDirectory(packageDirectory, pluginId, out _);
+
+        internal static PluginPackageResult LoadDirectory(string packageDirectory, string pluginId,
+            out PluginManifest? validatedManifest)
         {
+            validatedManifest = null;
             ArgumentException.ThrowIfNullOrWhiteSpace(packageDirectory);
             ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
             if (!IsId(pluginId))
@@ -66,6 +71,7 @@ namespace FocusRgb.App.Plugins
                 return PluginPackageResult.Fail(
                     error == RunnerContractError ? "contract-incompatible" : "manifest-invalid", error);
             }
+            validatedManifest = manifest;
             if (!SupportsCurrentPlatform(manifest!))
             {
                 return PluginPackageResult.Fail("plugin-incompatible", "The package does not support this platform.");

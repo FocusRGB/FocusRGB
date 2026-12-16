@@ -224,7 +224,7 @@ namespace FocusRgb.App
                             change.IsAvailable,
                             change.ReasonCode,
                             change.Message);
-                        await Dispatcher.UIThread.InvokeAsync(() => UpdateIntegrationStatuses(viewModel));
+                        await Dispatcher.UIThread.InvokeAsync(UpdatePluginViews);
                         var gameCatalog = await pluginGateway.ListGameCatalogAsync(change.PluginId);
                         await await Dispatcher.UIThread.InvokeAsync<Task>(
                             () => viewModel.RefreshGameCatalogAsync(change.PluginId, gameCatalog));
@@ -284,8 +284,7 @@ namespace FocusRgb.App
                     if (_plugins is not null)
                     {
                         pluginGateway.Attach(_plugins.Entries);
-                        UpdateIntegrationStatuses(viewModel);
-                        UpdateInstalledPlugins(viewModel);
+                        UpdatePluginViews();
                         await viewModel.ReapplyOutputAsync();
                         await viewModel.RefreshProfileResourcesAsync();
                         foreach (var entry in _plugins.Entries.Where(entry => entry.IsRunning))
@@ -699,7 +698,7 @@ namespace FocusRgb.App
                 _pluginRestartLimits.TryRemove(pluginId, out _);
                 ConfigurePluginLogging([entry]);
                 gateway.Attach([entry]);
-                await Dispatcher.UIThread.InvokeAsync(() => UpdateIntegrationStatuses(viewModel));
+                await Dispatcher.UIThread.InvokeAsync(UpdatePluginViews);
                 if (entry.IsRunning)
                     await coordinator.ReportAvailabilityAsync(entry.PluginId, true);
                 await RefreshManagedGameCatalogAsync(
@@ -740,7 +739,7 @@ namespace FocusRgb.App
         {
             _pluginRestartLimits.TryAdd(pluginId, 0);
             AppLog.Write($"Plugin {pluginId} restart limit reached; restart FocusRGB to try again.");
-            await Dispatcher.UIThread.InvokeAsync(() => UpdateIntegrationStatuses(viewModel));
+            await Dispatcher.UIThread.InvokeAsync(UpdatePluginViews);
         }
 
         private async Task ResetRestartAttemptsAfterStableRunAsync(

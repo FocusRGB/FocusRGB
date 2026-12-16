@@ -53,7 +53,8 @@ namespace FocusRgb.Core.Coordination
     public sealed class OutputCoordinator : IDisposable
     {
         private readonly IPluginOutputGateway _gateway;
-        private readonly NativeSetupDocument _nativeSetup;
+        private volatile NativeSetupDocument _nativeSetup;
+        internal void UpdateNativeSetup(NativeSetupDocument setup) => _nativeSetup = setup;
         private readonly SemaphoreSlim _gate = new(1, 1);
         private readonly Dictionary<string, (string ReasonCode, string Message)> _unavailablePlugins =
             new(StringComparer.Ordinal);
