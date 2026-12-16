@@ -1,6 +1,6 @@
-# FocusRGB plugin protocol 1.4 and optional package settings extension
+# FocusRGB plugin protocol 1.5 and optional package settings extension
 
-Hosts accept 1.0, 1.1, 1.2 and 1.4. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
+Hosts accept 1.0, 1.1, 1.2, 1.4 and 1.5. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
 
 This document is the normative, language-neutral contract between the FocusRGB host and a
 plugin process. The JSON schemas beside this document are normative machine-readable
@@ -27,7 +27,7 @@ immutable protocol tag and do not define the wire contract.
 
 The first request is `initialize`. No other request is valid until it succeeds. The manifest ID,
 handshake plugin ID, and compatible contract version must match. The host then uses `status/get`,
-`catalog/list`, `binding/apply`, `binding/release`, and `plugin/deactivate` only when the declared capabilities allow
+`catalog/list`, `binding/apply`, `binding/release`, `plugin/deactivate`, and driver requests only when the declared capabilities allow
 them. `shutdown` is the final request.
 
 | Operation | Host limit | Cancellation and exit behavior |
@@ -38,6 +38,9 @@ them. `shutdown` is the final request.
 | `binding/apply` | 5 seconds | Timeout is not proof that output was unchanged; recovery must re-query status before retrying. |
 | `binding/release` | 5 seconds | Timeout leaves ownership unresolved and blocks transfer to another writer. |
 | `plugin/deactivate` | 5 seconds | Cancel on timeout and continue the switch after any required release. |
+| `driver/devices/list` | 5 seconds | Cancel and mark inventory stale. Do not start new output from stale data. |
+| `driver/frame` | 500 ms | Cancel, immediately isolate this driver and discard queued frames. |
+| `driver/release` | 5 seconds | Cancel and block transfer of unresolved devices. |
 | `shutdown` | 5 seconds, then 500 ms exit grace | The host kills a child that does not exit after the bounded shutdown. |
 
 When a host stops waiting for a written request, it sends the `$/cancel` notification with that
@@ -109,7 +112,7 @@ physical writer may safely acquire a device.
 
 ### `plugin/deactivate`
 
-Parameters are empty. Any plugin negotiating 1.4 can declare `plugin.deactivate` with
+Parameters are empty. Any plugin negotiating 1.4 or 1.5 can declare `plugin.deactivate` with
 `supported` or `unverified` support. Otherwise the host skips the request. The plugin
 controls its own deactivation sequence and remains available for future requests.
 
@@ -128,6 +131,76 @@ The result contains exactly one `outcome` and an optional `reason` with string `
 | `still-running` | The external application remains open. The host asks the user to close it in a passive notification with the plugin display name and sanitized optional message. |
 | `unavailable` | The plugin could not perform deactivation. The host records a diagnostic, as for a timeout or RPC error. |
 
+### LED drivers (1.5)
+
+Only a plugin with manifest role `driver` negotiating 1.5 may declare the following capabilities.
+Invoke only capabilities reported as `supported` or `unverified`. Both `driver.frames` and
+`driver.status` require usable `driver.devices`. The host renders and coordinates output.
+Drivers write only requested pixels and must never start or resume output autonomously.
+
+#### `driver/devices/list` (`driver.devices`)
+
+Empty parameters request a complete snapshot. Example result:
+
+```json
+{"devices":[{"deviceId":"strip","physicalId":"mac:001122aabbcc","displayName":"Desk","online":true,"zones":[{"zoneId":"main","ledCount":2}]}]}
+```
+
+Return 0 to 64 devices with distinct stable driver-local IDs and distinct physical IDs.
+Each has a 1 to 128 character display name and 1 to 64 ordered zones with distinct stable
+device-local IDs. Device and zone IDs are 1 to 64 ASCII letters, digits or characters from
+`._:-`. Each zone has 1 to 65,536 LEDs in physical index order, at most 65,536 per device.
+Keep IDs stable across reconnects and address changes. Report known offline devices as offline.
+
+Use the same canonical hardware identity across drivers, never a name or network address.
+`physicalId` is a lowercase namespace, colon and hardware identifier (at most 128 ASCII
+characters total, see schema). For MAC-based devices use `mac:` and twelve lowercase hex
+digits without separators. The host grants one writer per physical ID across all zones
+and drivers. Block ambiguous claims and never automatically transfer a conflicting claim.
+
+#### `driver/frame` (`driver.frames`)
+
+Example parameters:
+
+```json
+{"sequence":1,"devices":[{"deviceId":"strip","zones":[{"zoneId":"main","rgb":"/wAAAP8A"}]}]}
+```
+
+Example result:
+
+```json
+{"outcomes":[{"deviceId":"strip","outcome":"accepted"}]}
+```
+
+Use a strictly increasing session sequence from 1 through 9007199254740991. Send 1 to 64
+distinct devices, each with 1 to 64 distinct zones. Each buffer is standard Base64 of
+exactly three bytes per reported LED (R, G, B in physical order, no whitespace or padding).
+Reject malformed parameters, duplicate targets, stale sequences and aggregate counts over
+65,536 LEDs with `-32602` before writing. The maximum pixel data encodes to 262,144 ASCII
+characters. Check the entire UTF-8 envelope against the 1 MiB transport limit independently.
+Split larger batches at device boundaries with fresh sequences. Validate totals, identity
+uniqueness, inventory matches and byte lengths in code in addition to schema validation.
+
+Return exactly one outcome per requested device. Use `accepted` for accepted work (no
+guarantee of hardware delivery), `offline` for unreachable devices, `rejected` for unknown
+targets or changed zone geometry, and `unavailable` for other failures. Isolate slow or
+offline devices within the driver. The host permits one outstanding frame per driver,
+replacing pending work with the latest frame without delaying other drivers. Ignore late
+results after timeout or session change. Recovered drivers require explicit user approval
+before resuming output.
+
+#### `driver/release` (`driver.frames`)
+
+Send `{"deviceIds":["strip"]}` with 1 to 64 distinct device IDs. Stop submitting frames
+and discard pending work for those devices before release. The driver must prevent earlier
+work from writing after acknowledgement. Return the same per-device outcomes array using
+`released`, `nothing-to-release` or `unavailable`. Only the first two confirm release.
+Do not transfer unresolved ownership on an error, missing acknowledgement or timeout.
+
+Require device-side realtime expiry about two seconds after the last frame, even on host
+hang, crash, shutdown or release. Never refresh stale frames on a timer in the driver.
+The device must return to its own normal state without a cleanup message.
+
 ### `shutdown`
 
 Parameters are empty and the result is an empty object. The plugin stops accepting work, cleans
@@ -137,6 +210,8 @@ up app-owned temporary state where possible, writes the response, and exits.
 
 - `status/changed` has empty parameters and tells the host to call `status/get`; it carries no
   authoritative state itself.
+- `driver/statusChanged` (1.5, `driver.status`) has empty parameters. The driver sends it
+  when inventory or online state changes. The host refreshes via `driver/devices/list`.
 - `$/cancel` contains `{ "id": number }` and is sent by the host for an abandoned request.
 
 ## Support, outcomes, and reasons
@@ -192,7 +267,9 @@ app show identity, compatibility, and resources before download; installation su
 its SHA-256 exactly matches the manifest inside the verified ZIP.
 
 The manifest resource vocabulary is `process.read`, `process.start`, `filesystem.read`,
-`filesystem.write`, and `network.listen.loopback`. Declare only access the plugin actually needs,
+`filesystem.write`, `network.listen.loopback`, and `network.lan`. Both the `driver` role and
+`network.lan` require contract 1.5. Declare `network.lan` for local network discovery
+and communication with LAN devices. Declare only access the plugin actually needs,
 or use an empty array. New resource names require
 a manifest-schema update before plugins may use them.
 
@@ -208,13 +285,14 @@ Contract versions are `major.minor`; package versions are semantic `major.minor.
   1.1 or later; direct executable plugins may continue to declare 1.0.
 - Contract 1.2 adds the optional `game.catalog` capability and `game` catalog item metadata.
 - Contract 1.4 adds optional `plugin.deactivate` support across plugin roles.
+- Contract 1.5 adds optional LED driver operations and LAN access declarations.
 - Patch releases change implementation or documentation without changing the wire contract.
 - Stable 1.x fields and methods are not removed before 2.0. Deprecations remain supported for at
   least the rest of the current major and are documented before removal.
 - Unknown optional capabilities are ignored. Required behavior is invoked only after capability
   negotiation, leaving room for game events and native frame output in later 1.x versions.
 
-Schema `$id`s target `spec-v1.4.0`. Every released schema must resolve to its protocol release tag, using
+Schema `$id`s target `spec-v1.5.0`. Every released schema must resolve to its protocol release tag, using
 `https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-vX.Y.Z/sdk/spec/<schema-name>`.
 
 ## Optional package settings host extension
@@ -241,7 +319,7 @@ declares:
   array containing only strings. This is an optional host UI hint: hosts may ignore unknown or
   missing formats and use the normal editor for the declared type. Values remain plain strings
   or JSON string arrays, with the same type and size validation. Known formats with incompatible
-  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.4
+  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.5
   and requires no new spec tag;
 - optional `minimum` and `maximum`: inclusive numeric bounds, with minimum no greater than maximum.
 
@@ -284,8 +362,11 @@ transport above, validates initialization, implements every capability it report
 cancellation and shutdown, keeps logs off standard output, and agrees with
 [`plugin-protocol.schema.json`](plugin-protocol.schema.json).
 
+Run the driver probe only with simulated devices. It sends black frames, deliberately invalid
+requests and release calls. Use a fixture with at least one online target to exercise output.
+
 The language-neutral runner checks the successful initialize, status, declared game catalog,
-effect catalog, apply, release, negotiated deactivation, and shutdown lifecycle. The repository's host and SDK tests separately cover package
+effect catalog, apply, release, negotiated deactivation, driver inventory, frames, release, and shutdown lifecycle. The repository's host and SDK tests separately cover package
 reproducibility, an external package consumer, manifest and handshake incompatibility, malformed
 and oversized messages, timeouts, cancellation, concurrent calls, process exit, stderr/stdout
 separation, and shutdown. Schema/type drift tests fail when the normative schemas, method
