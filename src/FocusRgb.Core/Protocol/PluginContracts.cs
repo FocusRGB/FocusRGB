@@ -11,6 +11,10 @@ namespace FocusRgb.Core.Protocol
         public const string BindingApply = "binding/apply";
         public const string BindingRelease = "binding/release";
         public const string PluginDeactivate = "plugin/deactivate";
+        public const string DriverDevicesList = "driver/devices/list";
+        public const string DriverFrame = "driver/frame";
+        public const string DriverRelease = "driver/release";
+        public const string DriverStatusChanged = "driver/statusChanged";
         public const string Shutdown = "shutdown";
         public const string StatusChanged = "status/changed";
         public const string Cancel = "$/cancel";

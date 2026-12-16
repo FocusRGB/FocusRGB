@@ -69,6 +69,8 @@ namespace FocusRgb.Core.Coordination
 
         private NativeLayoutsDocument _layouts;
         private readonly IRgbFrameSink _sink;
+        private INativeOutput? Native => _gateway as INativeOutput;
+        private NativeClock? _clock;
 
         public OutputCoordinator(IPluginOutputGateway gateway, NativeSetupDocument nativeSetup,
             NativeLayoutsDocument? layouts = null, IRgbFrameSink? sink = null)
@@ -88,7 +90,7 @@ namespace FocusRgb.Core.Coordination
             try
             {
                 _layouts = layouts;
-                if (!IsDisposed && _settings?.Application?.LightingSource == "built-in"
+                if (!IsDisposed && _settings is not null && (_clock is not null || _settings.Application?.LightingSource == "built-in")
                     && _state is not null && _reason is not null)
                 {
                     status = await ApplyCoreAsync(_settings, _state, _reason, false, CancellationToken.None)
@@ -234,6 +236,7 @@ namespace FocusRgb.Core.Coordination
                 if (response == "accept")
                 {
                     _recoveryBlockedPlugins.Remove(notification.PluginId);
+                    Native?.Approve(notification.PluginId);
                     if (_settings is not null && _state is not null && _reason is not null)
                     {
                         CurrentStatus = await ApplyCoreAsync(
@@ -262,10 +265,21 @@ namespace FocusRgb.Core.Coordination
             bool approveRecovery,
             CancellationToken cancellationToken)
         {
+            _clock?.Dispose();
+            _clock = null;
             var desiredId = state.Mode == "manual" ? state.ManualProfile! : state.LastSelectedProfile!;
             var desired = settings.Profiles!.Single(profile => profile.Id == desiredId);
             if (settings.Application!.LightingSource == "built-in")
             {
+                var scene = Scene(desired, null);
+                if (scene is not null && _ownedBinding is null && Native is not null)
+                {
+                    StartNative([scene]);
+                }
+                else if (Native is not null)
+                {
+                    await Native.ReleaseAsync().ConfigureAwait(false);
+                }
                 return RenderOffline(desired, state, reason);
             }
             _sink.Clear();
@@ -292,6 +306,22 @@ namespace FocusRgb.Core.Coordination
                     var candidateIndex = rootIndex ?? index;
                     if (candidate.Kind == "native-setup")
                     {
+                        if (_nativeSetup.Bindings is { Count: > 0 } bindings)
+                        {
+                            var native = await ApplyNativeAsync(desired, bindings, cancellationToken).ConfigureAwait(false);
+                            if (!native.IsApplied && Native is not null)
+                            {
+                                await Native.ReleaseAsync().ConfigureAwait(false);
+                            }
+                            return Status(state, reason, desiredId, "fallback", native, skipped,
+                                native.IsApplied ? [] : [new PendingBinding
+                                {
+                                    BindingId = native.BindingResult.BindingId,
+                                    ReasonCode = native.ReasonCode!,
+                                    Message = native.Message!
+                                }], candidateIndex);
+                        }
+                        if (Native is not null) { await Native.ReleaseAsync().ConfigureAwait(false); }
                         return NativeFallbackStatus(
                             state, reason, desiredId, candidateIndex, desiredAttempt, skipped);
                     }
@@ -342,6 +372,10 @@ namespace FocusRgb.Core.Coordination
             }
 
             var fallbackStatus = await TryFallbacksAsync(desired, null).ConfigureAwait(false);
+            if (fallbackStatus is null && Native is not null)
+            {
+                await Native.ReleaseAsync().ConfigureAwait(false);
+            }
             return fallbackStatus ?? Status(state, reason, desiredId, "fallback", desiredAttempt, skipped,
                 [new PendingBinding
                 {
@@ -351,6 +385,39 @@ namespace FocusRgb.Core.Coordination
                 }]);
         }
 
+        private NativeScene? Scene(ProfileSettings profile, BindingSettings? binding)
+        {
+            var selection = profile.BuiltIn ?? BuiltInSelection.Default;
+            var layout = _layouts.Layouts.FirstOrDefault(item => item.Id == (binding?.Layout?.ResourceId ?? selection.LayoutId));
+            var effect = OfflineRenderer.Presets.FirstOrDefault(item => item.Id == (binding?.Effect?.ResourceId ?? selection.EffectId));
+            return layout is not null && effect is not null && layout.Strips.Any(strip => !strip.Excluded)
+                ? new NativeScene(profile.Id!, layout, effect, binding) : null;
+        }
+
+        private void StartNative(NativeScene[] scenes)
+        {
+            _clock = new NativeClock(Native!, scenes, _settings!.Application!.LightingFramePeriod);
+            _ = _clock.RunAsync();
+        }
+
+        private async Task<ProfileAttempt> ApplyNativeAsync(ProfileSettings profile,
+            List<BindingSettings> bindings, CancellationToken cancellationToken)
+        {
+            var binding = bindings[0];
+            var scenes = bindings.Where(item => item.RenderingAuthority == "application")
+                .Select(item => Scene(profile, item)).OfType<NativeScene>().ToArray();
+            if (scenes.Length == 0 || Native is null)
+            {
+                return ProfileAttempt.Fail(profile.Id!, binding, "resource-not-found", "Native effect or layout unavailable.");
+            }
+            if (!await DeactivateAsync(_ownedBinding, false, cancellationToken).ConfigureAwait(false))
+            {
+                return ProfileAttempt.Fail(profile.Id!, binding, "release-unconfirmed", "External release is unconfirmed.");
+            }
+            StartNative(scenes);
+            return ProfileAttempt.Applied(profile.Id!, binding, new BindingApplyResult { Outcome = "unverified" });
+        }
+
         private SelectionRuntimeStatus RenderOffline(ProfileSettings profile, SelectionStateDocument state, SelectionReason reason)
         {
             var choice = profile.BuiltIn ?? BuiltInSelection.Default;
@@ -358,8 +425,9 @@ namespace FocusRgb.Core.Coordination
             var preset = OfflineRenderer.Presets.FirstOrDefault(item => item.Id == choice.EffectId);
             var available = layout is not null && preset is not null && layout.Strips.Any(strip => !strip.Excluded);
             var detail = available
-                ? "Rendered offline (no native output plugin connected)."
+                ? "Rendered offline (no active device driver)."
                 : "No frame rendered. Choose an available effect and a layout with assigned LEDs in Profiles.";
+            if (_clock is not null && Native?.HasDrivers == true) { detail = "Rendering built-in lighting."; }
             if (available)
             {
                 OfflineRenderer.Render(profile.Id!, layout!, preset!, _sink);
@@ -399,7 +467,9 @@ namespace FocusRgb.Core.Coordination
         {
             var binding = profile.Bindings![0];
             if (binding.RenderingAuthority == "application")
-                return ProfileAttempt.Fail(profile.Id!, binding, "native-output-unavailable", "Native output is not available yet.");
+            {
+                return await ApplyNativeAsync(profile, profile.Bindings, cancellationToken).ConfigureAwait(false);
+            }
             if (_unavailablePlugins.TryGetValue(binding.Plugin!, out var unavailable))
                 return ProfileAttempt.Fail(
                     profile.Id!, binding, unavailable.ReasonCode, unavailable.Message);
@@ -438,6 +508,10 @@ namespace FocusRgb.Core.Coordination
                 }
             }
 
+            if (Native is not null && !await Native.ReleaseAsync().ConfigureAwait(false))
+            {
+                return ProfileAttempt.Fail(profile.Id!, binding, "release-unconfirmed", "Native release is unconfirmed.");
+            }
             var ownershipFailure = await LeaveProviderAsync(
                 binding, approveRecovery, cancellationToken).ConfigureAwait(false);
             if (ownershipFailure is not null)
@@ -497,7 +571,10 @@ namespace FocusRgb.Core.Coordination
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                return await DeactivateAsync(_ownedBinding, false, cancellationToken).ConfigureAwait(false);
+                _clock?.Dispose();
+                _clock = null;
+                var released = Native is null || await Native.ReleaseAsync().ConfigureAwait(false);
+                return await DeactivateAsync(_ownedBinding, false, cancellationToken).ConfigureAwait(false) && released;
             }
             finally
             {
@@ -630,7 +707,7 @@ namespace FocusRgb.Core.Coordination
                 {
                     BindingId = _nativeSetup.Bindings!.FirstOrDefault()?.Id ?? "native-setup",
                     ReasonCode = "native-output-unavailable",
-                    Message = "Native fallback is pending until a native output plugin is available."
+                    Message = "No native fallback setup has been applied."
                 }],
                 candidateIndex);
 
@@ -715,6 +792,8 @@ namespace FocusRgb.Core.Coordination
         public void Dispose()
         {
             Interlocked.Exchange(ref _disposed, 1);
+            _clock?.Dispose();
+            if (Native is not null) { _ = Native.ReleaseAsync(); }
         }
 
         private sealed record AppliedBinding(

@@ -93,6 +93,7 @@ namespace FocusRgb.Core.Configuration
 
         private static ApplicationSettings? MigrateApplication(ApplicationSettings? application, int schemaVersion) => application is null ? null : new()
         {
+            LightingFrameRate = application.LightingFrameRate,
             LightingSource = application.LightingSource,
             CloseButtonBehavior = application.CloseButtonBehavior,
             StartMinimized = application.StartMinimized,

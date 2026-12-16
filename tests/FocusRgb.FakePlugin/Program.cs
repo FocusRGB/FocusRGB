@@ -239,8 +239,14 @@ static async Task RunFakePluginAsync(
     using var writeGate = new SemaphoreSlim(1, 1);
     var pending = new ConcurrentDictionary<long, CancellationTokenSource>();
     var tasks = new ConcurrentBag<Task>();
+    var driver = ReadStringOption(options, "--driver");
+    var physicalId = ReadStringOption(options, "--physical-id") ?? "mac:001122aabbcc";
+    var refresh = options.Contains("--notify-driver", StringComparer.Ordinal);
+    var secondOnline = options.Contains("--second-online", StringComparer.Ordinal);
+    var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    long lastSequence = 0;
     var deactivateSupport = ReadStringOption(options, "--deactivate-support")
-        ?? (contractVersion == "1.4" ? "supported" : "absent");
+        ?? (contractVersion is "1.4" or "1.5" ? "supported" : "absent");
     JsonElement? currentEffect = null;
     JsonElement? currentLayout = null;
 
@@ -307,6 +313,16 @@ static async Task RunFakePluginAsync(
                 case Protocol.Initialize:
                     if (initializeDelayMilliseconds > 0)
                         await Task.Delay(initializeDelayMilliseconds, cancellationToken);
+                    if (driver is not null)
+                    {
+                        result = new
+                        {
+                            pluginId = driver, pluginVersion = "0.1.0", contractVersion,
+                            capabilities = Protocol.DriverCapabilities
+                                .Select(name => new { id = name, support = "supported" })
+                        };
+                        break;
+                    }
                     result = new
                     {
                         pluginId = "fake-output",
@@ -323,7 +339,61 @@ static async Task RunFakePluginAsync(
                         }.Where(capability => capability.support != "absent")
                     };
                     break;
+                case "driver/devices/list" when driver is not null:
+                    await Task.Delay(ReadOption(options, "--inventory-delay-ms", 0), cancellationToken);
+                    result = new
+                    {
+                        devices = new[]
+                        {
+                            new { deviceId = "strip", physicalId, displayName = "Desk", online = !refresh,
+                                zones = new[] { new { zoneId = "main", ledCount = 1 } } },
+                            new { deviceId = "second", physicalId = "fake:" + driver, displayName = "Second", online = secondOnline,
+                                zones = new[] { new { zoneId = "main", ledCount = 1 } } }
+                        }
+                    };
+                    if (refresh)
+                    {
+                        refresh = false;
+                        await WriteAsync(new { jsonrpc = "2.0", method = "driver/statusChanged", @params = new { } }, cancellationToken);
+                    }
+                    break;
+                case "driver/frame" when driver is not null:
+                    var sequence = parameters.GetProperty("sequence").GetInt64();
+                    var devices = parameters.GetProperty("devices").EnumerateArray().ToArray();
+                    if (sequence <= lastSequence || devices.Length != 1
+                        || devices[0].GetProperty("zones").GetArrayLength() != 1
+                        || devices[0].GetProperty("zones")[0].GetProperty("zoneId").GetString() != "main"
+                        || !devices[0].GetProperty("zones")[0].GetProperty("rgb").TryGetBytesFromBase64(out var rgb)
+                        || rgb.Length != 3)
+                    {
+                        await WriteErrorAsync(id, -32602, "Invalid driver frame.", cancellationToken);
+                        return;
+                    }
+                    lastSequence = sequence;
+                    var deviceId = devices[0].GetProperty("deviceId").GetString();
+                    await Console.Error.WriteLineAsync($"frame {sequence} {deviceId} {Convert.ToHexString(rgb)}");
+                    if (options.Contains("--exit-on-frame", StringComparer.Ordinal)) { Environment.Exit(23); }
+                    if (options.Contains("--hold-until-status", StringComparer.Ordinal))
+                    {
+                        await resume.Task.WaitAsync(cancellationToken);
+                    }
+                    await Task.Delay(ReadOption(options, "--frame-delay-ms", 0), cancellationToken);
+                    result = new { outcomes = new[] { new { deviceId, outcome = deviceId == "strip" || secondOnline ? "accepted" : "offline" } } };
+                    break;
+                case "driver/release" when driver is not null:
+                    await Console.Error.WriteLineAsync("release");
+                    await Task.Delay(ReadOption(options, "--release-delay-ms", 0), cancellationToken);
+                    result = new
+                    {
+                        outcomes = parameters.GetProperty("deviceIds").EnumerateArray().Select(item => new
+                        {
+                            deviceId = item.GetString(),
+                            outcome = options.Contains("--reject-release", StringComparer.Ordinal) ? "unavailable" : "released"
+                        })
+                    };
+                    break;
                 case Protocol.StatusGet:
+                    resume.TrySetResult();
                     if (exitOnStatus) Environment.Exit(23);
                     if (notifyDuringStatus) await WriteNotificationAsync(cancellationToken);
                     if (delayMilliseconds > 0) await Task.Delay(delayMilliseconds, cancellationToken);
@@ -458,7 +528,8 @@ static async Task RunFakePluginAsync(
 
 internal static class Protocol
 {
-    public const string ContractVersion = "1.4";
+    public static readonly string[] DriverCapabilities = ["driver.devices", "driver.frames", "driver.status"];
+    public const string ContractVersion = "1.5";
     public const string Initialize = "initialize";
     public const string StatusGet = "status/get";
     public const string CatalogList = "catalog/list";

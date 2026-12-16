@@ -67,6 +67,16 @@ namespace FocusRgb.App.Plugins
         public DateTimeOffset StartedAt { get; }
         public string? LastErrorCode { get; private set; }
         public event EventHandler? StatusChanged;
+        internal event EventHandler? DriverStatusChanged;
+        internal event Func<Task>? DriverStopping;
+        private static readonly JsonSerializerOptions DriverJson = new(PluginJson.Options)
+        {
+            PropertyNameCaseInsensitive = false,
+            UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+            RespectNullableAnnotations = true,
+            RespectRequiredConstructorParameters = true,
+            NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict
+        };
         public event EventHandler<string>? LogReceived
         {
             add
@@ -154,6 +164,7 @@ namespace FocusRgb.App.Plugins
                 var handshake = initialized.Value!;
                 if (handshake.PluginId != manifest.Id
                     || handshake.Capabilities is null
+                    || !ValidDriverCapabilities(manifest, handshake)
                     || handshake.ContractVersion != manifest.ContractVersion
                     || !PluginPackage.IsContractCompatible(
                         handshake.ContractVersion, ContractVersion.Major, ContractVersion.Minor))
@@ -172,6 +183,32 @@ namespace FocusRgb.App.Plugins
                 throw;
             }
         }
+
+        private static bool ValidDriverCapabilities(PluginManifest manifest, InitializeResult handshake)
+        {
+            var capabilities = handshake.Capabilities;
+            if (handshake.ContractVersion != "1.5" && (manifest.Roles?.Contains("driver") == true
+                || manifest.Resources?.Contains("network.lan") == true)) { return false; }
+            if (capabilities.Any(item => item is null)
+                || capabilities.DistinctBy(item => item.Id).Count() != capabilities.Count)
+            {
+                return false;
+            }
+            var driver = capabilities.Where(item => item.Id is "driver.devices" or "driver.frames" or "driver.status").ToArray();
+            return driver.Length == 0 || (handshake.ContractVersion == "1.5" && manifest.Roles?.Contains("driver") == true
+                && driver.All(item => item.Support is "supported" or "unsupported" or "unverified")
+                && (driver.All(item => item.Support == "unsupported")
+                    || driver.Any(item => item.Id == "driver.devices" && item.Support != "unsupported")));
+        }
+
+        internal Task<PluginCallResult<DriverDevicesListResult>> ListDevicesAsync() =>
+            CallAsync<DriverDevicesListResult>(PluginMethods.DriverDevicesList, new { }, DefaultTimeout, CancellationToken.None);
+
+        internal Task<PluginCallResult<DriverResult>> SendFrameAsync(DriverFrameParameters frame) =>
+            CallAsync<DriverResult>(PluginMethods.DriverFrame, frame, TimeSpan.FromMilliseconds(500), CancellationToken.None);
+
+        internal Task<PluginCallResult<DriverResult>> ReleaseDevicesAsync(string[] ids) =>
+            CallAsync<DriverResult>(PluginMethods.DriverRelease, new DriverReleaseParameters(ids), DefaultTimeout, CancellationToken.None);
 
         public async Task<PluginCallResult<PluginStatusResult>> GetStatusAsync(
             CancellationToken cancellationToken = default)
@@ -221,6 +258,7 @@ namespace FocusRgb.App.Plugins
             }
             try
             {
+                if (DriverStopping is { } stop) { await stop().ConfigureAwait(false); }
                 if (!_process.HasExited)
                 {
                     using var shutdown = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -283,20 +321,24 @@ namespace FocusRgb.App.Plugins
             var completion = new TaskCompletionSource<RpcResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
             while (!_pending.TryAdd(id, completion)) id = Interlocked.Increment(ref _nextId);
             var requestWritten = false;
+            using var deadline = method.StartsWith("driver/", StringComparison.Ordinal)
+                ? new CancellationTokenSource(timeout) : null;
+            var token = deadline?.Token ?? cancellationToken;
 
             try
             {
-                await WriteAsync(new { jsonrpc = "2.0", id, method, @params = parameters }, cancellationToken)
+                await WriteAsync(new { jsonrpc = "2.0", id, method, @params = parameters }, token, deadline is not null)
                     .ConfigureAwait(false);
                 requestWritten = true;
                 RpcResponse response;
                 try
                 {
-                    response = await completion.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+                    response = await completion.Task.WaitAsync(timeout, token).ConfigureAwait(false);
                 }
                 catch (TimeoutException)
                 {
-                    await CancelRequestAsync(id).ConfigureAwait(false);
+                    if (deadline is null) { await CancelRequestAsync(id).ConfigureAwait(false); }
+                    else { _ = CancelRequestAsync(id); }
                     SetRecoverableHealth(HealthUnhealthy);
                     RaiseStatusChanged();
                     return new PluginCallResult<T>("timeout", $"Plugin request '{method}' timed out.");
@@ -307,7 +349,7 @@ namespace FocusRgb.App.Plugins
                         response.ErrorCode, response.ErrorMessage!, response.JsonRpcErrorCode);
                 try
                 {
-                    var value = response.Result.Deserialize<T>(PluginJson.Options);
+                    var value = response.Result.Deserialize<T>(deadline is null ? PluginJson.Options : DriverJson);
                     return value is null
                         ? new PluginCallResult<T>("malformed-response", "The plugin response had no result.")
                         : new PluginCallResult<T>(value);
@@ -319,11 +361,18 @@ namespace FocusRgb.App.Plugins
             }
             catch (OperationCanceledException)
             {
+                if (deadline is not null)
+                {
+                    if (requestWritten) { _ = CancelRequestAsync(id); }
+                    MarkUnhealthy();
+                    return new PluginCallResult<T>("timeout", $"Plugin request '{method}' timed out.");
+                }
                 if (requestWritten) await CancelRequestAsync(id).ConfigureAwait(false);
                 throw;
             }
             catch (TimeoutException)
             {
+                if (deadline is not null) { MarkUnhealthy(); }
                 return new PluginCallResult<T>("timeout", $"Writing plugin request '{method}' timed out.");
             }
             catch (InvalidOperationException exception)
@@ -359,9 +408,13 @@ namespace FocusRgb.App.Plugins
             }
         }
 
-        private async Task WriteAsync(object message, CancellationToken cancellationToken)
+        private async Task WriteAsync(object message, CancellationToken cancellationToken, bool driver = false)
         {
             var json = JsonSerializer.Serialize(message, PluginJson.Options);
+            if (driver && Encoding.UTF8.GetByteCount(json) > MaxLineLength)
+            {
+                throw new IOException("Driver message exceeds 1 MiB.");
+            }
             if (Volatile.Read(ref _writeFailed) != 0) throw new TimeoutException(WriteFailureMessage);
             if (!await _writeGate.WaitAsync(DefaultTimeout, cancellationToken).ConfigureAwait(false))
             {
@@ -373,9 +426,9 @@ namespace FocusRgb.App.Plugins
                 var write = _input.WriteLineAsync(json.AsMemory(), _lifetime.Token);
                 try
                 {
-                    await write.WaitAsync(DefaultTimeout, _lifetime.Token).ConfigureAwait(false);
+                    await write.WaitAsync(DefaultTimeout, driver ? cancellationToken : _lifetime.Token).ConfigureAwait(false);
                 }
-                catch (TimeoutException)
+                catch (Exception exception) when (exception is TimeoutException or OperationCanceledException)
                 {
                     _ = ObserveWithoutThrowingAsync(write);
                     MarkWriteFailure(WriteFailureMessage);
@@ -402,7 +455,7 @@ namespace FocusRgb.App.Plugins
                     var line = await ReadLineAsync(
                         _process.StandardOutput, MaxLineLength, _lifetime.Token).ConfigureAwait(false);
                     if (line.EndOfStream) break;
-                    if (line.WasTooLong)
+                    if (line.WasTooLong || Encoding.UTF8.GetByteCount(line.Value!) > MaxLineLength)
                     {
                         MarkUnhealthy();
                         FailOnlyPendingMalformed("The plugin response exceeded the 1 MiB limit.");
@@ -451,6 +504,14 @@ namespace FocusRgb.App.Plugins
                     && method.ValueKind == JsonValueKind.String
                     && !root.TryGetProperty("id", out _))
                 {
+                    if (method.GetString() == PluginMethods.DriverStatusChanged
+                        && root.TryGetProperty("params", out var args) && args.ValueKind == JsonValueKind.Object
+                        && !args.EnumerateObject().Any() && root.EnumerateObject().Count() == 3
+                        && root.TryGetProperty("jsonrpc", out var rpc) && rpc.ValueKind == JsonValueKind.String
+                        && rpc.GetString() == "2.0")
+                    {
+                        DriverStatusChanged?.Invoke(this, EventArgs.Empty);
+                    }
                     if (method.GetString() == PluginMethods.StatusChanged
                         && Interlocked.Exchange(ref _statusChangePending, 1) == 0)
                     {
@@ -467,6 +528,12 @@ namespace FocusRgb.App.Plugins
                     return;
                 }
                 if (!_pending.TryRemove(id, out var completion)) return;
+                if (!root.TryGetProperty("jsonrpc", out var version) || version.ValueKind != JsonValueKind.String
+                    || version.GetString() != "2.0" || root.EnumerateObject().Count() != 3)
+                {
+                    CompleteMalformed(completion, "Invalid JSON-RPC response envelope.");
+                    return;
+                }
                 if (root.TryGetProperty("error", out var error))
                 {
                     if (error.ValueKind != JsonValueKind.Object

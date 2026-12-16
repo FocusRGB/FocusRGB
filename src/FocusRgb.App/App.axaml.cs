@@ -294,7 +294,10 @@ namespace FocusRgb.App
                             await viewModel.RefreshGameCatalogAsync(entry.PluginId, gameCatalog);
                         }
                         foreach (var entry in _plugins.Entries.Where(entry => !entry.IsRunning))
+                        {
+                            await outputCoordinator.ReportAvailabilityAsync(entry.PluginId, false, entry.ErrorCode, entry.ErrorMessage);
                             _ = RestartPluginAsync(packagesDirectory, entry.PluginId, pluginGateway, viewModel, outputCoordinator);
+                        }
                     }
                 }
                 finally
@@ -1070,7 +1073,7 @@ namespace FocusRgb.App
             if (_viewModel is not null)
                 await RefreshManagedGameCatalogAsync(
                     _viewModel, pluginId, null, cancellationToken);
-            _pluginGateway?.Detach(pluginId);
+            if (_pluginGateway is not null) { await _pluginGateway.DetachAsync(pluginId); }
             await runtime.StopAsync(pluginId, cancellationToken);
         }
 

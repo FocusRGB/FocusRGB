@@ -69,6 +69,10 @@ namespace FocusRgb.Core.Configuration
             }
             else
             {
+                if (document.Application.LightingFrameRate is not (15 or 30 or 60))
+                {
+                    Error("application.lightingFrameRate", "must be 15, 30 or 60");
+                }
                 Choice(document.Application.LightingSource, "application.lightingSource", "external", "built-in");
                 Choice(
                     document.Application.CloseButtonBehavior,

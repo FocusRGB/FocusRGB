@@ -24,6 +24,22 @@ namespace FocusRgb.App.Tests
             Assert.EndsWith("fake.dll", Assert.Single(result.Launch!.Arguments), StringComparison.Ordinal);
         }
 
+        [Theory]
+        [InlineData("1.4", true, false, false)]
+        [InlineData("1.4", false, true, false)]
+        [InlineData("1.5", true, true, true)]
+        [InlineData("1.3", true, true, false)]
+        public void Load_GatesDriverAndLan_WhenVersionChanges(string version, bool driver, bool lan, bool valid)
+        {
+            WritePackage(Manifest() with
+            {
+                ContractVersion = version,
+                Roles = driver ? ["driver"] : ["output"],
+                Resources = lan ? ["network.lan"] : []
+            });
+            Assert.Equal(valid, PluginPackage.Load(_directory, "fake-output").IsSuccess);
+        }
+
         [Fact]
         public void Load_RejectsEntryPointOutsidePackage()
         {
