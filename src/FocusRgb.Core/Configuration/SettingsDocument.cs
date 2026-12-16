@@ -31,6 +31,9 @@ namespace FocusRgb.Core.Configuration
     /// <summary>Stores desktop lifecycle, appearance, and diagnostic preferences.</summary>
     public sealed class ApplicationSettings : ExtensibleConfiguration
     {
+        public int LightingFrameRate { get; init; } = 30;
+        [JsonIgnore]
+        public TimeSpan LightingFramePeriod => TimeSpan.FromSeconds(1d / LightingFrameRate);
         public string LightingSource { get; init; } = "external";
         public string? CloseButtonBehavior { get; init; }
         public bool? StartMinimized { get; init; }

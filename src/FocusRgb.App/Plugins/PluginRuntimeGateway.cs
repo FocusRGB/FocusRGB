@@ -6,8 +6,16 @@ using FocusRgb.Core.Coordination;
 namespace FocusRgb.App.Plugins
 {
     /// <summary>Adapts supervised plugin processes to the portable output coordinator.</summary>
-    public sealed class PluginRuntimeGateway : IPluginOutputGateway
+    public sealed class PluginRuntimeGateway : IPluginOutputGateway, INativeOutput
     {
+        private readonly DriverRouter _drivers = new();
+
+        public bool HasDrivers => _drivers.HasDrivers;
+        public DriverDevice[]? GetDevices(string pluginId) => _drivers.Inventory(pluginId);
+        public void Publish(IReadOnlyList<NativeFrame> frames) => _drivers.Publish(frames);
+        public Task<bool> ReleaseAsync() => _drivers.ReleaseAllAsync();
+        public void Approve(string pluginId) => _drivers.Approve(pluginId);
+
         private readonly ConcurrentDictionary<string, PluginRuntimeEntry> _entries;
 
         public PluginRuntimeGateway(PluginRuntime runtime)
@@ -28,12 +36,17 @@ namespace FocusRgb.App.Plugins
             foreach (var entry in entries)
             {
                 _entries[entry.PluginId] = entry;
+                _drivers.Attach(entry);
                 if (entry.Client is not null)
                     entry.Client.StatusChanged += (_, _) => _ = RefreshAvailabilityAsync(entry);
             }
         }
 
-        public void Detach(string pluginId) => _entries.TryRemove(pluginId, out _);
+        public Task DetachAsync(string pluginId)
+        {
+            _entries.TryRemove(pluginId, out _);
+            return _drivers.DetachAsync(pluginId);
+        }
 
         public event EventHandler<PluginAvailabilityChangedEventArgs>? AvailabilityChanged;
 
@@ -102,7 +115,7 @@ namespace FocusRgb.App.Plugins
             CancellationToken cancellationToken = default)
         {
             if (!_entries.TryGetValue(pluginId, out var entry) || !entry.IsRunning
-                || entry.Handshake is not { ContractVersion: "1.4" } handshake
+                || entry.Handshake is not { ContractVersion: "1.4" or "1.5" } handshake
                 || !handshake.Capabilities.Any(capability => capability is
                     { Id: "plugin.deactivate", Support: "supported" or "unverified" }))
             {
@@ -129,7 +142,15 @@ namespace FocusRgb.App.Plugins
             if (!_entries.TryGetValue(entry.PluginId, out var current) || !ReferenceEquals(current, entry)) return;
             try
             {
-                var status = await entry.Client!.GetStatusAsync().ConfigureAwait(false);
+                if (entry.Client!.Health is "exited" or "unhealthy" &&
+                    entry.Handshake!.Capabilities.Any(item => item.Id == "driver.devices"))
+                {
+                    AvailabilityChanged?.Invoke(this, new(entry.PluginId, false,
+                        entry.Client.Health == "exited" ? "plugin-exited" : "timeout", "The driver stopped responding."));
+                    return;
+                }
+                var status = await entry.Client.GetStatusAsync().ConfigureAwait(false);
+                if (_entries.GetValueOrDefault(entry.PluginId) != entry) { return; }
                 if (status.IsSuccess)
                 {
                     var value = status.Value!;

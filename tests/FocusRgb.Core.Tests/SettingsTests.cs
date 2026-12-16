@@ -10,6 +10,33 @@ namespace FocusRgb.Core.Tests
         private static readonly string[] EffectNames = ["Aurora", "Aurora", "Screen Ambience", "Logarithmic Visualizer"];
         private static readonly string[] RuleOrder = ["programming", "movie", "music"];
 
+        [Theory]
+        [InlineData(15)]
+        [InlineData(30)]
+        [InlineData(60)]
+        public void Load_SetsFramePeriodAndRoundTrips_WhenFrameRateIsSupported(int fps)
+        {
+            var defaults = SettingsJson.LoadDefaults().Settings!;
+            Assert.Equal(30, defaults.Application!.LightingFrameRate);
+            var json = JsonNode.Parse(SettingsJson.Serialize(defaults))!;
+            json["application"]!["lightingFrameRate"] = fps;
+            var settings = SettingsJson.Load(json.ToJsonString()).Settings!;
+            Assert.Equal(8, settings.SchemaVersion);
+            Assert.Equal(1000d / fps, settings.Application!.LightingFramePeriod.TotalMilliseconds, 3);
+            Assert.Equal(fps, SettingsJson.Load(SettingsJson.Serialize(settings)).Settings!.Application!.LightingFrameRate);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(25)]
+        [InlineData(61)]
+        public void Load_RejectsFrameRate_WhenUnsupported(int fps)
+        {
+            var json = JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            json["application"]!["lightingFrameRate"] = fps;
+            Assert.Contains(SettingsJson.Load(json.ToJsonString()).Errors, error => error.Path == "application.lightingFrameRate");
+        }
+
         [Fact]
         public void LoadDefaults_LoadsAcceptanceMappings_WithNoProviderLayout()
         {

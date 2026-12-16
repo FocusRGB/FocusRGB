@@ -633,6 +633,7 @@ namespace FocusRgb.App.ViewModels
                         AdditionalProperties = _settings.Application!.Notification?.AdditionalProperties
                     },
                     IncludeBetaPlugins = IncludeBetaPlugins,
+                    LightingFrameRate = _settings.Application!.LightingFrameRate,
                     LightingSource = _builtInDraft ? "built-in" : "external",
                     SwitchingSpeed = SwitchingSpeed.Split(' ')[0].ToLowerInvariant(),
                     AdditionalProperties = _settings.Application!.AdditionalProperties

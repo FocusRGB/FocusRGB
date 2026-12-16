@@ -1,0 +1,234 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using FocusRgb.App.Plugins;
+using FocusRgb.Core.Configuration;
+using FocusRgb.Core.Coordination;
+using FocusRgb.Core.Protocol;
+using FocusRgb.Core.Rendering;
+using FocusRgb.Core.Selection;
+using FocusRgb.TestSupport;
+
+namespace FocusRgb.App.Tests
+{
+    public sealed class DriverRuntimeTests
+    {
+        private const string Physical = "mac:001122aabbcc";
+        private const string Second = "mac:001122aabbcd";
+        private readonly PluginRuntimeGateway _gateway = new([]);
+        private readonly ConcurrentQueue<string> _logs = new();
+        private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+        private async Task<PluginProcessClient> StartAsync(string id, params string[] args)
+        {
+            var launch = new PluginLaunchSpec
+            {
+                FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", id, .. args]
+            };
+            var started = await PluginProcessClient.StartAsync(launch, new PluginManifest
+            {
+                Id = id, ContractVersion = "1.5", Roles = ["driver"]
+            }, Token);
+            Assert.True(started.IsSuccess, started.ErrorMessage);
+            var client = started.Client!;
+            client.LogReceived += (_, line) => _logs.Enqueue(id + " " + line);
+            _gateway.Attach([PluginRuntimeEntry.Ok(id, client, started.Handshake!)]);
+            return client;
+        }
+
+        private static async Task WaitAsync(Func<bool> condition)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            while (!condition()) { await Task.Delay(10, timeout.Token); }
+        }
+
+        private void Publish(byte red = 1)
+        {
+            LedSample Sample(string id) => new(new(id, "main", "0"), 0, new(red, 2, 3));
+            _gateway.Publish([new(new("default", [Sample(Physical), Sample(Second), Sample("fake:a"), Sample("fake:b")]), null)]);
+        }
+
+        [Theory]
+        [InlineData("built-in")]
+        [InlineData("application")]
+        [InlineData("fallback")]
+        public async Task ApplyAsync_StreamsAndReleases_WhenNativeIsSelected(string mode)
+        {
+            await using var driver = await StartAsync("a", "--notify-driver");
+            await WaitAsync(() => _gateway.GetDevices("a")?[0].Online == true);
+            Assert.False(_gateway.GetDevices("a")![1].Online);
+            var binding = new BindingSettings
+            {
+                Id = "native", Plugin = "a", RenderingAuthority = "application",
+                DeviceScope = new() { Kind = "devices", DeviceIds = ["strip"] },
+                Layout = new() { ResourceId = "starter" }, Effect = new() { ResourceId = "warm-white" }
+            };
+            var setup = NativeSetupJson.Load(NativeSetupJson.Serialize(new()
+            {
+                SchemaVersion = 1, Origin = "user-applied", AppliedAt = DateTimeOffset.UtcNow, Bindings = [binding]
+            }));
+            var layouts = new NativeLayoutsDocument(1, [new("starter", "Desk", [
+                new(Physical, "main", [new("0")]), new("fake:a", "main", [new("0")])])]);
+            using var coordinator = new OutputCoordinator(_gateway, setup.NativeSetup!, layouts);
+            var settings = new SettingsDocument
+            {
+                Application = new() { LightingSource = mode == "built-in" ? "built-in" : "external" },
+                Profiles = [new()
+                {
+                    Id = "default", Bindings = mode == "application" ? [binding] :
+                        [new() { Id = "external", Plugin = "missing", RenderingAuthority = "provider" }],
+                    Fallback = [new() { Kind = "native-setup" }]
+                }]
+            };
+            var status = await coordinator.ApplyAsync(settings, new() { Mode = "manual", ManualProfile = "default" },
+                SelectionReason.Manual(), Token);
+            Assert.Empty(status.Pending);
+            Assert.Equal(mode == "fallback" ? "fallback" : "desired", status.Effective.Source);
+            await WaitAsync(() => _logs.Contains("a frame 2 strip FFD8A8"));
+            Assert.True(await coordinator.DeactivateAsync(Token));
+            await WaitAsync(() => _logs.Contains("a release"));
+            Assert.DoesNotContain(_logs, line => line.Contains("second", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task Publish_ReplacesPendingFrame_WhenDriverIsBusy()
+        {
+            await using var driver = await StartAsync("a", "--hold-until-status");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203"));
+            Publish(2);
+            Publish(3);
+            Assert.True((await driver.GetStatusAsync(Token)).IsSuccess);
+            await WaitAsync(() => _logs.Contains("a frame 2 strip 030203"));
+            Assert.True(await _gateway.ReleaseAsync());
+            Assert.DoesNotContain("a frame 2 strip 020203", _logs);
+        }
+
+        [Fact]
+        public async Task Publish_IsolatesTimeoutAndDropsPending_WhenOneDriverStalls()
+        {
+            await using var slow = await StartAsync("a", "--frame-delay-ms", "30000");
+            await using var healthy = await StartAsync("b", "--physical-id", Second);
+            await WaitAsync(() => _gateway.GetDevices("a") is not null && _gateway.GetDevices("b") is not null);
+            var start = Stopwatch.GetTimestamp();
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203") && _logs.Contains("b frame 1 strip 010203"));
+            Publish(2);
+            await WaitAsync(() => slow.Health == "unhealthy");
+            Assert.InRange(Stopwatch.GetElapsedTime(start).TotalMilliseconds, 450, 2500);
+            Publish(3);
+            await WaitAsync(() => _logs.Any(line => line.StartsWith("b frame", StringComparison.Ordinal)
+                && line.EndsWith("030203", StringComparison.Ordinal)));
+            Assert.Single(_logs, line => line.StartsWith("a frame", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task Publish_BlocksBothClaimsAndAutomaticTakeover_WhenPhysicalIdsConflict()
+        {
+            await using var first = await StartAsync("a", "--second-online");
+            await using var other = await StartAsync("b", "--second-online");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null && _gateway.GetDevices("b") is not null);
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 second 010203") && _logs.Contains("b frame 1 second 010203"));
+            await _gateway.DetachAsync("b");
+            Publish(2);
+            await WaitAsync(() => _logs.Contains("a frame 2 second 020203"));
+            Assert.DoesNotContain(_logs, line => line.Contains("strip", StringComparison.Ordinal));
+            _gateway.Approve("a");
+            _gateway.Publish([new(new("default", [new(new(Physical, "main", "0"), 0, new(1, 2, 3))]), null)]);
+            await WaitAsync(() => _logs.Contains("a frame 3 strip 010203"));
+        }
+
+        [Fact]
+        public async Task ReleaseAsync_BlocksTransfer_WhenDriverRefusesRelease()
+        {
+            await using var first = await StartAsync("a", "--reject-release");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203"));
+            Assert.False(await _gateway.ReleaseAsync());
+            await _gateway.DetachAsync("a");
+            await using var other = await StartAsync("b");
+            await WaitAsync(() => _gateway.GetDevices("b") is not null);
+            Publish();
+            Assert.False(await _gateway.ReleaseAsync());
+            Assert.DoesNotContain(_logs, message => message.StartsWith("b frame", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task Attach_RequiresRecoveryConsent_WhenProcessIsReplaced()
+        {
+            await using var first = await StartAsync("a");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203"));
+            await _gateway.DetachAsync("a");
+            using var coordinator = new OutputCoordinator(_gateway, NativeSetupJson.CreateDefault());
+            await coordinator.ReportAvailabilityAsync("a", false, cancellationToken: Token);
+            await using var replacement = await StartAsync("a");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            await coordinator.ReportAvailabilityAsync("a", true, cancellationToken: Token);
+            Publish(4);
+            Assert.True(await _gateway.ReleaseAsync());
+            Assert.DoesNotContain("a frame 1 strip 040203", _logs);
+            await coordinator.RespondToNotificationAsync("plugin-recovered:a", "accept", Token);
+            Publish(5);
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 050203"));
+        }
+
+        [Fact]
+        public async Task Attach_ResumesSameDeviceOnlyAfterApproval_WhenDriverExitedDuringFrame()
+        {
+            await using var first = await StartAsync("a", "--exit-on-frame");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            Publish();
+            await WaitAsync(() => first.Health == "exited");
+            Assert.Null(_gateway.GetDevices("a"));
+            await using var replacement = await StartAsync("a");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            Assert.False(_gateway.HasDrivers);
+            _gateway.Approve("a");
+            Publish(9);
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 090203"));
+            Assert.True(await _gateway.ReleaseAsync());
+        }
+
+        [Fact]
+        public async Task ReleaseAsync_RetainsClaimAndMarksInventoryStale_WhenControlCallsTimeOut()
+        {
+            await using var writer = await StartAsync("a", "--release-delay-ms", "30000");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203"));
+            await using var pending = await StartAsync("b", "--inventory-delay-ms", "30000");
+            var start = Stopwatch.GetTimestamp();
+            Assert.False(await _gateway.ReleaseAsync());
+            await WaitAsync(() => pending.Health == "unhealthy");
+            Assert.InRange(Stopwatch.GetElapsedTime(start).TotalSeconds, 4.8, 9);
+            Assert.Null(_gateway.GetDevices("b"));
+            Assert.Equal("unhealthy", writer.Health);
+        }
+
+        [Fact]
+        public async Task StartAsync_RejectsDriverCapabilities_WhenRoleIsMissing()
+        {
+            var launch = new PluginLaunchSpec
+            {
+                FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", "fake-output"]
+            };
+            var result = await PluginProcessClient.StartAsync(launch, FakePluginPackage.Manifest(), Token);
+            Assert.Equal("contract-incompatible", result.ErrorCode);
+        }
+
+        [Fact]
+        public void Valid_RejectsAmbiguousAndOversizedInventory_WhenZonesAccumulate()
+        {
+            var device = new DriverDevice("strip", Physical, "Desk", true, [new("main", 65536)]);
+            Assert.True(DriverRouter.Valid([device]));
+            Assert.False(DriverRouter.Valid([device, device with { DeviceId = "other" }]));
+            Assert.False(DriverRouter.Valid([device with { Zones = [new("a", 65536), new("b", 1)] }]));
+            Assert.False(DriverRouter.Valid([device with { PhysicalId = "mac:INVALID" }]));
+        }
+    }
+}

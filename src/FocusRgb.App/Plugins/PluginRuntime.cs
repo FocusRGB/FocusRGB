@@ -51,12 +51,8 @@ namespace FocusRgb.App.Plugins
             {
                 if (_disposed) return;
                 _disposed = true;
-                foreach (var client in Entries
-                    .Where(entry => entry.Client is not null)
-                    .Select(entry => entry.Client!))
-                {
-                    await DisposeWithoutThrowingAsync(client).ConfigureAwait(false);
-                }
+                await Task.WhenAll(Entries.Where(entry => entry.Client is not null)
+                    .Select(entry => DisposeWithoutThrowingAsync(entry.Client!))).ConfigureAwait(false);
             }
             finally
             {
