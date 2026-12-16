@@ -157,6 +157,7 @@ namespace FocusRgb.App.Plugins
                 }).ToList(),
                 ManifestUrl = RequireHttps(manifestAsset.DownloadUrl).AbsoluteUri,
                 ChecksumsUrl = RequireHttps(checksums.DownloadUrl).AbsoluteUri,
+                IsDriver = manifest.Roles!.Contains("driver"),
                 ContractVersion = manifest.ContractVersion!,
                 Resources = manifest.Resources!,
                 OperatingSystems = manifest.OperatingSystems!,
@@ -308,6 +309,7 @@ namespace FocusRgb.App.Plugins
         public IReadOnlyList<OfficialPluginAsset> PackageCandidates { get; init; } = [];
         public required string ManifestUrl { get; init; }
         public required string ChecksumsUrl { get; init; }
+        public bool IsDriver { get; init; }
         public required string ContractVersion { get; init; }
         public IReadOnlyList<string> Resources { get; init; } = [];
         public IReadOnlyList<string> OperatingSystems { get; init; } = [];

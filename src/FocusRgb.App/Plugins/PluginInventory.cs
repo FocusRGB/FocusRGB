@@ -24,13 +24,12 @@ namespace FocusRgb.App.Plugins
             IEnumerable<PluginRuntimeEntry> runtimeEntries)
         {
             var enabled = enabledPluginIds.ToHashSet(StringComparer.Ordinal);
-            var running = runtimeEntries.Where(entry => entry.IsRunning)
-                .Select(entry => entry.PluginId).ToHashSet(StringComparer.Ordinal);
+            var runtime = runtimeEntries.ToDictionary(entry => entry.PluginId, StringComparer.Ordinal);
             var official = ReadOfficialIds();
             if (!Directory.Exists(_packagesDirectory)) return [];
             return Directory.EnumerateDirectories(_packagesDirectory)
                 .Where(directory => !Path.GetFileName(directory).StartsWith('.'))
-                .Select(directory => CreateInfo(Path.GetFileName(directory), enabled, running, official))
+                .Select(directory => CreateInfo(Path.GetFileName(directory), enabled, runtime, official))
                 .OrderBy(plugin => plugin.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
@@ -77,22 +76,24 @@ namespace FocusRgb.App.Plugins
         private InstalledPluginInfo CreateInfo(
             string pluginId,
             HashSet<string> enabled,
-            HashSet<string> running,
+            Dictionary<string, PluginRuntimeEntry> runtime,
             HashSet<string> official)
         {
-            var package = PluginPackage.Load(_packagesDirectory, pluginId);
+            var package = PluginPackage.LoadDirectory(Path.Combine(_packagesDirectory, pluginId), pluginId, out var manifest);
+            var entry = runtime.GetValueOrDefault(pluginId);
             return new InstalledPluginInfo
             {
                 Id = pluginId,
                 DisplayName = DisplayNameFor(pluginId),
-                Version = package.Manifest?.Version,
-                Manifest = package.Manifest,
+                Version = manifest?.Version,
+                Manifest = manifest,
                 HasConfiguration = PluginConfigurationStore.TryReadSchema(
                     Path.Combine(_packagesDirectory, pluginId, PluginConfigurationStore.SchemaFileName),
                     out _, out _),
                 IsOfficial = official.Contains(pluginId),
                 IsEnabled = enabled.Contains(pluginId),
-                IsRunning = running.Contains(pluginId),
+                IsRunning = entry?.IsRunning == true,
+                RuntimeError = entry?.ErrorMessage ?? entry?.Client?.LastErrorCode,
                 Error = package.IsSuccess ? null : package.ErrorMessage
             };
         }
@@ -119,6 +120,7 @@ namespace FocusRgb.App.Plugins
         public required string DisplayName { get; init; }
         public string? Version { get; init; }
         public PluginManifest? Manifest { get; init; }
+        public string? RuntimeError { get; init; }
         public bool IsDriver => Manifest?.Roles?.Contains("driver") == true;
         public bool HasConfiguration { get; init; }
         public bool IsOfficial { get; init; }

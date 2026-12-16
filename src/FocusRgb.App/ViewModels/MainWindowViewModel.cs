@@ -77,6 +77,9 @@ namespace FocusRgb.App.ViewModels
             }
         }
         private bool _builtInDraft;
+        private int _lightingFrameRate = 30;
+        private string _nativeSetupStatus = "";
+        private string _deviceActionStatus = "";
         private string _switchingSpeed = "Normal (750 ms)";
         private bool _isApplicationSettingsDirty;
         private int _settingsSavePending;
@@ -151,6 +154,17 @@ namespace FocusRgb.App.ViewModels
         public bool HasNoOfficialPlugins => OfficialPlugins.Count == 0;
         public string OfficialPluginsEmptyMessage => _officialPluginCatalog.Count > 0 && HasNoOfficialPlugins
             ? "All official plugins are installed." : PluginsStatus;
+        public ObservableCollection<InstalledPluginItemViewModel> Drivers { get; } = [];
+        public bool HasNoDrivers => Drivers.Count == 0;
+        public string DeviceActionStatus
+        {
+            get => _deviceActionStatus;
+            private set => Set(ref _deviceActionStatus, value);
+        }
+
+        public bool ConflictsWithOfficial(string id) => _officialPluginCatalog.Any(item => item.Id == id)
+            || _installedPluginInventory.Any(item => item.Id == id && item.IsOfficial);
+
         public ObservableCollection<InstalledPluginItemViewModel> InstalledPlugins { get; } = [];
         public IReadOnlyList<string> CloseButtonBehaviors => CanMinimizeToTray
             ? ["Minimize to system tray", "Exit application"]
@@ -414,6 +428,13 @@ namespace FocusRgb.App.ViewModels
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LightingSource)));
         }
 
+        public IReadOnlyList<int> LightingFrameRates { get; } = [15, 30, 60];
+        public int LightingFrameRate
+        {
+            get => _lightingFrameRate;
+            set => SetApplicationSettingsDraft(ref _lightingFrameRate, value);
+        }
+
         public bool IsBuiltIn => _settings.Application!.LightingSource == "built-in";
 
         public IReadOnlyList<string> SwitchingSpeeds { get; } = ["Fast (300 ms)", "Normal (750 ms)", "Smooth (2000 ms)"];
@@ -586,6 +607,7 @@ namespace FocusRgb.App.ViewModels
 
         public async Task RespondToRecoveryAsync(
             bool accept,
+            string? pluginId = null,
             CancellationToken cancellationToken = default)
         {
             var status = _runtimeStatus;
@@ -594,7 +616,8 @@ namespace FocusRgb.App.ViewModels
             {
                 return;
             }
-            var notification = status.Notifications[0];
+            var notification = status.Notifications.FirstOrDefault(item => pluginId is null || item.PluginId == pluginId);
+            if (notification is null) { return; }
 
             await RunRuntimeCommandAsync(
                 () => _applicationState.RespondToNotificationAsync(
@@ -606,6 +629,69 @@ namespace FocusRgb.App.ViewModels
 
         public void NotifyWindowHidden() =>
             RuntimeStatusMessage = "FocusRGB is still running in the system tray.";
+
+        public string NativeSetupStatus
+        {
+            get => _nativeSetupStatus;
+            private set => Set(ref _nativeSetupStatus, value);
+        }
+
+        public async Task ApplyNativeSetupAsync(CancellationToken cancellationToken = default)
+        {
+            if (_applicationState is null || !IsBuiltIn || !BeginSettingsSave()) { return; }
+            try
+            {
+                if (IsApplicationSettingsDirty || IsProfileDirty || LayoutEditor.IsDirty || !LayoutEditor.CanEdit)
+                {
+                    NativeSetupStatus = "Save or cancel edits before applying native setup.";
+                    return;
+                }
+                var id = _runtimeStatus?.Desired.ProfileId ?? SelectedProfile.Id;
+                var choice = _settings.Profiles!.Single(profile => profile.Id == id).BuiltIn ?? BuiltInSelection.Default;
+                var layout = _layouts.Layouts.FirstOrDefault(item => item.Id == choice.LayoutId);
+                var effect = OfflineRenderer.Presets.FirstOrDefault(item => item.Id == choice.EffectId);
+                if (layout is null || effect is null)
+                {
+                    NativeSetupStatus = "Choose an available built-in effect and layout in Profiles.";
+                    return;
+                }
+
+                var bindings = new List<BindingSettings>();
+                foreach (var driver in Drivers)
+                {
+                    var prefix = driver.Id + "/";
+                    var ids = layout.Strips.Where(strip => !strip.Excluded && strip.Placement is not null)
+                        .Select(strip => strip.DeviceId).Distinct(StringComparer.Ordinal)
+                        .Where(key => key.StartsWith(prefix, StringComparison.Ordinal)
+                            || driver.Devices.Any(device => device.PhysicalId == key))
+                        .Select(key => key.StartsWith(prefix, StringComparison.Ordinal) ? key[prefix.Length..] : key)
+                        .ToList();
+                    if (ids.Count == 0) { continue; }
+                    bindings.Add(new BindingSettings
+                    {
+                        Id = driver.Id, Plugin = driver.Id, RenderingAuthority = "application",
+                        DeviceScope = new() { Kind = "devices", DeviceIds = ids },
+                        Effect = new() { ResourceId = effect.Id, DisplayName = effect.Name },
+                        Layout = new() { ResourceId = layout.Id, DisplayName = layout.Name }
+                    });
+                }
+                if (bindings.Count == 0)
+                {
+                    NativeSetupStatus = "Place and enable a driver device in the active profile's layout first.";
+                    return;
+                }
+                var result = await _applicationState.ApplyNativeSetupAsync(new NativeSetupDocument
+                {
+                    SchemaVersion = 1, Origin = "user-applied", AppliedAt = DateTimeOffset.UtcNow, Bindings = bindings
+                }, id, _settingsRevision, cancellationToken);
+                NativeSetupStatus = result.Error?.Message ?? result.Warning?.Message
+                    ?? $"Saved {effect.Name} with {layout.Name} for native fallback.";
+            }
+            finally
+            {
+                EndSettingsSave();
+            }
+        }
 
         public async Task<bool> SaveApplicationSettingsAsync(CancellationToken cancellationToken = default)
         {
@@ -633,7 +719,7 @@ namespace FocusRgb.App.ViewModels
                         AdditionalProperties = _settings.Application!.Notification?.AdditionalProperties
                     },
                     IncludeBetaPlugins = IncludeBetaPlugins,
-                    LightingFrameRate = _settings.Application!.LightingFrameRate,
+                    LightingFrameRate = LightingFrameRate,
                     LightingSource = _builtInDraft ? "built-in" : "external",
                     SwitchingSpeed = SwitchingSpeed.Split(' ')[0].ToLowerInvariant(),
                     AdditionalProperties = _settings.Application!.AdditionalProperties
@@ -747,7 +833,7 @@ namespace FocusRgb.App.ViewModels
             OfficialPlugins.Clear();
             foreach (var item in _officialPluginCatalog)
             {
-                if (!_installedPluginInventory.Any(plugin => plugin.Id == item.Id))
+                if (!item.IsDriver && !_installedPluginInventory.Any(plugin => plugin.Id == item.Id))
                 {
                     OfficialPlugins.Add(new OfficialPluginItemViewModel(item, _isPluginCached(item)));
                 }
@@ -755,12 +841,34 @@ namespace FocusRgb.App.ViewModels
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasNoOfficialPlugins)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OfficialPluginsEmptyMessage)));
             InstalledPlugins.Clear();
-            foreach (var plugin in _installedPluginInventory)
+            foreach (var plugin in _installedPluginInventory.Where(item => !item.IsDriver))
+            {
                 InstalledPlugins.Add(new InstalledPluginItemViewModel(plugin,
-                    _officialPluginCatalog.FirstOrDefault(item => item.Id == plugin.Id)));
+                    _officialPluginCatalog.FirstOrDefault(item => item.Id == plugin.Id && !item.IsDriver)));
+            }
+            RefreshDrivers();
         }
 
-        public void ReportPluginAction(string message) => PluginsStatus = message;
+        private void RefreshDrivers()
+        {
+            Drivers.Clear();
+            foreach (var plugin in _installedPluginInventory.Where(item => item.IsDriver))
+            {
+                Drivers.Add(new InstalledPluginItemViewModel(plugin)
+                {
+                    Devices = plugin.IsRunning ? (_pluginGateway as PluginRuntimeGateway)?.GetDevices(plugin.Id) ?? [] : [],
+                    NeedsRecovery = _runtimeStatus?.Notifications.Any(item => item.PluginId == plugin.Id) == true
+                });
+            }
+            PropertyChanged?.Invoke(this, new(nameof(HasNoDrivers)));
+            LayoutEditor.SetDrivers(Drivers);
+        }
+
+        public void ReportPluginAction(string message, bool driver = false)
+        {
+            if (driver) { DeviceActionStatus = message; }
+            else { PluginsStatus = message; }
+        }
 
         public bool BeginPluginAction()
         {
@@ -1548,6 +1656,10 @@ namespace FocusRgb.App.ViewModels
                 canMinimizeToTray,
                 snapshot.NativeLayouts);
             var notify = dispatch ?? (action => action());
+            if (pluginGateway is PluginRuntimeGateway runtime)
+            {
+                runtime.InventoryChanged += (_, _) => notify(viewModel.RefreshDrivers);
+            }
             stateService.SnapshotChanged += (_, changed) => notify(() => viewModel.ApplyApplicationSnapshot(changed));
             viewModel.IsManual = current.SelectionState.Mode == "manual";
             var selectedId = viewModel.IsManual
@@ -1670,6 +1782,10 @@ namespace FocusRgb.App.ViewModels
             }
             _selectionReason = snapshot.SelectionReason;
             _runtimeStatus = snapshot.RuntimeStatus;
+            if (Drivers.Any(driver => driver.NeedsRecovery != _runtimeStatus.Notifications.Any(item => item.PluginId == driver.Id)))
+            {
+                RefreshDrivers();
+            }
             _isManual = snapshot.RuntimeStatus.Mode == "manual";
             var selected = Profiles.FirstOrDefault(profile => profile.Id == snapshot.RuntimeStatus.Desired.ProfileId);
             if (selected is not null) _selectedProfile = selected;
@@ -2174,6 +2290,7 @@ namespace FocusRgb.App.ViewModels
         {
             _loadingApplicationSettings = true;
             var application = _settings.Application!;
+            LightingFrameRate = application.LightingFrameRate;
             LightingSource = LightingSources[IsBuiltIn ? 1 : 0];
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsBuiltIn)));
             CloseButtonBehavior = CanMinimizeToTray

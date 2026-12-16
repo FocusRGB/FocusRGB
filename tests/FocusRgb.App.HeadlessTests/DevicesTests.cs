@@ -1,0 +1,192 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using FocusRgb.App.Plugins;
+using FocusRgb.App.ViewModels;
+using FocusRgb.Core.Configuration;
+using FocusRgb.Core.Coordination;
+using FocusRgb.Core.Persistence;
+using FocusRgb.Core.Protocol;
+using FocusRgb.TestSupport;
+
+namespace FocusRgb.App.HeadlessTests
+{
+    public sealed class DevicesTests
+    {
+        private static InstalledPluginInfo Driver => new()
+        {
+            Id = "driver-test", DisplayName = "Test lights", IsRunning = true, IsEnabled = true,
+            HasConfiguration = true, Manifest = new PluginManifest { Id = "driver-test", Roles = ["driver"], ContractVersion = "1.5" }
+        };
+
+        [AvaloniaFact]
+        public void Devices_ShowsOnlyDriversWithConfiguration_WhenPluginsAreMixed()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            model.SetInstalledPlugins([Driver, new() { Id = "regular", DisplayName = "Regular" }]);
+            Assert.Equal("regular", Assert.Single(model.InstalledPlugins).Id);
+            var driver = Assert.Single(model.Drivers);
+            Assert.True(driver.CanDisable);
+            var window = new MainWindow(model);
+            var tab = window.FindControl<TabItem>("DevicesTab")!;
+            Assert.True(tab.IsEnabled);
+            tab.IsSelected = true;
+            window.Show();
+            try
+            {
+                var buttons = window.GetLogicalDescendants().OfType<Button>()
+                    .Where(button => button.CommandParameter == driver).ToList();
+                Assert.Contains(buttons, button => Equals(button.Content, "Configure") && button.IsEnabled);
+                Assert.Contains(buttons, button => Equals(button.Content, "Disable") && button.IsVisible);
+                Assert.DoesNotContain(buttons, button => Equals(button.Content, "Uninstall"));
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public async Task RespondToRecovery_LeavesOtherRequestsPending_WhenDriverIsSecond()
+        {
+            using var temp = new TempDirectory(nameof(DevicesTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var gateway = new PluginRuntimeGateway([]);
+            using var coordinator = new OutputCoordinator(gateway, startup.NativeSetup, startup.NativeLayouts);
+            var initial = await coordinator.ApplyAsync(startup.Settings, startup.State, startup.Desired.Reason, token);
+            var model = MainWindowViewModel.CreatePersistent(startup, store, outputCoordinator: coordinator,
+                runtimeStatus: initial, pluginGateway: gateway);
+            model.SetInstalledPlugins([Driver]);
+            foreach (var id in new[] { "other", Driver.Id })
+            {
+                await coordinator.ReportAvailabilityAsync(id, false, token);
+                await coordinator.ReportAvailabilityAsync(id, true, token);
+            }
+            Assert.True(Assert.Single(model.Drivers).NeedsRecovery);
+            await model.RespondToRecoveryAsync(false, Driver.Id, token);
+            Assert.False(Assert.Single(model.Drivers).NeedsRecovery);
+            Assert.Equal("other", Assert.Single(coordinator.CurrentStatus!.Notifications).PluginId);
+        }
+
+        [AvaloniaFact]
+        public async Task LightingFrameRate_SavesAndCancels_WhenEditingSettings()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var picker = window.FindControl<ComboBox>("LightingFrameRatePicker")!;
+                Assert.Equal(30, picker.SelectedItem);
+                Assert.Equal([15, 30, 60], model.LightingFrameRates);
+                picker.SelectedIndex = 2;
+                Assert.Equal(60, model.LightingFrameRate);
+                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                picker.SelectedIndex = 0;
+                Assert.Equal(15, model.LightingFrameRate);
+                model.CancelApplicationSettings();
+                Assert.Equal(60, picker.SelectedItem);
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
+        public async Task ApplyNativeSetup_WritesOnlyOnClick_WhenDriverZoneIsPlaced()
+        {
+            using var temp = new TempDirectory(nameof(DevicesTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var path = Path.Combine(temp.Path, LocalStateStore.NativeSetupFileName);
+            var original = await File.ReadAllTextAsync(path, token);
+            var gateway = new PluginRuntimeGateway([]);
+            using var coordinator = new OutputCoordinator(gateway, startup.NativeSetup, startup.NativeLayouts);
+            var initial = await coordinator.ApplyAsync(startup.Settings, startup.State, startup.Desired.Reason, token);
+            var model = MainWindowViewModel.CreatePersistent(startup, store, outputCoordinator: coordinator,
+                runtimeStatus: initial, pluginGateway: gateway, dispatch: action => Dispatcher.UIThread.Post(action));
+            model.SetInstalledPlugins([Driver]);
+            var started = await PluginProcessClient.StartAsync(new PluginLaunchSpec
+            {
+                FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", Driver.Id, "--notify-driver"]
+            }, Driver.Manifest!, token);
+            Assert.True(started.IsSuccess, started.ErrorMessage);
+            await using var client = started.Client!;
+            var frame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            client.LogReceived += (_, message) =>
+            {
+                if (message.StartsWith("frame ", StringComparison.Ordinal)) { frame.TrySetResult(); }
+            };
+            gateway.Attach([PluginRuntimeEntry.Ok(Driver.Id, client, started.Handshake!)]);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            while (model.Drivers[0].Devices.Count == 0) { await Task.Delay(10, timeout.Token); }
+            var summary = model.Drivers[0].DeviceSummary;
+            Assert.Contains("Desk (Online)", summary);
+            Assert.Contains("Second (Offline)", summary);
+            Assert.Contains("main (1 LED)", summary);
+            model.LightingSource = "FocusRGB Built-in";
+            model.LightingFrameRate = 60;
+            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            var editor = model.LayoutEditor;
+            Assert.Equal(3, editor.PlacedDevices.Length);
+            Assert.Equal(2, editor.UnplacedDevices.Length);
+            editor.AddOrEnable(editor.UnplacedDevices.Single(item => item.Label == "Desk / main"));
+            Assert.True(editor.IsDirty);
+            await model.ApplyNativeSetupAsync(token);
+            Assert.Equal(original, await File.ReadAllTextAsync(path, token));
+            await editor.SaveAsync();
+            Assert.False(editor.IsDirty);
+            await frame.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            Assert.Equal(original, await File.ReadAllTextAsync(path, token));
+            var window = new MainWindow(model);
+            window.FindControl<TabItem>("DevicesTab")!.IsSelected = true;
+            window.Show();
+            try
+            {
+                var button = window.FindControl<Button>("ApplyNativeSetupButton")!;
+                Assert.True(button.IsEffectivelyVisible);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                while (model.IsSettingsSavePending) { await Task.Delay(10, timeout.Token); }
+                Assert.StartsWith("Saved", model.NativeSetupStatus);
+                var saved = NativeSetupJson.Load(await File.ReadAllTextAsync(path, token)).NativeSetup!;
+                Assert.Equal("user-applied", saved.Origin);
+                Assert.NotNull(saved.AppliedAt);
+                var binding = Assert.Single(saved.Bindings!);
+                Assert.Equal(Driver.Id, binding.Plugin);
+                Assert.Equal("application", binding.RenderingAuthority);
+                Assert.Equal(["strip"], binding.DeviceScope!.DeviceIds);
+                Assert.Equal("starter", binding.Layout!.ResourceId);
+                Assert.Equal("warm-white", binding.Effect!.ResourceId);
+                model.LightingSource = model.LightingSources[0];
+                Assert.True(await model.SaveApplicationSettingsAsync(token));
+                Assert.Equal("fallback", coordinator.CurrentStatus!.Effective.Source);
+                Assert.Empty(coordinator.CurrentStatus.Pending);
+                await gateway.DetachAsync(Driver.Id);
+                while (model.Drivers[0].Devices.Count != 0) { await Task.Delay(10, timeout.Token); }
+                Assert.False(editor.IsDirty);
+                Assert.Contains(editor.PlacedDevices, item => item.Label.Contains("offline", StringComparison.Ordinal));
+                model.SetInstalledPlugins([]);
+                Assert.False(editor.IsDirty);
+                Assert.Contains(editor.PlacedDevices, item => item.Label.Contains("offline", StringComparison.Ordinal));
+                var reload = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+                Assert.Equal(60, reload.Settings.Application!.LightingFrameRate);
+                Assert.Contains(reload.NativeLayouts.Layouts[0].Strips,
+                    strip => strip.DeviceId == "driver-test/strip" && strip.Placement is not null);
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+    }
+}

@@ -10,6 +10,12 @@ namespace FocusRgb.App.Plugins
     {
         private readonly DriverRouter _drivers = new();
 
+        public event EventHandler? InventoryChanged
+        {
+            add => _drivers.InventoryChanged += value;
+            remove => _drivers.InventoryChanged -= value;
+        }
+
         public bool HasDrivers => _drivers.HasDrivers;
         public DriverDevice[]? GetDevices(string pluginId) => _drivers.Inventory(pluginId);
         public void Publish(IReadOnlyList<NativeFrame> frames) => _drivers.Publish(frames);

@@ -17,6 +17,7 @@ namespace FocusRgb.App
         private static readonly IBrush BackgroundBrush = Brush.Parse("#101722");
         private static readonly IBrush LabelBackground = Brush.Parse("#CC0B1220");
         private readonly Dictionary<string, FormattedText> _labels = [];
+        private LayoutDeviceViewModel[]? _labelDevices;
         private readonly List<Rect> _labelBounds = [];
         private static readonly Pen GridPen = new(Brush.Parse("#4064758A"), 0.75);
         private static readonly Pen FramePen = new(Brush.Parse("#99A0AEC0"));
@@ -185,6 +186,11 @@ namespace FocusRgb.App
                 }
             }
             context.DrawRectangle(null, FramePen, new Rect(origin, new Size(unit, unit)));
+            if (_labelDevices != editor.Devices)
+            {
+                _labels.Clear();
+                _labelDevices = editor.Devices;
+            }
             _labelBounds.Clear();
             _groupBounds.Clear();
             foreach (var index in VisibleStrips(editor).OrderBy(i => i == editor.Index))

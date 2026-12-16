@@ -14,6 +14,8 @@ namespace FocusRgb.App.Plugins
         private readonly HashSet<string> _conflicts = [];
         private readonly HashSet<string> _seen = [];
 
+        public event EventHandler? InventoryChanged;
+
         public bool HasDrivers
         {
             get { lock (_gate) { return _sessions.Values.Any(CanWrite); } }
@@ -111,7 +113,7 @@ namespace FocusRgb.App.Plugins
                         continue;
                     }
                     session.Refreshing = false;
-                    if (devices is null || !Valid(devices) || session.Client.Health != "healthy") { return; }
+                    if (devices is null || !Valid(devices) || session.Client.Health != "healthy") { break; }
                     session.Devices = devices;
                     session.Stale = false;
                     foreach (var device in devices)
@@ -122,9 +124,10 @@ namespace FocusRgb.App.Plugins
                             _conflicts.Add(device.PhysicalId);
                         }
                     }
-                    return;
+                    break;
                 }
             }
+            InventoryChanged?.Invoke(this, EventArgs.Empty);
         }
 
         internal static bool Valid(DriverDevice[] devices)
@@ -232,12 +235,14 @@ namespace FocusRgb.App.Plugins
                             session.Pending = null;
                             break;
                         }
+                        if (outcomes!.All(item => item.Outcome == "accepted")) { continue; }
                         foreach (var item in outcomes!.Where(item => item.Outcome != "accepted"))
                         {
                             session.Devices = session.Devices.Select(device => device.DeviceId == item.DeviceId
                                 ? device with { Online = false } : device).ToArray();
                         }
                     }
+                    InventoryChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
         }
@@ -390,8 +395,10 @@ namespace FocusRgb.App.Plugins
             await BeginRelease(session).ConfigureAwait(false);
             lock (_gate)
             {
-                if (_sessions.GetValueOrDefault(session.Id) == session) { _sessions.Remove(session.Id); }
+                if (_sessions.GetValueOrDefault(session.Id) != session) { return; }
+                _sessions.Remove(session.Id);
             }
+            InventoryChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 }

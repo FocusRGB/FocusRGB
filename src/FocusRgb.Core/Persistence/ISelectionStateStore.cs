@@ -5,6 +5,12 @@ namespace FocusRgb.Core.Persistence
     /// <summary>Persists the application documents owned by the shared command service.</summary>
     public interface IApplicationStateStore : ISelectionStateStore
     {
+        Task<SaveResult> SaveNativeSetupAsync(NativeSetupDocument nativeSetup, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SaveResult.Fail(new PersistenceError
+            {
+                FileName = LocalStateStore.NativeSetupFileName, Message = "Native setup storage unavailable."
+            }));
+
         Task<SaveResult> SaveLayoutsAsync(NativeLayoutsDocument layouts, CancellationToken cancellationToken = default) =>
             Task.FromResult(SaveResult.Fail(new PersistenceError
             {

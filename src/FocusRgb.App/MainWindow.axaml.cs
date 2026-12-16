@@ -443,9 +443,7 @@ namespace FocusRgb.App
                 return;
             }
             var manifest = inspected.Manifest!;
-            var collision = ViewModel.OfficialPlugins.Any(plugin => plugin.Id == manifest.Id)
-                || ViewModel.InstalledPlugins.Any(plugin =>
-                    plugin.Id == manifest.Id && plugin.Plugin.IsOfficial);
+            var collision = ViewModel.ConflictsWithOfficial(manifest.Id!);
             var resources = manifest.Resources!.Count == 0
                 ? "Resources: none declared"
                 : $"Resources: {string.Join(", ", manifest.Resources)}";
@@ -475,7 +473,7 @@ namespace FocusRgb.App
                 var loaded = await Task.Run(() => app.LoadPluginConfiguration(item.Id));
                 if (!loaded.IsSuccess)
                 {
-                    ViewModel.ReportPluginAction(loaded.Error ?? "The plugin settings could not be loaded.");
+                    ViewModel.ReportPluginAction(loaded.Error ?? "The plugin settings could not be loaded.", item.Plugin.IsDriver);
                     return;
                 }
                 var window = new PluginSettingsWindow(
@@ -483,11 +481,11 @@ namespace FocusRgb.App
                 var values = await window.ShowDialog<IReadOnlyDictionary<string, System.Text.Json.JsonElement>?>(this);
                 if (values is null) return;
                 var result = await app.SavePluginConfigurationAsync(item.Id, loaded.Schema!, values);
-                ViewModel.ReportPluginAction(result.Message);
+                ViewModel.ReportPluginAction(result.Message, item.Plugin.IsDriver);
             }
             catch (Exception exception)
             {
-                ViewModel.ReportPluginAction($"Could not configure the plugin: {exception.Message}");
+                ViewModel.ReportPluginAction($"Could not configure the plugin: {exception.Message}", item.Plugin.IsDriver);
             }
             finally
             {
@@ -502,11 +500,11 @@ namespace FocusRgb.App
             try
             {
                 var result = await app.SetPluginEnabledAsync(item.Id, enabled);
-                ViewModel.ReportPluginAction(result.Message);
+                ViewModel.ReportPluginAction(result.Message, item.Plugin.IsDriver);
             }
             catch (Exception exception)
             {
-                ViewModel.ReportPluginAction($"Could not change the plugin: {exception.Message}");
+                ViewModel.ReportPluginAction($"Could not change the plugin: {exception.Message}", item.Plugin.IsDriver);
             }
             finally
             {
@@ -633,11 +631,16 @@ namespace FocusRgb.App
             if (ViewModel.IsManual) await RunUiActionAsync(() => ViewModel.SetModeAsync(manual: false));
         }
 
+        private async void ApplyNativeSetup_OnClick(object? sender, RoutedEventArgs e) =>
+            await RunUiActionAsync(() => ViewModel.ApplyNativeSetupAsync());
+
         private async void AcceptRecovery_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.RespondToRecoveryAsync(accept: true));
+            await RunUiActionAsync(() => ViewModel.RespondToRecoveryAsync(accept: true,
+                pluginId: ((sender as Button)?.CommandParameter as InstalledPluginItemViewModel)?.Id));
 
         private async void DeclineRecovery_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.RespondToRecoveryAsync(accept: false));
+            await RunUiActionAsync(() => ViewModel.RespondToRecoveryAsync(accept: false,
+                pluginId: ((sender as Button)?.CommandParameter as InstalledPluginItemViewModel)?.Id));
 
         private async void SaveProfile_OnClick(object? sender, RoutedEventArgs e) =>
             await RunUiActionAsync(() => ViewModel.SaveProfileAsync());
