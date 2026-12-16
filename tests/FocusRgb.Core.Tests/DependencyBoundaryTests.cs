@@ -71,8 +71,8 @@ namespace FocusRgb.Core.Tests
         }
 
         [Fact]
-        public void HostContractVersion_MatchesSupported14Baseline() =>
-            Assert.Equal("1.4", ContractVersion.Current);
+        public void HostContractVersion_MatchesSupported15Baseline() =>
+            Assert.Equal("1.5", ContractVersion.Current);
 
         [Theory]
         [InlineData("plugin-manifest.schema.json")]
@@ -103,10 +103,7 @@ namespace FocusRgb.Core.Tests
                 .Select(field => (string)field.GetRawConstantValue()!)
                 .ToHashSet(StringComparer.Ordinal);
 
-            // The spec precedes host routing in Slice 21.
-            Assert.Equal(["driver/devices/list", "driver/frame", "driver/release", "driver/statusChanged"],
-                schemaMethods.Except(contractMethods).Order(StringComparer.Ordinal));
-            Assert.True(contractMethods.IsSubsetOf(schemaMethods));
+            Assert.True(contractMethods.SetEquals(schemaMethods));
         }
 
         public static TheoryData<Type, string> ProtocolShapes() => new()
@@ -131,6 +128,17 @@ namespace FocusRgb.Core.Tests
             { typeof(BindingReleaseResult), "bindingReleaseResult" },
             { typeof(PluginDeactivateResult), "pluginDeactivateResult" },
             { typeof(CancelParameters), "cancelParameters" },
+            { typeof(DriverDevicesListResult), "driverDevicesListResult" },
+            { typeof(DriverDevice), "driverDevice" },
+            { typeof(DriverZone), "driverZone" },
+            { typeof(DriverFrameParameters), "driverFrameParameters" },
+            { typeof(DriverFrameDevice), "driverFrameDevice" },
+            { typeof(DriverFrameZone), "driverFrameZone" },
+            { typeof(DriverReleaseParameters), "driverReleaseParameters" },
+            { typeof(DriverResult), "driverFrameResult" },
+            { typeof(DriverResult), "driverReleaseResult" },
+            { typeof(DriverOutcome), "driverFrameOutcome" },
+            { typeof(DriverOutcome), "driverReleaseOutcome" },
         };
 
         [Theory]
@@ -251,7 +259,7 @@ namespace FocusRgb.Core.Tests
         private static string ExpectedSchemaType(Type type)
         {
             type = Nullable.GetUnderlyingType(type) ?? type;
-            if (type == typeof(string)) return "string";
+            if (type == typeof(string) || type == typeof(byte[])) { return "string"; }
             if (type == typeof(bool)) return "boolean";
             if (type == typeof(long) || type == typeof(int)) return "integer";
             if (type == typeof(double)) return "number";
@@ -268,7 +276,19 @@ namespace FocusRgb.Core.Tests
         private static string SchemaType(JsonElement schema)
         {
             if (schema.TryGetProperty("$ref", out var reference))
-                return "ref:" + reference.GetString()!.Split('/')[^1];
+            {
+                return reference.GetString()!.Split('/')[^1] switch
+                {
+                    "driverId" => "string",
+                    "driverFrameOutcome" or "driverReleaseOutcome" => "ref:driverOutcome",
+                    var name => "ref:" + name
+                };
+            }
+            if (schema.TryGetProperty("enum", out var values)
+                && values.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String))
+            {
+                return "string";
+            }
             var type = schema.GetProperty("type").GetString()!;
             if (type == "array") return "array:" + SchemaType(schema.GetProperty("items"));
             return schema.TryGetProperty("format", out var format) ? type + ":" + format.GetString() : type;

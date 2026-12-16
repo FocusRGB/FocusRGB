@@ -137,12 +137,17 @@ namespace FocusRgb.App.Plugins
                 return "Operating systems must be unique supported values.";
             if (!ValidList(manifest.Architectures, ["x64", "arm64"]))
                 return "Architectures must be unique supported values.";
-            if (!ValidList(manifest.Roles, ["detector", "discovery", "integration", "output", "effect"]))
+            if (!ValidList(manifest.Roles, ["detector", "discovery", "integration", "output", "effect", "driver"]))
                 return "Roles must be unique supported values.";
             if (manifest.Resources is null
                 || manifest.Resources.Count != manifest.Resources.Distinct(StringComparer.Ordinal).Count()
-                || manifest.Resources.Any(resource => resource is not ("process.read" or "process.start" or "filesystem.read")))
+                || manifest.Resources.Any(resource => resource is not ("process.read" or "process.start" or "filesystem.read" or "network.lan")))
                 return "Resources must be unique supported values.";
+            if (manifest.ContractVersion != "1.5"
+                && (manifest.Roles!.Contains("driver") || manifest.Resources.Contains("network.lan")))
+            {
+                return "Drivers and LAN access require protocol 1.5.";
+            }
             if (string.IsNullOrWhiteSpace(manifest.License)) return "License is required.";
             if (manifest.Source is not null
                 && (!Uri.TryCreate(manifest.Source, UriKind.Absolute, out var source)

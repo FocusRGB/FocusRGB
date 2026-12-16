@@ -119,6 +119,7 @@ namespace FocusRgb.App.Plugins
         public required string DisplayName { get; init; }
         public string? Version { get; init; }
         public PluginManifest? Manifest { get; init; }
+        public bool IsDriver => Manifest?.Roles?.Contains("driver") == true;
         public bool HasConfiguration { get; init; }
         public bool IsOfficial { get; init; }
         public bool IsEnabled { get; init; }
