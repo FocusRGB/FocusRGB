@@ -116,7 +116,7 @@ namespace FocusRgb.App.Tests
                     Assert.Equal("manual", status.GetProperty("selectionState").GetProperty("mode").GetString());
                     return;
                 }
-                catch (InvalidOperationException) when (!deadline.IsCancellationRequested)
+                catch (Exception ex) when (!deadline.IsCancellationRequested && ex is InvalidOperationException or IOException)
                 {
                     await Task.Delay(100, deadline.Token);
                 }
