@@ -318,7 +318,7 @@ namespace FocusRgb.App
                     menu.Items.Add(new Separator());
                 }
                 Add("Reset Device in Layout", editor.ResetSelected);
-                Add("Reverse", editor.Reverse);
+                Add("Reverse", editor.Reverse, editor.CanReverse);
                 Add(editor.Hidden ? "Show on canvas" : "Hide on canvas", editor.ToggleHidden, editor.CanHide);
                 Add(editor.Enabled ? "Disable" : "Enable", editor.ToggleEnabled);
                 Add("Remove from canvas", editor.RemoveFromCanvas);

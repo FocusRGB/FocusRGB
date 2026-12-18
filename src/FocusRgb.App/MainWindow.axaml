@@ -373,7 +373,7 @@
                   <CheckBox x:Name="EnableStrip" Content="Enabled" IsChecked="{Binding Enabled, Mode=OneWay}" Command="{Binding ToggleEnabled}" />
                   <CheckBox x:Name="HideStrip" Content="Hide on canvas" IsEnabled="{Binding CanHide}"
                             IsChecked="{Binding Hidden, Mode=OneWay}" Command="{Binding ToggleHidden}" />
-                  <CheckBox x:Name="ReverseStrip" Content="Reverse" IsChecked="{Binding Reversed, Mode=OneWay}" Command="{Binding Reverse}" />
+                  <CheckBox x:Name="ReverseStrip" Content="Reverse" IsEnabled="{Binding CanReverse}" IsChecked="{Binding Reversed, Mode=OneWay}" Command="{Binding Reverse}" />
                 </StackPanel>
                 <StackPanel IsEnabled="{Binding CanTransform}" Spacing="4">
                   <TextBlock Text="{Binding Position, StringFormat='Position  {0}'}" />

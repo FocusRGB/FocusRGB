@@ -189,6 +189,7 @@ namespace FocusRgb.App.ViewModels
         public bool Hidden => _hidden.Contains(_index);
         internal bool IsHidden(int index) => _hidden.Contains(index);
         public bool CanTransform => CanHide && !Hidden;
+        public bool CanReverse => CanEdit && IsPlaced && Current is { Leds.Length: > 0 } strip && strip.Leds[0].Position is null;
         public bool Reversed => IsPlaced && Current?.Reversed == true;
         public string Position => Current?.Placement is { } p
             ? $"{CanvasGrid.Pixel(p.X, GridSize):0}, {CanvasGrid.Pixel(p.Y, GridSize):0}" : "";
@@ -819,10 +820,13 @@ namespace FocusRgb.App.ViewModels
 
         public void Reverse()
         {
-            if (Current is { Placement: not null } strip)
+            if (!CanReverse)
             {
-                Replace(strip with { Reversed = !strip.Reversed });
+                return;
             }
+
+            var strip = Current!;
+            Replace(strip with { Reversed = !strip.Reversed });
         }
 
         public void Transform(double dx = 0, double dy = 0, double angle = 0)

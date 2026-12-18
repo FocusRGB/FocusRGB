@@ -8,6 +8,27 @@ namespace FocusRgb.App.Tests
 {
     public sealed class LayoutEditorTests
     {
+        [Fact]
+        public void Reverse_OnlyTogglesLinearStrips_WhenSwitchingBetweenDevices()
+        {
+            var starter = NativeLayoutsDocument.CreateDefault().Layouts[0];
+            var panel = starter.Strips[0] with { Leds = [new("a", new(0, 0)), new("b", new(1, 1))] };
+            var layout = starter with { Strips = [panel, starter.Strips[1]] };
+            var editor = new LayoutEditorViewModel(new(1, [layout]), BuiltInSelection.Default, null, _ => { });
+
+            Assert.True(editor.IsPlaced);
+            Assert.False(editor.CanReverse);
+            editor.Reverse();
+            Assert.Same(panel, editor.Current);
+
+            editor.Index = 1;
+            Assert.True(editor.CanReverse);
+            editor.Reverse();
+            Assert.True(editor.Reversed);
+            editor.Reverse();
+            Assert.False(editor.Reversed);
+        }
+
         [Theory]
         [InlineData(64, 1)]
         [InlineData(256, 1)]
