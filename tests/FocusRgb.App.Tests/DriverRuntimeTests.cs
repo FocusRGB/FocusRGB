@@ -232,6 +232,22 @@ namespace FocusRgb.App.Tests
         }
 
         [Fact]
+        public async Task StartAsync_RejectsUsbHid_WhenDriverUsesContract15()
+        {
+            var launch = new PluginLaunchSpec
+            {
+                FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", "fake-output"]
+            };
+            var manifest = new PluginManifest
+            {
+                Id = "fake-output", ContractVersion = "1.5", Roles = ["driver"], Resources = ["usb.hid"]
+            };
+            var result = await PluginProcessClient.StartAsync(launch, manifest, Token);
+            await using var client = result.Client;
+            Assert.Equal("contract-incompatible", result.ErrorCode);
+        }
+
+        [Fact]
         public async Task StartAsync_RejectsDriverCapabilities_WhenRoleIsMissing()
         {
             var launch = new PluginLaunchSpec
@@ -265,7 +281,8 @@ namespace FocusRgb.App.Tests
             var led = new DriverLed("a", 0, 1);
             static DriverDevice Device(params DriverLed[] leds) =>
                 new("strip", Physical, "Desk", true, [new("main", 2, leds)]);
-            var other = led with { Id = "b" };
+            var other = led with { Id = "b", Label = new string('B', 127) + "\U0001F600" };
+            Assert.False(DriverRouter.Valid([Device(led, other with { Label = new string('B', 129) })]));
             Assert.True(DriverRouter.Valid([Device(led, other)]));
             Assert.False(DriverRouter.Valid([Device(led, other)], geometry: false));
             Assert.False(DriverRouter.Valid([Device(led)]));

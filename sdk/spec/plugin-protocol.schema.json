@@ -100,7 +100,7 @@
       "type": "object", "additionalProperties": false, "required": ["id", "x", "y"],
       "properties": {
         "id": { "$ref": "#/$defs/driverId" },
-        "label": { "type": "string" },
+        "label": { "type": "string", "maxLength": 128 },
         "x": { "type": "number", "minimum": 0, "maximum": 1 },
         "y": { "type": "number", "minimum": 0, "maximum": 1 }
       }

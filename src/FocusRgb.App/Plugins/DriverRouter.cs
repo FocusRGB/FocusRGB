@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Protocol;
@@ -143,7 +144,9 @@ namespace FocusRgb.App.Plugins
                 if (zone.Leds is not { } leds) { return true; }
                 var seen = new HashSet<string>();
                 return geometry && leds.Length == zone.LedCount && leds.All(led => led is not null
-                    && Id(led.Id) && seen.Add(led.Id) && led.X is >= 0 and <= 1 && led.Y is >= 0 and <= 1);
+                    && Id(led.Id) && seen.Add(led.Id)
+                    && (led.Label is not { Length: > 128 } label || !label.EnumerateRunes().Skip(128).Any())
+                    && led.X is >= 0 and <= 1 && led.Y is >= 0 and <= 1);
             }
 
             var ids = new HashSet<string>();

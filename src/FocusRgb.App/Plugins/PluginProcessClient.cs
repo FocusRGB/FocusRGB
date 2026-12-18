@@ -189,6 +189,7 @@ namespace FocusRgb.App.Plugins
             var capabilities = handshake.Capabilities;
             if (handshake.ContractVersion is not ("1.5" or "1.6") && (manifest.Roles?.Contains("driver") == true
                 || manifest.Resources?.Contains("network.lan") == true)) { return false; }
+            if (manifest.Resources?.Contains("usb.hid") == true && handshake.ContractVersion != "1.6") { return false; }
             if (capabilities.Any(item => item is null)
                 || capabilities.DistinctBy(item => item.Id).Count() != capabilities.Count)
             {

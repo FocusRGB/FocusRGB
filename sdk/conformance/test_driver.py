@@ -76,6 +76,7 @@ class DriverTests(unittest.TestCase):
         with self.assertRaises(probe.ProtocolError):
             probe.inventory({"devices": [DEVICE | {"zones": [zone]}]}, "1.5")
         for leds in (None, [], [led, led], [None], [{}], [led | {"id": ""}], [led | {"label": None}],
+                     [led | {"label": "A" * 129}],
                      [led | {"x": True}], [led | {"y": float("nan")}], [led | {"x": 1.1}],
                      [led | {"y": -1}], [led | {"z": 0}]):
             with self.subTest(leds=leds), self.assertRaises(probe.ProtocolError):

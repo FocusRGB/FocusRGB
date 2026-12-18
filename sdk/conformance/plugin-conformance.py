@@ -201,7 +201,7 @@ def inventory(result: dict, version: str = "1.6") -> list:
                 ids = set()
                 for led in leds:
                     if (not isinstance(led, dict) or set(led) - {"label"} != {"id", "x", "y"}
-                            or not isinstance(led.get("label", ""), str)
+                            or not isinstance(led.get("label", ""), str) or len(led.get("label", "")) > 128
                             or driver_id(led["id"]) in ids
                             or any(type(v) not in (int, float) or not 0 <= v <= 1 for v in (led["x"], led["y"]))):
                         raise ProtocolError("invalid LED metadata")

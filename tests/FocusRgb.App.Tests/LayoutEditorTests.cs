@@ -14,7 +14,7 @@ namespace FocusRgb.App.Tests
             editor.SetDrivers([new(new() { Id = "driver", DisplayName = "Driver" })
             {
                 Devices = [new("desk", "fake:desk", "Desk", true,
-                    [new("panel", 3, [new("a", 0.2, 0.3, "A\r\n\0"), new("b", 0.8, 0.3),
+                    [new("panel", 3, [new("a", 0.2, 0.3, "\u202EA\r\n\0\u2028\u2029"), new("b", 0.8, 0.3),
                         new("c", 0.8, 0.6, new string('C', 200))]), new("aux", 1)])]
             }]);
             editor.AddOrEnable(editor.UnplacedDevices.Single(d => d.Label == "Desk / panel"));

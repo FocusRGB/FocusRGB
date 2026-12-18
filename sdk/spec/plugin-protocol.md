@@ -156,7 +156,8 @@ Keep IDs stable across reconnects and address changes. Report known offline devi
 From 1.6 a zone may include `"leds":[{"id":"a","label":"A","x":0.2,"y":0.5},{"id":"b","x":1,"y":0}]`.
 Supply exactly `ledCount` entries in physical RGB24 order. IDs follow the zone ID syntax and
 must be stable and unique within the zone. Coordinates are finite numbers in [0,1] relative
-to the local top left, increasing right and down. Labels are optional display strings.
+to the local top left, increasing right and down. Labels are optional display strings of at most
+128 Unicode code points.
 Validate counts and IDs in code and keep the complete inventory response within 1 MiB.
 The host checks saved IDs, order and positions against inventory before routing. Labels
 do not affect routing. For an active device the host sends black for previously controlled

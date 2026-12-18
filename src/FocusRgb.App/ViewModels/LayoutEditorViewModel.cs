@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Globalization;
+using System.Text;
 using Avalonia;
 using Avalonia.Media;
 using FocusRgb.Core.Commands;
@@ -145,8 +147,10 @@ namespace FocusRgb.App.ViewModels
 
         internal string LedTooltip(int index, int led)
         {
-            static string Clean(string? text) => new string((text ?? "").Where(c =>
-                !char.IsControl(c) && c is not ('\u2028' or '\u2029')).Take(128).ToArray()).Trim();
+            static string Clean(string? text) => string.Concat((text ?? "").EnumerateRunes()
+                .Where(rune => Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or UnicodeCategory.Format
+                    or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
+                .Take(128).Select(rune => rune.ToString())).Trim();
 
             var strip = Draft.Strips[index];
             var label = "";
