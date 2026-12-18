@@ -8,6 +8,44 @@ namespace FocusRgb.App.Tests
     public sealed class LayoutEditorTests
     {
         [Fact]
+        public void AddToCanvas_PreservesGeometryAndIndependentZones_WhenRotatedResizedAndReloaded()
+        {
+            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            editor.SetDrivers([new(new() { Id = "driver", DisplayName = "Driver" })
+            {
+                Devices = [new("desk", "fake:desk", "Desk", true,
+                    [new("panel", 3, [new("a", 0.2, 0.3, "A\r\n\0"), new("b", 0.8, 0.3),
+                        new("c", 0.8, 0.6, new string('C', 200))]), new("aux", 1)])]
+            }]);
+            editor.AddOrEnable(editor.UnplacedDevices.Single(d => d.Label == "Desk / panel"));
+            var index = editor.Index;
+            Assert.Equal("Desk / panel \u00B7 A", editor.LedTooltip(index, 0));
+            Assert.Equal("Desk / panel \u00B7 LED 1", editor.LedTooltip(index, 1));
+            Assert.EndsWith(new string('C', 128), editor.LedTooltip(index, 2), StringComparison.Ordinal);
+            var panel = editor.Current!;
+            Assert.Equal(0.5, (panel.SamplePosition(0).Y + panel.SamplePosition(2).Y) / 2, 8);
+            editor.Transform(angle: 90);
+            editor.GrowCanvas();
+            editor.ShrinkCanvas();
+            editor.ShrinkCanvas();
+            var rotated = editor.Current!;
+            Assert.InRange(rotated.SamplePosition(0).Y, 0, 1);
+            Assert.InRange(rotated.SamplePosition(1).Y, 0, 1);
+            Assert.Equal(rotated.SamplePosition(0).X, rotated.SamplePosition(1).X, 8);
+            Assert.True(rotated.SamplePosition(1).Y > rotated.SamplePosition(0).Y);
+            editor.AddOrEnable(editor.UnplacedDevices.Single(d => d.Label == "Desk / aux"));
+            editor.ToggleEnabled();
+            var json = NativeLayoutsJson.Serialize(new(1, [editor.Draft]));
+            var saved = NativeLayoutsJson.Load(json, out var errors);
+            Assert.Empty(errors);
+            Assert.True(saved!.Layouts[0].Strips[editor.Index].Excluded);
+            var restored = saved.Layouts[0].Strips[index];
+            Assert.False(restored.Excluded);
+            Assert.Equal(panel.Leds, restored.Leds);
+            Assert.Equal(rotated.Placement, restored.Placement);
+        }
+
+        [Fact]
         public async Task GroupSelected_PreservesMemberStateAndPlacement_WhenSavedResizedAndUngrouped()
         {
             using var temp = new TempDirectory(nameof(LayoutEditorTests));

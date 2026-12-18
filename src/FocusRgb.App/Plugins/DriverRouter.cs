@@ -21,12 +21,14 @@ namespace FocusRgb.App.Plugins
             get { lock (_gate) { return _sessions.Values.Any(CanWrite); } }
         }
 
-        private sealed class Session(string id, PluginProcessClient client, bool frames)
+        private sealed class Session(string id, PluginProcessClient client, bool frames, bool geometry)
         {
             public string Id { get; } = id;
             public PluginProcessClient Client { get; } = client;
             public bool Frames { get; } = frames;
+            public bool Geometry { get; } = geometry;
             public DriverDevice[] Devices { get; set; } = [];
+            public Dictionary<string, HashSet<string>> Controlled { get; } = [];
             public long Sequence { get; set; }
             public bool Refreshing { get; set; }
             public bool RefreshAgain { get; set; }
@@ -50,7 +52,7 @@ namespace FocusRgb.App.Plugins
                 }
                 return;
             }
-            var session = new Session(entry.PluginId, client, Supports("driver.frames"));
+            var session = new Session(entry.PluginId, client, Supports("driver.frames"), entry.Handshake!.ContractVersion == "1.6");
             lock (_gate)
             {
                 if (_sessions.TryGetValue(entry.PluginId, out var previous))
@@ -113,7 +115,7 @@ namespace FocusRgb.App.Plugins
                         continue;
                     }
                     session.Refreshing = false;
-                    if (devices is null || !Valid(devices) || session.Client.Health != "healthy") { break; }
+                    if (devices is null || !Valid(devices, session.Geometry) || session.Client.Health != "healthy") { break; }
                     session.Devices = devices;
                     session.Stale = false;
                     foreach (var device in devices)
@@ -130,10 +132,19 @@ namespace FocusRgb.App.Plugins
             InventoryChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        internal static bool Valid(DriverDevice[] devices)
+        internal static bool Valid(DriverDevice[] devices, bool geometry = true)
         {
             static bool Id(string? id) => id is { Length: > 0 and <= 64 }
                 && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or ':' or '-');
+
+            bool ValidZone(DriverZone zone)
+            {
+                if (zone is null || !Id(zone.ZoneId) || zone.LedCount is < 1 or > 65536) { return false; }
+                if (zone.Leds is not { } leds) { return true; }
+                var seen = new HashSet<string>();
+                return geometry && leds.Length == zone.LedCount && leds.All(led => led is not null
+                    && Id(led.Id) && seen.Add(led.Id) && led.X is >= 0 and <= 1 && led.Y is >= 0 and <= 1);
+            }
 
             var ids = new HashSet<string>();
             var physical = new HashSet<string>();
@@ -143,7 +154,7 @@ namespace FocusRgb.App.Plugins
                 && device.PhysicalId is { Length: <= 128 } && physical.Add(device.PhysicalId)
                 && Regex.IsMatch(device.PhysicalId, @"\A(?:mac:[0-9a-f]{12}|(?!mac:)[a-z][a-z0-9-]*:[a-z0-9._-]+)\z")
                 && device.Zones is { Length: > 0 and <= 64 }
-                && device.Zones.All(zone => zone is not null && Id(zone.ZoneId) && zone.LedCount is > 0 and <= 65536)
+                && device.Zones.All(ValidZone)
                 && device.Zones.DistinctBy(zone => zone.ZoneId).Count() == device.Zones.Length
                 && device.Zones.Sum(zone => zone.LedCount) <= 65536);
         }
@@ -219,7 +230,7 @@ namespace FocusRgb.App.Plugins
                     {
                         if (!CanWrite(session) || inventory != session.Devices) { break; }
                         var devices = batch.Where(target => Claim(session, target.Device))
-                            .Select(target => target.Pixels).ToList();
+                            .Select(target => IncludeClears(session, target)).ToList();
                         if (devices.Count == 0) { continue; }
                         request = new(++session.Sequence, devices.ToArray());
                     }
@@ -287,7 +298,7 @@ namespace FocusRgb.App.Plugins
                         if (!frame.Zones.Contains(key)) { key = (id + "/" + device.DeviceId, zone.ZoneId); }
                         if (!frame.Zones.Contains(key) && binding is not null) { key = (device.DeviceId, zone.ZoneId); }
                         var samples = frame.Zones[key].ToArray();
-                        if (samples.Length != zone.LedCount) { continue; }
+                        if (samples.Length != zone.LedCount || !MatchesGeometry(zone, samples)) { continue; }
                         var rgb = new byte[samples.Length * 3];
                         for (var i = 0; i < samples.Length; i++)
                         {
@@ -304,13 +315,46 @@ namespace FocusRgb.App.Plugins
             return targets;
         }
 
+        private static bool MatchesGeometry(DriverZone zone, Core.Rendering.LedSample[] samples)
+        {
+            for (var i = 0; i < samples.Length; i++)
+            {
+                var led = zone.Leds?[i];
+                if (led is null ? samples[i].LocalPosition is not null
+                    : samples[i].Target.LedId != led.Id || samples[i].LocalPosition != new Core.Rendering.Point2D(led.X, led.Y))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static DriverFrameDevice IncludeClears(Session session, Target target)
+        {
+            var device = target.Device;
+            var zones = target.Pixels.Zones.ToList();
+            var active = zones.Select(zone => zone.ZoneId).ToHashSet();
+            if (session.Controlled.TryGetValue(device.PhysicalId, out var previous))
+            {
+                foreach (var zone in device.Zones)
+                {
+                    if (previous.Contains(zone.ZoneId) && active.Add(zone.ZoneId))
+                    {
+                        zones.Add(new(zone.ZoneId, new byte[3 * zone.LedCount]));
+                    }
+                }
+            }
+            session.Controlled[device.PhysicalId] = active;
+            return new(device.DeviceId, zones.ToArray());
+        }
+
         private static IEnumerable<List<Target>> Batches(List<Target> targets)
         {
             var batch = new List<Target>();
             var count = 0;
             foreach (var target in targets)
             {
-                var leds = target.Pixels.Zones.Sum(zone => zone.Rgb.Length / 3);
+                var leds = target.Device.Zones.Sum(zone => zone.LedCount);
                 if (count + leds > 65536)
                 {
                     yield return batch;
@@ -338,7 +382,11 @@ namespace FocusRgb.App.Plugins
                 {
                     if (item.Outcome is not ("released" or "nothing-to-release")) { continue; }
                     var key = _claims.FirstOrDefault(pair => pair.Value == (session, item.DeviceId)).Key;
-                    if (key is not null) { _claims.Remove(key); }
+                    if (key is not null)
+                    {
+                        session.Controlled.Remove(key);
+                        _claims.Remove(key);
+                    }
                 }
             }
         }

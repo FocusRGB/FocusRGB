@@ -4,6 +4,7 @@ using Avalonia.Media;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Rendering;
+using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.ViewModels
 {
@@ -77,7 +78,7 @@ namespace FocusRgb.App.ViewModels
         private readonly Dictionary<(string Layout, string Device, string Zone), (Placement Placement, int Size)> _remembered = [];
         private readonly Strip[] _starters = NativeLayoutsDocument.CreateDefault().Layouts[0].Strips;
         private Strip[] _missing = [];
-        private readonly Dictionary<(string Device, string Zone), (string Label, int Count)> _reported = [];
+        private readonly Dictionary<(string Device, string Zone), (string Label, DriverZone Zone)> _reported = [];
 
         internal void SetDrivers(IReadOnlyCollection<InstalledPluginItemViewModel> drivers)
         {
@@ -92,7 +93,7 @@ namespace FocusRgb.App.ViewModels
                     foreach (var zone in device.Zones)
                     {
                         var label = $"{device.DisplayName} / {zone.ZoneId}" + (device.Online ? "" : " (offline)");
-                        _reported[(id, zone.ZoneId)] = (label, zone.LedCount);
+                        _reported[(id, zone.ZoneId)] = (label, zone);
                     }
                 }
             }
@@ -140,6 +141,22 @@ namespace FocusRgb.App.ViewModels
             {
                 Index = device.Index;
             }
+        }
+
+        internal string LedTooltip(int index, int led)
+        {
+            static string Clean(string? text) => new string((text ?? "").Where(c =>
+                !char.IsControl(c) && c is not ('\u2028' or '\u2029')).Take(128).ToArray()).Trim();
+
+            var strip = Draft.Strips[index];
+            var label = "";
+            if (_reported.TryGetValue((strip.DeviceId, strip.ZoneId), out var report)
+                && report.Zone.Leds?.ElementAtOrDefault(led) is { } item && item.Id == strip.Leds[led].Id)
+            {
+                label = Clean(item.Label);
+            }
+            if (label.Length == 0) { label = $"LED {led}"; }
+            return $"{Clean(Devices[index].Label)} \u00B7 {label}";
         }
 
         public RgbFrame? Frame => _sink.Latest;
@@ -429,9 +446,9 @@ namespace FocusRgb.App.ViewModels
             _missing = Missing().Select(s => s with { Placement = null, Excluded = true }).ToArray();
             Devices = Draft.Strips.Concat(_missing).Select((s, i) =>
             {
-                if (_reported.TryGetValue((s.DeviceId, s.ZoneId), out var zone))
+                if (_reported.TryGetValue((s.DeviceId, s.ZoneId), out var report))
                 {
-                    return new LayoutDeviceViewModel(s, i, zone.Label, s.Leds.Length == 0 ? zone.Count : s.Leds.Length);
+                    return new LayoutDeviceViewModel(s, i, report.Label, s.Leds.Length == 0 ? report.Zone.LedCount : s.Leds.Length);
                 }
                 return new LayoutDeviceViewModel(s, i, s.DeviceId.Contains('/') ? $"{s.DeviceId} / {s.ZoneId} (offline)" : null);
             }).ToArray();
@@ -558,11 +575,22 @@ namespace FocusRgb.App.ViewModels
             var starter = _starters.FirstOrDefault(s => s.DeviceId == strip.DeviceId && s.ZoneId == strip.ZoneId);
             return starter?.Placement is { } placement && starter.Leds.Length == strip.Leds.Length
                 ? ResizePlacement(strip, placement, CanvasGrid.Size, GridSize)
-                : Centered(strip.Leds.Length);
+                : Centered(strip);
         }
 
-        private Placement Centered(int count)
+        private Placement Centered(Strip strip)
         {
+            var count = strip.Leds.Length;
+            if (strip.Leds[0].Position is not null)
+            {
+                var bounds = LayoutGroupGeometry.Measure([strip with { Placement = new(0, 0) }]);
+                var span = Math.Max(bounds.Width, bounds.Height);
+                var fit = span > 0 ? (GridSize - 1d) / GridSize / span : 1;
+                if (!double.IsFinite(fit)) { fit = 1; }
+                return new(0.5 - bounds.Center.X * fit, 0.5 - bounds.Center.Y * fit,
+                    ScaleX: fit, ScaleY: fit);
+            }
+
             // Single LEDs sample at local X = 0.5. Keep that offset within the origin cell and scale positive.
             var scale = (count == 1 ? 0.5 : count - 1d) / GridSize;
             return new Placement(CanvasGrid.Center(Math.Max(0, (GridSize - count) / 2), GridSize),
@@ -571,7 +599,17 @@ namespace FocusRgb.App.ViewModels
 
         public void ShrinkCanvas() => ResizeCanvas(GridSize - 8);
         public void GrowCanvas() => ResizeCanvas(GridSize + 8);
-        public void FitCanvas() => ResizeCanvas(Draft.Strips.Select(s => s.Leds.Length).DefaultIfEmpty(GridSize).Max());
+        public void FitCanvas()
+        {
+            int Cells(Strip strip)
+            {
+                if (strip.Leds[0].Position is null) { return strip.Leds.Length; }
+                if (strip.Placement is null) { return 1; }
+                var bounds = LayoutGroupGeometry.Measure([strip]);
+                return 1 + (int)Math.Round(Math.Max(bounds.Width, bounds.Height) * GridSize);
+            }
+            ResizeCanvas(Draft.Strips.Select(Cells).DefaultIfEmpty(GridSize).Max());
+        }
 
         private void ResizeCanvas(int size)
         {
@@ -607,6 +645,10 @@ namespace FocusRgb.App.ViewModels
             if (oldSize == size)
             {
                 return p;
+            }
+            if (strip.Leds[0].Position is not null)
+            {
+                return LayoutGroupGeometry.Resize([strip with { Placement = p }], oldSize, size)[0].Placement!;
             }
             // Measure offsets in cells so rotations and custom LED coordinates survive resizing.
             var scaled = p with { X = 0, Y = 0, ScaleX = p.ScaleX * oldSize, ScaleY = p.ScaleY * oldSize };
@@ -644,7 +686,7 @@ namespace FocusRgb.App.ViewModels
             }
             else if (Current is { Placement: not null } strip)
             {
-                Replace(strip with { Placement = Centered(strip.Leds.Length) });
+                Replace(strip with { Placement = Centered(strip) });
             }
         }
 
@@ -667,7 +709,9 @@ namespace FocusRgb.App.ViewModels
             if (drop is { } point && Current is { Placement: { } p })
             {
                 var center = CanvasGrid.Snap(point, GridSize);
-                Transform(center.X - p.X, center.Y - p.Y);
+                var anchor = Current.Leds[0].Position is null ? new Point2D(p.X, p.Y)
+                    : LayoutGroupGeometry.Measure([Current]).Center;
+                Transform(center.X - anchor.X, center.Y - anchor.Y);
             }
         }
 
@@ -677,12 +721,14 @@ namespace FocusRgb.App.ViewModels
             {
                 return;
             }
-            if (strip.Leds.Length == 0)
-            {
-                var count = _reported[(strip.DeviceId, strip.ZoneId)].Count;
-                strip = strip with { Leds = Enumerable.Range(0, count).Select(i => new Led($"led-{i}")).ToArray() };
-            }
             var key = (Draft.Id, strip.DeviceId, strip.ZoneId);
+            if (_reported.TryGetValue((strip.DeviceId, strip.ZoneId), out var report))
+            {
+                var leds = report.Zone.Leds?.Select(led => new Led(led.Id, new(led.X, led.Y))).ToArray()
+                    ?? Enumerable.Range(0, report.Zone.LedCount).Select(i => new Led($"led-{i}")).ToArray();
+                if (strip.Leds.Length > 0 && !strip.Leds.SequenceEqual(leds)) { _remembered.Remove(key); }
+                strip = strip with { Leds = leds };
+            }
             var placement = _remembered.TryGetValue(key, out var saved)
                 ? ResizePlacement(strip, saved.Placement, saved.Size, GridSize) : DefaultPlacement(strip);
             var placed = strip with { Placement = placement, Excluded = false };
@@ -772,7 +818,9 @@ namespace FocusRgb.App.ViewModels
                     }
                     else
                     {
-                        Replace(strip with { Placement = next });
+                        Replace(angle != 0 && strip.Leds[0].Position is not null
+                            ? LayoutGroupGeometry.Transform([strip], dx, dy, angle)[0]
+                            : strip with { Placement = next });
                     }
                 }
             }

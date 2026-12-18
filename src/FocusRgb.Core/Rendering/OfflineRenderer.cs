@@ -18,7 +18,7 @@ namespace FocusRgb.Core.Rendering
     }
 
     public readonly record struct Rgb(byte R, byte G, byte B);
-    public readonly record struct LedSample(LedTarget Target, int Index, Rgb Color);
+    public readonly record struct LedSample(LedTarget Target, int Index, Rgb Color, Point2D? LocalPosition = null);
     public sealed record RgbFrame(string ProfileId, ImmutableArray<LedSample> Samples);
 
     public interface IRgbFrameSink
@@ -152,7 +152,7 @@ namespace FocusRgb.Core.Rendering
                     {
                         point = CanvasGrid.Snap(point, layout.GridSize);
                     }
-                    samples.Add(new(target, i, effect.Sample(point, phase, layout.GridSize)));
+                    samples.Add(new(target, i, effect.Sample(point, phase, layout.GridSize), strip.Leds[i].Position));
                 }
             }
             if (samples.Count == 0)
