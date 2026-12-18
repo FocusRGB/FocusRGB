@@ -93,7 +93,10 @@ namespace FocusRgb.App.ViewModels
         private bool _gameExecutableFromRunningApplications;
         private string? _selectedGameExecutable;
         private string _gameEditorStatus = "Manual and discovered games are stored locally.";
-        private string _customPluginGitHubUrl = "";
+        private IReadOnlyList<OfficialPluginListing> _driverCatalog = [];
+        private string _driverSearch = "";
+        private string _driverType = "All types";
+        private string _driverCatalogStatus = "";
         private int _pluginActionPending;
         private IReadOnlyList<OfficialPluginListing> _officialPluginCatalog = [];
         private IReadOnlyList<InstalledPluginInfo> _installedPluginInventory = [];
@@ -163,6 +166,7 @@ namespace FocusRgb.App.ViewModels
         }
 
         public bool ConflictsWithOfficial(string id) => _officialPluginCatalog.Any(item => item.Id == id)
+            || _driverCatalog.Any(item => item.Id == id)
             || _installedPluginInventory.Any(item => item.Id == id && item.IsOfficial);
 
         public ObservableCollection<InstalledPluginItemViewModel> InstalledPlugins { get; } = [];
@@ -462,7 +466,6 @@ namespace FocusRgb.App.ViewModels
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(OfficialPluginsEmptyMessage)));
             }
         }
-        public string CustomPluginGitHubUrl { get => _customPluginGitHubUrl; set => Set(ref _customPluginGitHubUrl, value); }
         public bool IsPluginActionPending => Volatile.Read(ref _pluginActionPending) != 0;
         public IReadOnlyList<string> EnabledPluginIds => _settings.Plugins!.Enabled!.ToArray();
         public bool ShouldMinimizeOnClose => CanMinimizeToTray
@@ -849,12 +852,69 @@ namespace FocusRgb.App.ViewModels
             RefreshDrivers();
         }
 
+        public string DriverCatalogStatus
+        {
+            get => _driverCatalogStatus;
+            set => Set(ref _driverCatalogStatus, value);
+        }
+
+        public string[] DriverTypes { get; private set; } = ["All types", "Other"];
+        public string DriverType
+        {
+            get => _driverType;
+            set
+            {
+                if (value is not null && Set(ref _driverType, value)) { RefreshAvailableDrivers(); }
+            }
+        }
+
+        public string DriverSearch
+        {
+            get => _driverSearch;
+            set
+            {
+                if (Set(ref _driverSearch, value ?? "")) { RefreshAvailableDrivers(); }
+            }
+        }
+
+        public ObservableCollection<OfficialPluginItemViewModel> AvailableDrivers { get; } = [];
+
+        public void SetOfficialDrivers(OfficialPluginCatalogResult catalog)
+        {
+            _driverCatalog = catalog.Items.Where(item => item.IsDriver).ToArray();
+            DriverCatalogStatus = catalog.Status;
+            DriverTypes = ["All types", .. _driverCatalog.Select(item => item.DeviceType).Append("Other")
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+            PropertyChanged?.Invoke(this, new(nameof(DriverTypes)));
+            if (!DriverTypes.Contains(DriverType)) { DriverType = "All types"; }
+            PropertyChanged?.Invoke(this, new(nameof(DriverType)));
+            RefreshDrivers();
+        }
+
+        private void RefreshAvailableDrivers()
+        {
+            AvailableDrivers.Clear();
+            var query = DriverSearch.Trim();
+            foreach (var item in _driverCatalog)
+            {
+                if ((DriverType == "All types" || DriverType.Equals(item.DeviceType, StringComparison.OrdinalIgnoreCase))
+                    && !_installedPluginInventory.Any(plugin => plugin.Id == item.Id)
+                    && (item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || item.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || item.Description?.Contains(query, StringComparison.OrdinalIgnoreCase) == true))
+                {
+                    AvailableDrivers.Add(new(item));
+                }
+            }
+        }
+
         private void RefreshDrivers()
         {
+            RefreshAvailableDrivers();
             Drivers.Clear();
             foreach (var plugin in _installedPluginInventory.Where(item => item.IsDriver))
             {
-                Drivers.Add(new InstalledPluginItemViewModel(plugin)
+                Drivers.Add(new InstalledPluginItemViewModel(plugin, _driverCatalog.FirstOrDefault(item => item.Id == plugin.Id))
                 {
                     Devices = plugin.IsRunning ? (_pluginGateway as PluginRuntimeGateway)?.GetDevices(plugin.Id) ?? [] : [],
                     NeedsRecovery = _runtimeStatus?.Notifications.Any(item => item.PluginId == plugin.Id) == true

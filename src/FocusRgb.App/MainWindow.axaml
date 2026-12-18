@@ -627,12 +627,6 @@
                            TextWrapping="Wrap" />
                 <Button Content="Choose a plugin ZIP…" HorizontalAlignment="Left"
                         Click="InstallCustomZip_OnClick" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBox PlaceholderText="owner/repo or https://github.com/owner/repo"
-                           Text="{Binding CustomPluginGitHubUrl}" />
-                  <Button Grid.Column="1" Content="Install from GitHub"
-                          Click="InstallCustomGitHub_OnClick" />
-                </Grid>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -641,8 +635,11 @@
       <TabItem x:Name="DevicesTab" Header="Devices" IsEnabled="True">
         <ScrollViewer>
           <StackPanel Margin="28,16" Spacing="16">
-            <TextBlock Text="Devices" FontSize="26" FontWeight="SemiBold" />
-            <TextBlock Text="No drivers installed. Use the custom ZIP installer in Plugins to add a driver."
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Devices" FontSize="26" FontWeight="SemiBold" />
+              <Button Grid.Column="1" x:Name="AddDeviceButton" Content="Add device" Click="AddDevice_OnClick" />
+            </Grid>
+            <TextBlock Text="No drivers installed. Choose Add device to install one."
                        IsVisible="{Binding HasNoDrivers}" TextWrapping="Wrap" />
             <ItemsControl x:Name="InstalledDrivers" ItemsSource="{Binding Drivers}">
               <ItemsControl.ItemTemplate>
@@ -665,6 +662,13 @@
                                   CommandParameter="{Binding}" Click="ConfigurePlugin_OnClick" />
                         </StackPanel>
                       </Grid>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding Version}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Origin}" VerticalAlignment="Center" />
+                        <Button Content="{Binding UpdateText}" IsVisible="{Binding HasUpdate}"
+                                CommandParameter="{Binding}" Click="UpdatePlugin_OnClick" />
+                        <Button Content="Uninstall" CommandParameter="{Binding}" Click="UninstallPlugin_OnClick" />
+                      </StackPanel>
                       <TextBlock Text="{Binding DeviceSummary}" TextWrapping="Wrap" />
                       <StackPanel IsVisible="{Binding NeedsRecovery}" Spacing="8">
                         <TextBlock Text="This driver recovered. Resume lighting?" TextWrapping="Wrap" />

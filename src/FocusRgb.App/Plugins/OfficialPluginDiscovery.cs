@@ -6,7 +6,7 @@ using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.Plugins
 {
-    /// <summary>Loads the official plugin catalog only when the Plugins page requests it.</summary>
+    /// <summary>Loads the official catalog for one package role.</summary>
     public sealed class OfficialPluginDiscovery : IDisposable
     {
         public const string OfficialOrganization = "FocusRGB";
@@ -14,14 +14,17 @@ namespace FocusRgb.App.Plugins
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
         private readonly HttpClient _httpClient;
         private readonly string _cachePath;
+        private readonly bool _drivers;
+        private string Kind => _drivers ? "driver" : "plugin";
         private readonly TimeProvider _timeProvider;
         private readonly SemaphoreSlim _refreshGate = new(1, 1);
         private DateTimeOffset? _rateLimitResetAt;
 
-        public OfficialPluginDiscovery(HttpClient httpClient, string cachePath, TimeProvider? timeProvider = null)
+        public OfficialPluginDiscovery(HttpClient httpClient, string cachePath, TimeProvider? timeProvider = null, bool drivers = false)
         {
             ArgumentNullException.ThrowIfNull(httpClient);
             ArgumentException.ThrowIfNullOrWhiteSpace(cachePath);
+            _drivers = drivers;
             _httpClient = httpClient;
             _cachePath = Path.GetFullPath(cachePath);
             _timeProvider = timeProvider ?? TimeProvider.System;
@@ -37,13 +40,17 @@ namespace FocusRgb.App.Plugins
             try
             {
                 var cached = await ReadCacheAsync(cachePath, cancellationToken).ConfigureAwait(false);
+                if (cached?.Items is null) { cached = null; }
+                cached?.Items.RemoveAll(item => item is null || item.IsDriver != _drivers
+                    || string.IsNullOrWhiteSpace(item.Name) || string.IsNullOrWhiteSpace(item.Id)
+                    || string.IsNullOrWhiteSpace(item.DeviceType));
                 if (!refresh && cached is not null
                     && _timeProvider.GetUtcNow() - cached.RefreshedAt < CacheLifetime)
                 {
                     return OfficialPluginCatalogResult.Cached(
                         cached.RefreshedAt, cached.Items, cached.Items.Count == 0
                             ? "The cached catalog contains no compatible release listings. Refresh to check GitHub."
-                            : "Official plugin list loaded from cache.");
+                            : $"Official {Kind} list loaded from cache.");
                 }
 
                 try
@@ -54,15 +61,15 @@ namespace FocusRgb.App.Plugins
                     return OfficialPluginCatalogResult.Fresh(refreshedAt, items, warning is null
                         ? items.Count == 0
                             ? "No installable official releases were found. Repositories need a supported manifest, ZIP and SHA256SUMS; enable beta plugins for prereleases."
-                            : "Official plugin list refreshed."
-                        : $"Official plugin list refreshed, but its cache could not be saved: {warning}");
+                            : $"Official {Kind} list refreshed."
+                        : $"Official {Kind} list refreshed, but its cache could not be saved: {warning}");
                 }
                 catch (Exception exception) when (IsOfflineFailure(exception, cancellationToken))
                 {
                     return cached is null
-                        ? OfficialPluginCatalogResult.Unavailable($"Official plugins are unavailable: {exception.Message}")
+                        ? OfficialPluginCatalogResult.Unavailable($"Official {Kind}s are unavailable: {exception.Message}")
                         : OfficialPluginCatalogResult.Cached(cached.RefreshedAt, cached.Items,
-                            $"GitHub is unavailable. Showing the cached official plugin list: {exception.Message}");
+                            $"GitHub is unavailable. Showing the cached official {Kind} list: {exception.Message}");
                 }
             }
             finally
@@ -78,13 +85,14 @@ namespace FocusRgb.App.Plugins
 
         private async Task<List<OfficialPluginListing>> FetchAsync(bool includePrereleases, CancellationToken cancellationToken)
         {
-            var query = Uri.EscapeDataString($"topic:focusrgb-plugin org:{OfficialOrganization}");
+            var query = Uri.EscapeDataString($"topic:focusrgb-{Kind} org:{OfficialOrganization}");
             var search = await GetJsonAsync<RepositorySearch>(
                 new Uri($"https://api.github.com/search/repositories?q={query}&per_page=50"),
                 cancellationToken).ConfigureAwait(false);
             var listings = new List<OfficialPluginListing>();
             foreach (var repository in search.Items.Where(repository =>
-                string.Equals(repository.Owner.Login, OfficialOrganization, StringComparison.OrdinalIgnoreCase)))
+                !string.IsNullOrWhiteSpace(repository?.Name)
+                && string.Equals(repository.Owner?.Login, OfficialOrganization, StringComparison.OrdinalIgnoreCase)))
             {
                 try
                 {
@@ -139,11 +147,16 @@ namespace FocusRgb.App.Plugins
 
             var manifest = await GetJsonAsync<PluginManifest>(
                 RequireHttps(manifestAsset.DownloadUrl), cancellationToken).ConfigureAwait(false);
-            if (PluginPackage.ValidateManifest(manifest, manifest.Id) is not null) return null;
+            if (PluginPackage.ValidateManifest(manifest, manifest.Id) is not null
+                || manifest.Roles!.Contains("driver") != _drivers)
+            {
+                return null;
+            }
             return new OfficialPluginListing
             {
                 Id = manifest.Id!,
                 Name = DisplayName(repository.Name),
+                DeviceType = DriverType(repository.Name),
                 Version = manifest.Version!,
                 Description = repository.Description,
                 RepositoryUrl = RequireHttps(repository.HtmlUrl).AbsoluteUri,
@@ -245,6 +258,18 @@ namespace FocusRgb.App.Plugins
             ? uri
             : throw new InvalidDataException("Plugin discovery only accepts HTTPS URLs.");
 
+        internal static string DriverType(string name)
+        {
+            const string prefix = "FocusRGB-Driver-";
+            if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && name[prefix.Length..].Split('-', 2) is [var type, var device]
+                && !string.IsNullOrWhiteSpace(type) && !string.IsNullOrWhiteSpace(device))
+            {
+                return type;
+            }
+            return "Other";
+        }
+
         private static string DisplayName(string repositoryName)
         {
             const string prefix = "FocusRGB-Plugin-";
@@ -310,6 +335,7 @@ namespace FocusRgb.App.Plugins
         public required string ManifestUrl { get; init; }
         public required string ChecksumsUrl { get; init; }
         public bool IsDriver { get; init; }
+        public string DeviceType { get; init; } = "Other";
         public required string ContractVersion { get; init; }
         public IReadOnlyList<string> Resources { get; init; } = [];
         public IReadOnlyList<string> OperatingSystems { get; init; } = [];

@@ -157,6 +157,26 @@ namespace FocusRgb.App.Tests
         }
 
         [Fact]
+        public async Task DetachAsync_KeepsOtherDriverStreaming_WhenOneIsRemovedAndReplaced()
+        {
+            await using var first = await StartAsync("a");
+            await using var other = await StartAsync("b", "--physical-id", Second);
+            await WaitAsync(() => _gateway.GetDevices("a") is not null && _gateway.GetDevices("b") is not null);
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203") && _logs.Contains("b frame 1 strip 010203"));
+            await _gateway.DetachAsync("a");
+            Assert.Null(_gateway.GetDevices("a"));
+            await using var replacement = await StartAsync("a");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            Publish(9);
+            await WaitAsync(() => _logs.Contains("b frame 2 strip 090203"));
+            Assert.DoesNotContain("a frame 1 strip 090203", _logs);
+            await _gateway.DetachAsync("a");
+            Publish(8);
+            await WaitAsync(() => _logs.Contains("b frame 3 strip 080203"));
+        }
+
+        [Fact]
         public async Task Attach_RequiresRecoveryConsent_WhenProcessIsReplaced()
         {
             await using var first = await StartAsync("a");

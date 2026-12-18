@@ -100,6 +100,35 @@ namespace FocusRgb.Core.Commands
             }
         }
 
+        public async Task<SaveResult> RemoveDriverBindingsAsync(string driverId, CancellationToken cancellationToken = default)
+        {
+            await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_outputCoordinator?.NativeSetup is not { } setup)
+                {
+                    return SaveResult.Fail(new PersistenceError
+                    {
+                        FileName = LocalStateStore.NativeSetupFileName, Message = "Native setup is unavailable."
+                    });
+                }
+                if (!setup.Bindings!.Any(binding => binding.Plugin == driverId)) { return SaveResult.Ok(); }
+                var updated = new NativeSetupDocument
+                {
+                    SchemaVersion = setup.SchemaVersion, Origin = setup.Origin, AppliedAt = setup.AppliedAt,
+                    AdditionalProperties = setup.AdditionalProperties,
+                    Bindings = setup.Bindings!.Where(binding => binding.Plugin != driverId).ToList()
+                };
+                var result = await _store.SaveNativeSetupAsync(updated, cancellationToken).ConfigureAwait(false);
+                if (result.IsSuccess) { _outputCoordinator.UpdateNativeSetup(updated); }
+                return result;
+            }
+            finally
+            {
+                _commandGate.Release();
+            }
+        }
+
         public async Task<SaveResult> SaveLayoutsAsync(NativeLayoutsDocument layouts, string? removedId,
             CancellationToken cancellationToken = default)
         {

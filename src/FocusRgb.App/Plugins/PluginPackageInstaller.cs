@@ -30,19 +30,19 @@ namespace FocusRgb.App.Plugins
         public Task<PluginArchiveResult> InspectAsync(
             string archivePath,
             string? expectedPluginId = null,
-            CancellationToken cancellationToken = default) =>
-            ReadArchiveAsync(archivePath, expectedPluginId, null, false, cancellationToken);
+            bool driver = false, CancellationToken cancellationToken = default) =>
+            ReadArchiveAsync(archivePath, expectedPluginId, null, false, driver, cancellationToken);
 
         public Task<PluginArchiveResult> StageAsync(
             string archivePath,
             string expectedPluginId,
             string expectedSha256,
-            CancellationToken cancellationToken = default)
+            bool driver = false, CancellationToken cancellationToken = default)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(expectedPluginId);
             ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
             return ReadArchiveAsync(
-                archivePath, expectedPluginId, expectedSha256, true, cancellationToken);
+                archivePath, expectedPluginId, expectedSha256, true, driver, cancellationToken);
         }
 
         public async Task<PluginArchiveResult> StageOfficialAsync(
@@ -54,7 +54,7 @@ namespace FocusRgb.App.Plugins
         {
             var inspected = await InspectOfficialManifestAsync(listing, manifestPath, checksumsPath, cancellationToken).ConfigureAwait(false);
             if (!inspected.IsSuccess) return inspected;
-            var staged = await StageAsync(archivePath, listing.Id, inspected.Sha256!, cancellationToken).ConfigureAwait(false);
+            var staged = await StageAsync(archivePath, listing.Id, inspected.Sha256!, listing.IsDriver, cancellationToken).ConfigureAwait(false);
             if (!staged.IsSuccess) return staged;
             if (staged.ManifestSha256!.Equals(inspected.ManifestSha256, StringComparison.OrdinalIgnoreCase)) return staged;
             DeleteStagingWithoutThrowing(staged.StagedPackage!.Directory);
@@ -107,6 +107,10 @@ namespace FocusRgb.App.Plugins
                 if (manifestError is not null || releaseManifest!.Version != listing.Version)
                     return PluginArchiveResult.Fail(
                         "listing-mismatch", "The release manifest does not match the listed plugin ID and version.");
+                if (RoleError(releaseManifest, listing.IsDriver) is { } error)
+                {
+                    return error;
+                }
                 if (!releaseManifest.Resources!.Order(StringComparer.Ordinal)
                     .SequenceEqual(listing.Resources.Order(StringComparer.Ordinal), StringComparer.Ordinal))
                 {
@@ -148,6 +152,10 @@ namespace FocusRgb.App.Plugins
                 {
                     if (File.GetAttributes(target).HasFlag(FileAttributes.ReparsePoint))
                         return PluginFileOperationResult.Fail("package-unsafe", "The existing plugin directory is a reparse point.");
+                    if (ConflictsWithInstalledRole(stagedPackage.Manifest))
+                    {
+                        return PluginFileOperationResult.Fail("role-conflict", "This ID is already installed with a different role.");
+                    }
                     Directory.Move(target, backup);
                     movedPrevious = true;
                 }
@@ -223,11 +231,28 @@ namespace FocusRgb.App.Plugins
             }
         }
 
+        private static PluginArchiveResult? RoleError(PluginManifest manifest, bool driver)
+        {
+            return manifest.Roles!.Contains("driver") == driver ? null :
+                PluginArchiveResult.Fail("role-mismatch", driver
+                    ? "This package is a plugin. Install it through Plugins."
+                    : "This package is a driver. Use Devices → Add device.");
+        }
+
+        internal bool ConflictsWithInstalledRole(PluginManifest manifest)
+        {
+            var directory = Path.Combine(_packagesDirectory, manifest.Id!);
+            if (!Directory.Exists(directory)) { return false; }
+            PluginPackage.LoadDirectory(directory, manifest.Id!, out var installed);
+            return installed is not null && installed.Roles!.Contains("driver") != manifest.Roles!.Contains("driver");
+        }
+
         private async Task<PluginArchiveResult> ReadArchiveAsync(
             string archivePath,
             string? expectedPluginId,
             string? expectedSha256,
             bool extract,
+            bool driver,
             CancellationToken cancellationToken)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
@@ -249,6 +274,14 @@ namespace FocusRgb.App.Plugins
                 using var archive = new ZipArchive(stream, ZipArchiveMode.Read, true);
                 var validatedManifest = await ValidateArchiveAsync(
                     archive, expectedPluginId, cancellationToken).ConfigureAwait(false);
+                if (RoleError(validatedManifest.Manifest, driver) is { } error)
+                {
+                    return error;
+                }
+                if (ConflictsWithInstalledRole(validatedManifest.Manifest))
+                {
+                    return PluginArchiveResult.Fail("role-conflict", "This ID is already installed with a different role.");
+                }
                 if (!extract)
                     return PluginArchiveResult.Ok(
                         validatedManifest.Manifest, hash, validatedManifest.Sha256);

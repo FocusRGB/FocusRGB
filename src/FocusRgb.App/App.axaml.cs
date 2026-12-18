@@ -19,7 +19,7 @@ using FocusRgb.Platform.Windows;
 
 namespace FocusRgb.App
 {
-    public sealed class App : Application, IDisposable
+    public sealed class App : Application, IDisposable, IPluginPackageActions
     {
         private TrayIcon? _trayIcon;
         private IClassicDesktopStyleApplicationLifetime? _desktop;
@@ -33,6 +33,7 @@ namespace FocusRgb.App
         private MainWindowViewModel? _viewModel;
         private string? _packagesDirectory;
         private OfficialPluginDiscovery? _pluginDiscovery;
+        private OfficialPluginDiscovery? _driverDiscovery;
         private PluginPackageInstaller? _pluginInstaller;
         private PluginPackageDownloader? _pluginDownloader;
         private PluginPackageCache? _pluginPackageCache;
@@ -110,6 +111,8 @@ namespace FocusRgb.App
                 }
                 _pluginDiscovery = new OfficialPluginDiscovery(
                     _pluginDiscoveryHttpClient, Path.Combine(directory, "cache", "official-plugins.json"));
+                _driverDiscovery = new OfficialPluginDiscovery(
+                    _pluginDiscoveryHttpClient, Path.Combine(directory, "cache", "official-drivers.json"), drivers: true);
                 _pluginInstaller = new PluginPackageInstaller(packagesDirectory);
                 _pluginDownloader = new PluginPackageDownloader(
                     _pluginDownloadHttpClient, Path.Combine(directory, "plugin-downloads"));
@@ -343,6 +346,7 @@ namespace FocusRgb.App
             _deactivationPopup?.Close();
             _mcpQueries?.Dispose();
             _pluginDiscovery?.Dispose();
+            _driverDiscovery?.Dispose();
             _pluginInventory?.Dispose();
             _pluginConfigurationStore?.Dispose();
             _pluginDiscoveryHttpClient.Dispose();
@@ -680,6 +684,7 @@ namespace FocusRgb.App
                 || _plugins is not { } runtime
                 || _pluginPackageChanges.ContainsKey(pluginId)
                 || !_pluginRestartsPending.TryAdd(pluginId, 0)) return;
+            var previous = runtime.Entries.FirstOrDefault(entry => entry.PluginId == pluginId);
             var retry = false;
             var attempt = 0;
             try
@@ -692,9 +697,11 @@ namespace FocusRgb.App
                 }
                 await Task.Delay(attempt switch { 1 => 1000, 2 => 5000, _ => 30000 });
                 if (_shutdownApproved || !ReferenceEquals(_plugins, runtime)
-                    || _pluginPackageChanges.ContainsKey(pluginId)) return;
+                    || _pluginPackageChanges.ContainsKey(pluginId)
+                    || previous is null || !runtime.Entries.Contains(previous)) { return; }
                 var entry = await runtime.RestartAsync(packagesDirectory, pluginId);
-                if (_shutdownApproved || !ReferenceEquals(_plugins, runtime)) return;
+                if (_shutdownApproved || !ReferenceEquals(_plugins, runtime)
+                    || _pluginPackageChanges.ContainsKey(pluginId) || !runtime.Entries.Contains(entry)) { return; }
                 _pluginRestartLimits.TryRemove(pluginId, out _);
                 ConfigurePluginLogging([entry]);
                 gateway.Attach([entry]);
@@ -795,6 +802,17 @@ namespace FocusRgb.App
             UpdateInstalledPlugins(_viewModel);
         }
 
+        public async Task LoadDriversAsync(bool refresh)
+        {
+            if (_driverDiscovery is null || _viewModel is null) { return; }
+            var beta = _viewModel.SavedIncludeBetaPlugins;
+            var catalog = await _driverDiscovery.DiscoverAsync(refresh, beta);
+            if (beta == _viewModel.SavedIncludeBetaPlugins)
+            {
+                _viewModel.SetOfficialDrivers(catalog);
+            }
+        }
+
         public async Task RefreshGameCatalogsAsync(CancellationToken cancellationToken = default)
         {
             if (_viewModel is null || _pluginGateway is null
@@ -807,16 +825,10 @@ namespace FocusRgb.App
         }
 
         public Task<PluginArchiveResult> InspectCustomPluginAsync(
-            string archivePath,
+            string archivePath, bool driver,
             CancellationToken cancellationToken = default) =>
-            _pluginInstaller?.InspectAsync(archivePath, cancellationToken: cancellationToken)
+            _pluginInstaller?.InspectAsync(archivePath, driver: driver, cancellationToken: cancellationToken)
             ?? Task.FromResult(PluginArchiveResult.Fail("runtime-unavailable", "Plugin management is not ready."));
-
-        public Task<DownloadedPluginPackage> DownloadCustomPluginAsync(
-            string repository,
-            CancellationToken cancellationToken = default) =>
-            _pluginDownloader?.DownloadCustomGitHubAsync(repository, cancellationToken)
-            ?? throw new InvalidOperationException("Plugin management is not ready.");
 
         public async Task<PluginManagementResult> InstallOfficialPluginAsync(
             OfficialPluginListing listing,
@@ -868,13 +880,13 @@ namespace FocusRgb.App
             string archivePath,
             string pluginId,
             string sha256,
-            bool enable,
+            bool enable, bool driver,
             CancellationToken cancellationToken = default)
         {
             if (_pluginInstaller is null)
                 return PluginManagementResult.Fail("Plugin management is not ready.");
             var staged = await _pluginInstaller.StageAsync(
-                archivePath, pluginId, sha256, cancellationToken);
+                archivePath, pluginId, sha256, driver, cancellationToken);
             if (!staged.IsSuccess)
                 return PluginManagementResult.Fail(staged.ErrorMessage ?? "The custom package could not be staged.");
             try
@@ -981,6 +993,7 @@ namespace FocusRgb.App
                 return PluginManagementResult.Fail("Plugin management is not ready.");
             if (!_pluginPackageChanges.TryAdd(pluginId, 0))
                 return PluginManagementResult.Fail($"Plugin '{pluginId}' already has an action in progress.");
+            var driver = _viewModel.Drivers.FirstOrDefault(item => item.Id == pluginId);
             var wasEnabled = _viewModel.EnabledPluginIds.Contains(pluginId, StringComparer.Ordinal);
             var hadEntry = runtime.Entries.Any(entry => entry.PluginId == pluginId);
             try
@@ -992,9 +1005,20 @@ namespace FocusRgb.App
                     if (hadEntry) await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
                     return PluginManagementResult.Fail(saveError);
                 }
+                // Keep the disabled package available for a retry if persistent cleanup fails.
+                if (driver is not null)
+                {
+                    var physicalIds = driver.Devices.Select(device => device.PhysicalId).ToHashSet(StringComparer.Ordinal);
+                    physicalIds.ExceptWith(_viewModel.Drivers.Where(item => item.Id != pluginId)
+                        .SelectMany(item => item.Devices).Select(device => device.PhysicalId));
+                    var error = await _viewModel.LayoutEditor.RemoveDriverAsync(pluginId, physicalIds);
+                    if (error is not null) { return PluginManagementResult.Fail(error); }
+                    _pluginConfigurationStore!.RemoveDriverData(pluginId);
+                }
                 var removed = _pluginInstaller.Uninstall(pluginId);
                 if (!removed.IsSuccess)
                 {
+                    if (driver is not null) { return PluginManagementResult.Fail($"Driver disabled and data cleared. Retry uninstall: {removed.ErrorMessage}"); }
                     if (wasEnabled) await _viewModel.SetPluginEnabledAsync(pluginId, true, cancellationToken);
                     if (hadEntry) await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
                     return PluginManagementResult.Fail(removed.ErrorMessage ?? $"Could not uninstall {pluginId}.");
@@ -1020,6 +1044,10 @@ namespace FocusRgb.App
                 || await GetPluginRuntimeAsync() is not { } runtime)
                 return PluginManagementResult.Fail("Plugin management is not ready.");
             var pluginId = staged.Manifest.Id!;
+            if (_pluginInstaller.ConflictsWithInstalledRole(staged.Manifest))
+            {
+                return PluginManagementResult.Fail("This ID is already installed with a different role.");
+            }
             if (!_pluginPackageChanges.TryAdd(pluginId, 0))
                 return PluginManagementResult.Fail($"Plugin '{pluginId}' already has an action in progress.");
             var hadEntry = runtime.Entries.Any(entry => entry.PluginId == pluginId);

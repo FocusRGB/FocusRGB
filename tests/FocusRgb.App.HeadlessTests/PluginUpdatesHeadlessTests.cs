@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using FocusRgb.App.Plugins;
 using FocusRgb.App.ViewModels;
 
@@ -42,8 +44,96 @@ namespace FocusRgb.App.HeadlessTests
             }
         }
 
-        private static OfficialPluginListing Listing(string id, string version) => new()
+        [AvaloniaFact]
+        public async Task Devices_InstallsUpdatesAndUninstalls_WhenDriverSelectedInModal()
         {
+            var model = MainWindowViewModel.CreatePreview();
+            var driver = Listing("desk", "1.0.0", "Strip");
+            model.SetOfficialDrivers(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
+                [driver, Listing("lamp", "1.0.0", "Other"), Listing("plugin", "1.0.0")], "Ready"));
+            var window = new MainWindow(model) { PackageActions = new PackageActions(model) };
+            window.FindControl<TabItem>("DevicesTab")!.IsSelected = true;
+            window.Show();
+            static void Click(Window owner, string content)
+            {
+                owner.UpdateLayout();
+                owner.GetLogicalDescendants().OfType<Button>().Distinct().Single(button => Equals(button.Content, content)
+                    && button.IsEffectivelyVisible).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            static async Task Confirm(Window owner, string action)
+            {
+                Click(Assert.Single(owner.OwnedWindows), action);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            }
+            try
+            {
+                window.FindControl<Button>("AddDeviceButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var modal = Assert.IsType<AddDeviceWindow>(Assert.Single(window.OwnedWindows));
+                Assert.Equal(2, model.AvailableDrivers.Count);
+                modal.FindControl<ComboBox>("TypePicker")!.SelectedItem = "Strip";
+                Assert.Equal("desk", Assert.Single(model.AvailableDrivers).Id);
+                var search = modal.FindControl<TextBox>("Search")!;
+                search.Text = "lamp";
+                Assert.Empty(model.AvailableDrivers);
+                search.Text = " AMBIENT ";
+                Assert.Single(model.AvailableDrivers);
+                Click(modal, "Install");
+                await Confirm(modal, "Install");
+                Assert.Empty(model.AvailableDrivers);
+                Assert.Empty(model.InstalledPlugins);
+                Assert.Equal("1.0.0", Assert.Single(model.Drivers).Version);
+                modal.Close();
+                model.SetOfficialDrivers(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
+                    [Listing("desk", "2.0.0", "Strip")], "Ready"));
+                Click(window, "Update to v2.0.0");
+                await Confirm(window, "Install");
+                Assert.Equal("2.0.0", Assert.Single(model.Drivers).Version);
+                Assert.Empty(model.InstalledPlugins);
+                Click(window, "Uninstall");
+                await Confirm(window, "Continue");
+                Assert.Empty(model.Drivers);
+                Assert.Single(model.AvailableDrivers);
+                Assert.Empty(model.OfficialPlugins);
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        private sealed class PackageActions(MainWindowViewModel model) : IPluginPackageActions
+        {
+            public Task<PluginArchiveResult> InspectOfficialPluginAsync(OfficialPluginListing listing,
+                CancellationToken cancellationToken) => Task.FromResult(PluginArchiveResult.Ok(new()
+                {
+                    Id = listing.Id, Version = listing.Version, Roles = ["driver"], Resources = ["network.lan"]
+                }, "hash", "manifest"));
+
+            public Task<PluginManagementResult> DownloadOfficialPluginAsync(OfficialPluginListing listing,
+                CancellationToken cancellationToken) => Task.FromResult(PluginManagementResult.Ok("Downloaded"));
+
+            public Task<PluginManagementResult> InstallOfficialPluginAsync(OfficialPluginListing listing, bool enable,
+                PluginArchiveResult approval, CancellationToken cancellationToken)
+            {
+                model.SetInstalledPlugins([new()
+                {
+                    Id = listing.Id, DisplayName = listing.Name, Version = listing.Version, Manifest = approval.Manifest,
+                    IsOfficial = true, IsEnabled = enable
+                }]);
+                return Task.FromResult(PluginManagementResult.Ok("Installed"));
+            }
+
+            public Task<PluginManagementResult> UninstallPluginAsync(string pluginId, CancellationToken cancellationToken)
+            {
+                model.SetInstalledPlugins([]);
+                return Task.FromResult(PluginManagementResult.Ok("Removed"));
+            }
+        }
+
+        private static OfficialPluginListing Listing(string id, string version, string? type = null) => new()
+        {
+            IsDriver = type is not null, DeviceType = type ?? "Other", Description = "Ambient lights",
             Id = id, Name = id, Version = version, RepositoryUrl = "https://github.com/FocusRGB/example",
             ReleaseUrl = "https://github.com/FocusRGB/example/releases", PackageUrl = "https://example.test/plugin.zip",
             PackageFileName = "plugin.zip", ManifestUrl = "https://example.test/focusrgb-plugin.json",

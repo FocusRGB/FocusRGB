@@ -23,6 +23,18 @@ namespace FocusRgb.App.Plugins
             _dataDirectory = Path.GetFullPath(dataDirectory);
         }
 
+        internal void RemoveDriverData(string pluginId)
+        {
+            if (!IsId(pluginId)) { throw new ArgumentException("Invalid driver ID.", nameof(pluginId)); }
+            var directory = Path.Combine(_dataDirectory, pluginId);
+            if (!Directory.Exists(directory)) { return; }
+            if ((File.GetAttributes(_dataDirectory) | File.GetAttributes(directory)).HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new IOException("Cannot clear driver settings through a directory link.");
+            }
+            Directory.Delete(directory, recursive: true);
+        }
+
         public bool CanConfigure(string pluginId) => TryReadSchema(SchemaPath(pluginId), out _, out _);
 
         public void Dispose() => _writeGate.Dispose();

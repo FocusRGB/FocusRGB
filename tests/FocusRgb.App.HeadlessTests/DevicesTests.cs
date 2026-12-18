@@ -40,13 +40,44 @@ namespace FocusRgb.App.HeadlessTests
                     .Where(button => button.CommandParameter == driver).ToList();
                 Assert.Contains(buttons, button => Equals(button.Content, "Configure") && button.IsEnabled);
                 Assert.Contains(buttons, button => Equals(button.Content, "Disable") && button.IsVisible);
-                Assert.DoesNotContain(buttons, button => Equals(button.Content, "Uninstall"));
+                Assert.Contains(buttons, button => Equals(button.Content, "Uninstall"));
             }
             finally
             {
                 window.AllowClose();
                 window.Close();
             }
+        }
+
+        [AvaloniaFact]
+        public async Task RemoveDriverAsync_PreservesOtherDevicesAndGroups_WhenClearingSavedLayouts()
+        {
+            using var temp = new TempDirectory(nameof(DevicesTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var initial = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var layout = initial.NativeLayouts.Layouts[0];
+            var strips = layout.Strips.Select((strip, i) => strip with
+            {
+                DeviceId = i == 0 ? "driver-test/desk" : $"driver-test-two/{i}"
+            }).ToArray();
+            var grouped = layout with
+            {
+                Strips = strips,
+                Groups = [new("mixed", strips.Select(Core.Rendering.LayoutMember.From).ToArray())]
+            };
+            Assert.True((await store.SaveLayoutsAsync(new(1, [grouped, grouped with { Id = "copy" }]), token)).IsSuccess);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            using var coordinator = new OutputCoordinator(new PluginRuntimeGateway([]), startup.NativeSetup, startup.NativeLayouts);
+            var model = MainWindowViewModel.CreatePersistent(startup, store, outputCoordinator: coordinator);
+            Assert.Null(await model.LayoutEditor.RemoveDriverAsync(Driver.Id, new HashSet<string>()));
+            Assert.Equal(2, model.LayoutEditor.PlacedDevices.Length);
+            var reload = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            Assert.All(reload.NativeLayouts.Layouts, saved =>
+            {
+                Assert.Equal(["driver-test-two/1", "driver-test-two/2"], saved.Strips.Select(strip => strip.DeviceId));
+                Assert.Equal(2, Assert.Single(saved.Groups).Members.Length);
+            });
         }
 
         [AvaloniaFact]
@@ -181,6 +212,10 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Equal(60, reload.Settings.Application!.LightingFrameRate);
                 Assert.Contains(reload.NativeLayouts.Layouts[0].Strips,
                     strip => strip.DeviceId == "driver-test/strip" && strip.Placement is not null);
+                Assert.Null(await editor.RemoveDriverAsync(Driver.Id, new HashSet<string>()));
+                var removed = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+                Assert.Empty(removed.NativeSetup.Bindings!);
+                Assert.DoesNotContain(removed.NativeLayouts.Layouts[0].Strips, strip => strip.DeviceId == "driver-test/strip");
             }
             finally
             {

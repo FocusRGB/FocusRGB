@@ -129,6 +129,17 @@ namespace FocusRgb.App.Plugins
         public string? Error { get; init; }
     }
 
+    internal interface IPluginPackageActions
+    {
+        Task<PluginArchiveResult> InspectOfficialPluginAsync(OfficialPluginListing listing,
+            CancellationToken cancellationToken = default);
+        Task<PluginManagementResult> DownloadOfficialPluginAsync(OfficialPluginListing listing,
+            CancellationToken cancellationToken = default);
+        Task<PluginManagementResult> InstallOfficialPluginAsync(OfficialPluginListing listing, bool enable,
+            PluginArchiveResult approval, CancellationToken cancellationToken = default);
+        Task<PluginManagementResult> UninstallPluginAsync(string pluginId, CancellationToken cancellationToken = default);
+    }
+
     /// <summary>Reports one user-requested plugin package or lifecycle operation.</summary>
     public sealed class PluginManagementResult
     {
