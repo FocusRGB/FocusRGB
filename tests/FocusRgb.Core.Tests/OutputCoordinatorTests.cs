@@ -4,6 +4,7 @@ using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Selection;
+using FocusRgb.TestSupport;
 
 namespace FocusRgb.Core.Tests
 {
@@ -528,7 +529,7 @@ namespace FocusRgb.Core.Tests
             var token = TestContext.Current.CancellationToken;
             var gateway = new FakeGateway("plugin-a") { ReleaseOutcome = outcome, DeactivationOutcome = "still-running" };
             var sink = new InMemoryFrameSink();
-            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault(), sink: sink);
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault(), LegacyLayouts.Create(), sink);
             var external = Settings(("default", "plugin-a", "provider-managed", null));
             var json = JsonNode.Parse(SettingsJson.Serialize(external))!;
             json["application"]!["lightingSource"] = "built-in";
@@ -560,7 +561,7 @@ namespace FocusRgb.Core.Tests
             var token = TestContext.Current.CancellationToken;
             var gateway = new FakeGateway();
             var sink = new InMemoryFrameSink();
-            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault(), sink: sink);
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault(), LegacyLayouts.Create(), sink);
             var json = JsonNode.Parse(SettingsJson.Serialize(Settings()))!;
             json["application"]!["lightingSource"] = "built-in";
             await coordinator.ApplyAsync(SettingsJson.Load(json.ToJsonString()).Settings!, State("default"), SelectionReason.Manual(), token);

@@ -16,9 +16,48 @@ namespace FocusRgb.App.HeadlessTests
     public sealed class LayoutCanvasTests
     {
         [AvaloniaFact]
+        public void FitCanvas_KeepsDefaultSize_WhenStartingWithNoDevices()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var editor = model.LayoutEditor;
+            var window = new MainWindow(model);
+            window.Show();
+            try
+            {
+                var tabs = window.FindControl<TabControl>("MainTabs")!;
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                window.UpdateLayout();
+                Assert.Empty(editor.Devices);
+                Assert.Null(editor.Current);
+                Assert.Equal(64, editor.GridSize);
+                var fit = window.FindControl<Button>("FitCanvasButton")!;
+                ClickFit();
+                Assert.Equal(64, editor.GridSize);
+                Assert.False(editor.IsDirty);
+                editor.GrowCanvas();
+                Assert.Equal(72, editor.GridSize);
+                ClickFit();
+                Assert.Equal(64, editor.GridSize);
+
+                void ClickFit()
+                {
+                    window.UpdateLayout();
+                    var point = fit.TranslatePoint(new Point(10, 10), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                }
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void Canvas_RendersScanAndStopsTimer_WhenDetached()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             Assert.Equal(["Monitor strip", "Wall strip", "Desk strip"], editor.PlacedDevices.Select(d => d.Label));
             editor.Effect = editor.Effects[5];
             editor.ToggleGrid();
@@ -117,6 +156,7 @@ namespace FocusRgb.App.HeadlessTests
             using var temp = new TempDirectory(nameof(LayoutCanvasTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
+            Assert.True((await store.SaveLayoutsAsync(LegacyLayouts.Create(), token)).IsSuccess);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var model = MainWindowViewModel.CreatePersistent(startup, store);
             var window = new MainWindow(model);
@@ -171,7 +211,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_EditsSelectedStrip_WhenDraggingAndUsingKeyboard()
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
             var editor = model.LayoutEditor;
             var window = new MainWindow(model);
             window.Show();
@@ -224,7 +264,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_KeepsEveryLedInItsSampledCell_WhenTogglingGridLines()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             editor.Effect = editor.Effects[4];
             editor.Transform(dx: 0.006, angle: 17);
             var canvas = new LayoutCanvas { DataContext = editor };
@@ -328,7 +368,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_SelectsVisibleStrips_WhenDraggingMarqueeAtDifferentZoomLevels()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             var canvas = new LayoutCanvas { DataContext = editor };
             var window = new Window { Width = 600, Height = 600, Content = canvas };
             window.Show();
@@ -361,7 +401,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_EditsGroupAcrossBothSurfaces_WhenUsingCtrlClickAndContextMenus()
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
             var editor = model.LayoutEditor;
             var window = new MainWindow(model);
             window.Show();
@@ -478,7 +518,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_PansWithoutEditingAndResets_WhenZoomedIn()
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
             var editor = model.LayoutEditor;
             var window = new MainWindow(model);
             window.Show();
@@ -524,7 +564,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_MovesLabelAndReportsPhysicalLedNumber_WhenReversed()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             var canvas = new LayoutCanvas { DataContext = editor };
             var window = new Window { Content = canvas, Width = 600, Height = 600 };
             window.Show();
@@ -566,7 +606,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_PlacesAndEnablesDevicesAtDropCell_WhenZoomed()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             var canvas = new LayoutCanvas { DataContext = editor };
             var window = new Window { Content = canvas, Width = 600, Height = 600 };
             window.Show();
@@ -603,7 +643,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void DeviceLists_KeepVisibleBoxesAndShowPlaceholders_WhenEmpty()
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
             var editor = model.LayoutEditor;
             var window = new MainWindow(model);
             window.Show();
@@ -644,7 +684,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void DeviceMenus_SelectAndEditTheTarget_WhenRightClickedOnCanvasOrInLists()
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
             var editor = model.LayoutEditor;
             var window = new MainWindow(model);
             window.Show();
@@ -777,7 +817,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_HidesOutlinesAndAllowsDraggingUnderneath_WhenLightingStaysEnabled()
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
             var editor = model.LayoutEditor;
             var monitor = editor.Current!;
             var wall = editor.Draft.Strips[1];
@@ -862,7 +902,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void Canvas_UsesSquareCellsAndKeepsCoordinates_WhenStackingAndZooming()
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
             var editor = model.LayoutEditor;
             var window = new MainWindow(model);
             window.Show();

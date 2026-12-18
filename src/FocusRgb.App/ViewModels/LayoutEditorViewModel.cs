@@ -78,7 +78,6 @@ namespace FocusRgb.App.ViewModels
         private readonly HashSet<int> _selection = [];
         private readonly HashSet<int> _hidden = [];
         private readonly Dictionary<(string Layout, string Device, string Zone), (Placement Placement, int Size)> _remembered = [];
-        private readonly Strip[] _starters = NativeLayoutsDocument.CreateDefault().Layouts[0].Strips;
         private Strip[] _missing = [];
         private readonly Dictionary<(string Device, string Zone), (string Label, DriverZone Zone)> _reported = [];
 
@@ -571,16 +570,8 @@ namespace FocusRgb.App.ViewModels
             var known = Draft.Strips.Select(s => (s.DeviceId, s.ZoneId)).ToHashSet();
             // Allocate per-LED data only when adding a reported zone to the draft.
             return _reported.Keys.Select(key => new Strip(key.Device, key.Zone, []))
-                .Concat(Layouts.SelectMany(l => l.Strips)).Concat(_starters)
+                .Concat(Layouts.SelectMany(l => l.Strips))
                 .Where(s => known.Add((s.DeviceId, s.ZoneId)));
-        }
-
-        private Placement DefaultPlacement(Strip strip)
-        {
-            var starter = _starters.FirstOrDefault(s => s.DeviceId == strip.DeviceId && s.ZoneId == strip.ZoneId);
-            return starter?.Placement is { } placement && starter.Leds.Length == strip.Leds.Length
-                ? ResizePlacement(strip, placement, CanvasGrid.Size, GridSize)
-                : Centered(strip);
         }
 
         private Placement Centered(Strip strip)
@@ -790,7 +781,7 @@ namespace FocusRgb.App.ViewModels
                 strip = strip with { Leds = leds };
             }
             var placement = _remembered.TryGetValue(key, out var saved)
-                ? ResizePlacement(strip, saved.Placement, saved.Size, GridSize) : DefaultPlacement(strip);
+                ? ResizePlacement(strip, saved.Placement, saved.Size, GridSize) : Centered(strip);
             var placed = strip with { Placement = placement, Excluded = false };
             if (_index >= Draft.Strips.Length)
             {

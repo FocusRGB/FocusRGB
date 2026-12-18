@@ -6,6 +6,19 @@ namespace FocusRgb.Core.Tests
     public sealed class OfflineRendererTests
     {
         [Fact]
+        public void Render_ProducesNoSamples_WhenUsingEmptyDefaultLayout()
+        {
+            var document = NativeLayoutsDocument.CreateDefault();
+            var layout = Assert.Single(document.Layouts);
+            Assert.Empty(layout.Strips);
+            Assert.Equal(64, layout.GridSize);
+            Assert.Empty(NativeLayoutsJson.Validate(document));
+            var sink = new InMemoryFrameSink();
+            OfflineRenderer.Render("test", layout, OfflineRenderer.Presets[0], sink);
+            Assert.Null(sink.Latest);
+        }
+
+        [Fact]
         public void Render_SamplesSharedFootprintAtPhysicalResolution_WhenStackedAndReversed()
         {
             static Strip Make(string zone, int count) => new("device", zone,

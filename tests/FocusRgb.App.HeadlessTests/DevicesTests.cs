@@ -55,8 +55,7 @@ namespace FocusRgb.App.HeadlessTests
             using var temp = new TempDirectory(nameof(DevicesTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
-            var initial = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
-            var layout = initial.NativeLayouts.Layouts[0];
+            var layout = LegacyLayouts.Create().Layouts[0];
             var strips = layout.Strips.Select((strip, i) => strip with
             {
                 DeviceId = i == 0 ? "driver-test/desk" : $"driver-test-two/{i}"
@@ -168,9 +167,11 @@ namespace FocusRgb.App.HeadlessTests
             model.LightingFrameRate = 60;
             Assert.True(await model.SaveApplicationSettingsAsync(token));
             var editor = model.LayoutEditor;
-            Assert.Equal(3, editor.PlacedDevices.Length);
+            Assert.Empty(editor.PlacedDevices);
             Assert.Equal(2, editor.UnplacedDevices.Length);
             editor.AddOrEnable(editor.UnplacedDevices.Single(item => item.Label == "Desk / main"));
+            Assert.Single(editor.PlacedDevices);
+            Assert.Equal(Core.Rendering.CanvasGrid.Center(32), editor.Current!.Placement!.Y);
             Assert.True(editor.IsDirty);
             await model.ApplyNativeSetupAsync(token);
             Assert.Equal(original, await File.ReadAllTextAsync(path, token));
