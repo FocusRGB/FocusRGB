@@ -150,7 +150,7 @@ namespace FocusRgb.App.Plugins
                     PluginMethods.Initialize,
                     new InitializeParameters
                     {
-                        ContractVersion = ContractVersion.Current,
+                        ContractVersion = manifest.ContractVersion!,
                         Host = new PluginHostInfo { Name = "FocusRGB", Version = "0.1.0" }
                     },
                     InitializeTimeout,
@@ -187,7 +187,7 @@ namespace FocusRgb.App.Plugins
         private static bool ValidDriverCapabilities(PluginManifest manifest, InitializeResult handshake)
         {
             var capabilities = handshake.Capabilities;
-            if (handshake.ContractVersion != "1.5" && (manifest.Roles?.Contains("driver") == true
+            if (handshake.ContractVersion is not ("1.5" or "1.6") && (manifest.Roles?.Contains("driver") == true
                 || manifest.Resources?.Contains("network.lan") == true)) { return false; }
             if (capabilities.Any(item => item is null)
                 || capabilities.DistinctBy(item => item.Id).Count() != capabilities.Count)
@@ -195,7 +195,7 @@ namespace FocusRgb.App.Plugins
                 return false;
             }
             var driver = capabilities.Where(item => item.Id is "driver.devices" or "driver.frames" or "driver.status").ToArray();
-            return driver.Length == 0 || (handshake.ContractVersion == "1.5" && manifest.Roles?.Contains("driver") == true
+            return driver.Length == 0 || (handshake.ContractVersion is ("1.5" or "1.6") && manifest.Roles?.Contains("driver") == true
                 && driver.All(item => item.Support is "supported" or "unsupported" or "unverified")
                 && (driver.All(item => item.Support == "unsupported")
                     || driver.Any(item => item.Id == "driver.devices" && item.Support != "unsupported")));

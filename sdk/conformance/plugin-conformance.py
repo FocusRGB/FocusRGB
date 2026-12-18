@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive a plugin executable through the FocusRGB 1.5 protocol using only Python's standard library."""
+"""Drive a plugin executable through the FocusRGB 1.6 protocol using only Python's standard library."""
 
 import argparse
 import json
@@ -166,7 +166,7 @@ def driver_id(value: object) -> str:
     return value
 
 
-def inventory(result: dict) -> list:
+def inventory(result: dict, version: str = "1.6") -> list:
     devices = result.get("devices")
     if set(result) != {"devices"} or not isinstance(devices, list) or len(devices) > 64:
         raise ProtocolError("invalid driver inventory")
@@ -188,12 +188,24 @@ def inventory(result: dict) -> list:
         seen = set()
         total = 0
         for zone in zones:
-            if not isinstance(zone, dict) or set(zone) != {"zoneId", "ledCount"}:
+            if not isinstance(zone, dict) or set(zone) - {"leds"} != {"zoneId", "ledCount"}:
                 raise ProtocolError("invalid driver zone")
             name = driver_id(zone["zoneId"])
             count = zone["ledCount"]
             if name in seen or type(count) is not int or count < 1 or total + count > MAX_LEDS:
                 raise ProtocolError("duplicate zone or invalid LED count")
+            if "leds" in zone:
+                leds = zone["leds"]
+                if version != "1.6" or not isinstance(leds, list) or len(leds) != count:
+                    raise ProtocolError("invalid LED list")
+                ids = set()
+                for led in leds:
+                    if (not isinstance(led, dict) or set(led) - {"label"} != {"id", "x", "y"}
+                            or not isinstance(led.get("label", ""), str)
+                            or driver_id(led["id"]) in ids
+                            or any(type(v) not in (int, float) or not 0 <= v <= 1 for v in (led["x"], led["y"]))):
+                        raise ProtocolError("invalid LED metadata")
+                    ids.add(led["id"])
             seen.add(name)
             total += count
     return devices
@@ -212,8 +224,8 @@ def require_outcomes(result: dict, targets: list[str], allowed: set[str]) -> Non
         remaining.remove(entry["deviceId"])
 
 
-def probe_driver(session: Session, next_id: int, frames: bool) -> int:
-    devices = inventory(session.call(next_id, "driver/devices/list", {}))
+def probe_driver(session: Session, next_id: int, frames: bool, version: str) -> int:
+    devices = inventory(session.call(next_id, "driver/devices/list", {}), version)
     next_id += 1
     if not frames:
         return next_id
@@ -245,17 +257,17 @@ def probe_driver(session: Session, next_id: int, frames: bool) -> int:
     return next_id
 
 
-def run(plugin_id: str, timeout: float, command: list[str]) -> None:
+def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.6") -> None:
     session = Session(command, timeout)
     try:
         initialized = session.call(1, "initialize", {
-            "contractVersion": "1.5",
+            "contractVersion": contract,
             "host": {"name": "FocusRGB Conformance", "version": "1.0.0"},
         })
         if require_string(initialized.get("pluginId"), "initialize.pluginId") != plugin_id:
             raise ProtocolError("initialize.pluginId did not match the expected plugin ID")
         version = initialized.get("contractVersion")
-        if version not in ("1.0", "1.1", "1.2", "1.4", "1.5"):
+        if version not in ("1.0", "1.1", "1.2", "1.4", "1.5", "1.6") or version > contract:
             raise ProtocolError("unsupported initialize.contractVersion")
         require_string(initialized.get("pluginVersion"), "initialize.pluginVersion")
         capabilities = initialized.get("capabilities")
@@ -284,8 +296,8 @@ def run(plugin_id: str, timeout: float, command: list[str]) -> None:
                 raise ProtocolError("initialize.sdk.version must use major.minor.patch")
 
         drivers = DRIVER_CAPABILITIES.intersection(support_by_id)
-        if drivers and version != "1.5":
-            raise ProtocolError("driver capabilities require 1.5")
+        if drivers and version not in ("1.5", "1.6"):
+            raise ProtocolError("driver capabilities require 1.5 or later")
         enabled = {name for name in drivers if support_by_id[name] != "unsupported"}
         if enabled and "driver.devices" not in enabled:
             raise ProtocolError("driver capabilities require driver.devices")
@@ -296,7 +308,7 @@ def run(plugin_id: str, timeout: float, command: list[str]) -> None:
 
         next_id = 3
         if enabled:
-            next_id = probe_driver(session, next_id, "driver.frames" in enabled)
+            next_id = probe_driver(session, next_id, "driver.frames" in enabled, version)
         catalog = {"support": "unsupported", "items": []}
         if not drivers or support_by_id.get("provider.effect.select") in {"supported", "unverified"}:
             catalog = session.call(next_id, "catalog/list", {"kind": "effect"})
@@ -336,7 +348,7 @@ def run(plugin_id: str, timeout: float, command: list[str]) -> None:
                 if len(checked) != len(set(checked)):
                     raise ProtocolError("game catalog executables must be unique")
 
-        can_deactivate = version in ("1.4", "1.5") and support_by_id.get("plugin.deactivate") in {"supported", "unverified"}
+        can_deactivate = version in ("1.4", "1.5", "1.6") and support_by_id.get("plugin.deactivate") in {"supported", "unverified"}
         items = catalog["items"]
         can_apply = support_by_id.get("provider.effect.select") in {"supported", "unverified"}
         if catalog_support == "supported" and items and can_apply:
@@ -381,8 +393,9 @@ def run(plugin_id: str, timeout: float, command: list[str]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the FocusRGB plugin protocol 1.5 conformance probe.")
+    parser = argparse.ArgumentParser(description="Run the FocusRGB plugin protocol 1.6 conformance probe.")
     parser.add_argument("--plugin-id", required=True)
+    parser.add_argument("--contract", choices=["1.5", "1.6"], default="1.6")
     parser.add_argument("--timeout", type=float, default=5)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     arguments = parser.parse_args()
@@ -390,7 +403,7 @@ def main() -> int:
     if not command:
         parser.error("a plugin command is required after --")
     try:
-        run(arguments.plugin_id, arguments.timeout, command)
+        run(arguments.plugin_id, arguments.timeout, command, arguments.contract)
     except (OSError, ProtocolError) as exception:
         print(f"Conformance failed: {exception}", file=sys.stderr)
         return 1

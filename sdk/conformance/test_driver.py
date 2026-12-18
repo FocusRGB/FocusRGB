@@ -1,4 +1,4 @@
-"""Hardware-free 1.5 driver fixture and wire checks."""
+"""Hardware-free 1.5 and 1.6 driver fixture and wire checks."""
 import base64
 import importlib.util
 import io
@@ -20,6 +20,9 @@ DEVICE = {"deviceId": "strip", "physicalId": "mac:001122aabbcc", "displayName": 
 
 
 def fixture():
+    version = sys.argv[1]
+    device = DEVICE if version == "1.5" else DEVICE | {"zones": [
+        {"zoneId": "main", "ledCount": 1, "leds": [{"id": "a", "label": "A", "x": 0, "y": 1}]}]}
     sequence = 0
     released = False
     for line in sys.stdin:
@@ -27,8 +30,8 @@ def fixture():
         method, params = request["method"], request["params"]
         response = {"jsonrpc": "2.0", "id": request["id"]}
         if method == "initialize":
-            assert params["contractVersion"] == "1.5"
-            response["result"] = {"pluginId": "driver-test", "pluginVersion": "1.0.0", "contractVersion": "1.5",
+            assert params["contractVersion"] == version
+            response["result"] = {"pluginId": "driver-test", "pluginVersion": "1.0.0", "contractVersion": version,
                                   "capabilities": [{"id": name, "support": "supported"} for name in
                                                    ("driver.devices", "driver.frames", "driver.status")]}
         elif method == "status/get":
@@ -36,7 +39,7 @@ def fixture():
         elif method == "driver/devices/list":
             assert params == {}
             print(json.dumps({"jsonrpc": "2.0", "method": "driver/statusChanged", "params": {}}))
-            response["result"] = {"devices": [DEVICE]}
+            response["result"] = {"devices": [device]}
         elif method == "driver/frame":
             target, = params["devices"]
             zone = target["zones"][0]
@@ -45,7 +48,7 @@ def fixture():
                 pixels = b"".join(base64.b64decode(z["rgb"], validate=True) for z in target["zones"])
             except ValueError:
                 pixels = b""
-            if params["sequence"] <= sequence or len(pixels) != 3 * 65536:
+            if params["sequence"] <= sequence or len(pixels) != 3 * device["zones"][0]["ledCount"]:
                 response["error"] = {"code": -32602, "message": "invalid frame"}
             else:
                 sequence = params["sequence"]
@@ -64,7 +67,20 @@ def fixture():
 
 class DriverTests(unittest.TestCase):
     def test_driver_round_trip_at_led_limit(self):
-        probe.run("driver-test", 5, [sys.executable, __file__])
+        for version in ("1.5", "1.6"):
+            probe.run("driver-test", 5, [sys.executable, __file__, version], version)
+
+    def test_inventory_rejects_bad_geometry(self):
+        led = {"id": "a", "x": 0, "y": 1}
+        zone = {"zoneId": "main", "ledCount": 1, "leds": [led]}
+        with self.assertRaises(probe.ProtocolError):
+            probe.inventory({"devices": [DEVICE | {"zones": [zone]}]}, "1.5")
+        for leds in (None, [], [led, led], [None], [{}], [led | {"id": ""}], [led | {"label": None}],
+                     [led | {"x": True}], [led | {"y": float("nan")}], [led | {"x": 1.1}],
+                     [led | {"y": -1}], [led | {"z": 0}]):
+            with self.subTest(leds=leds), self.assertRaises(probe.ProtocolError):
+                invalid = zone | {"leds": leds, "ledCount": 2 if leds == [led, led] else 1}
+                probe.inventory({"devices": [DEVICE | {"zones": [invalid]}]})
 
     def test_inventory_rejects_bad_identity_and_counts(self):
         self.assertEqual([], probe.inventory({"devices": []}))
