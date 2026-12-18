@@ -41,12 +41,26 @@ namespace FocusRgb.App.Tests
             var installer = new PluginPackageInstaller(PackagesDirectory);
 
             var result = await installer.StageAsync(
-                archive, "fake-output", new string('0', 64), TestContext.Current.CancellationToken);
+                archive, "fake-output", new string('0', 64), cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.False(result.IsSuccess);
             Assert.Equal("checksum-mismatch", result.ErrorCode);
             Assert.True(File.Exists(Path.Combine(installed, "old.txt")));
             Assert.False(Directory.Exists(Path.Combine(PackagesDirectory, ".staging")));
+        }
+
+        [Fact]
+        public async Task StageOfficialAsync_RequiresDriverListing_WhenReleaseIsDriver()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var installer = new PluginPackageInstaller(PackagesDirectory);
+            var zip = CreatePackage(driver: true);
+            var (manifest, sums) = CreateReleaseMetadata(zip, ManifestJson(driver: true));
+            var mismatch = await installer.StageOfficialAsync(Listing(), zip, manifest, sums, token);
+            Assert.Equal("role-mismatch", mismatch.ErrorCode);
+            var staged = await installer.StageOfficialAsync(Listing(driver: true), zip, manifest, sums, token);
+            Assert.True(staged.IsSuccess, staged.ErrorMessage);
+            Assert.True(installer.Commit(staged.StagedPackage!).IsSuccess);
         }
 
         [Fact]
@@ -190,12 +204,45 @@ namespace FocusRgb.App.Tests
             Assert.Contains("at most", result.ErrorMessage, StringComparison.Ordinal);
         }
 
+        [Theory]
+        [InlineData(true, "Devices")]
+        [InlineData(false, "Plugins")]
+        public async Task InspectAsync_RejectsWrongRoleAndCollision_WhenUsingCustomZip(bool driver, string guidance)
+        {
+            var token = TestContext.Current.CancellationToken;
+            var installer = new PluginPackageInstaller(PackagesDirectory);
+            var zip = CreatePackage(driver: driver);
+            var mismatch = await installer.InspectAsync(zip, driver: !driver, cancellationToken: token);
+            Assert.Equal("role-mismatch", mismatch.ErrorCode);
+            Assert.Contains(guidance, mismatch.ErrorMessage);
+            var staged = await installer.StageAsync(zip, "fake-output", Sha256(zip), driver, token);
+            Assert.True(installer.Commit(staged.StagedPackage!).IsSuccess);
+            var other = CreatePackage(driver: !driver);
+            var conflict = await installer.StageAsync(other, "fake-output", Sha256(other), !driver, token);
+            Assert.Equal("role-conflict", conflict.ErrorCode);
+            using var inventory = new PluginInventory(PackagesDirectory);
+            Assert.Equal(driver, Assert.Single(inventory.List([], [])).IsDriver);
+        }
+
+        [Fact]
+        public void RemoveDriverData_ClearsOnlySelectedDirectory_WhenMultiplePackagesHaveSettings()
+        {
+            var data = Path.Combine(_temporaryDirectory.Path, "plugin-data");
+            using var store = new PluginConfigurationStore(PackagesDirectory, data);
+            Directory.CreateDirectory(Path.Combine(data, "lights", "nested"));
+            Directory.CreateDirectory(Path.Combine(data, "lights-two"));
+            store.RemoveDriverData("lights");
+            Assert.False(Directory.Exists(Path.Combine(data, "lights")));
+            Assert.True(Directory.Exists(Path.Combine(data, "lights-two")));
+            Assert.Throws<ArgumentException>(() => store.RemoveDriverData(".."));
+        }
+
         [Fact]
         public async Task StageAndCommit_IdentifiesDriverEvenAfterLaunchFailure_WhenCustomZipIsInstalled()
         {
             var archive = CreatePackage(resources: ["network.lan"], driver: true);
             var installer = new PluginPackageInstaller(PackagesDirectory);
-            var staged = await installer.StageAsync(archive, "fake-output", Sha256(archive), TestContext.Current.CancellationToken);
+            var staged = await installer.StageAsync(archive, "fake-output", Sha256(archive), true, TestContext.Current.CancellationToken);
             Assert.True(staged.IsSuccess, staged.ErrorMessage);
             Assert.True(installer.Commit(staged.StagedPackage!).IsSuccess);
             using var inventory = new PluginInventory(PackagesDirectory);
@@ -221,9 +268,9 @@ namespace FocusRgb.App.Tests
             File.WriteAllText(Path.Combine(other, "keep.txt"), "keep");
             var installer = new PluginPackageInstaller(PackagesDirectory);
             var inspection = await installer.InspectAsync(
-                archive, "fake-output", TestContext.Current.CancellationToken);
+                archive, "fake-output", cancellationToken: TestContext.Current.CancellationToken);
             var staged = await installer.StageAsync(
-                archive, "fake-output", inspection.Sha256!, TestContext.Current.CancellationToken);
+                archive, "fake-output", inspection.Sha256!, cancellationToken: TestContext.Current.CancellationToken);
 
             var result = installer.Commit(staged.StagedPackage!);
 
@@ -260,7 +307,7 @@ namespace FocusRgb.App.Tests
             var inspected = await installer.InspectAsync(
                 archive, cancellationToken: TestContext.Current.CancellationToken);
             var staged = await installer.StageAsync(
-                archive, "fake-output", inspected.Sha256!, TestContext.Current.CancellationToken);
+                archive, "fake-output", inspected.Sha256!, cancellationToken: TestContext.Current.CancellationToken);
             Assert.True(staged.IsSuccess, staged.ErrorMessage);
 
             installer.Discard(staged.StagedPackage!);
@@ -329,8 +376,9 @@ namespace FocusRgb.App.Tests
         }
 
         private static OfficialPluginListing Listing(
-            IReadOnlyList<OfficialPluginAsset>? packageCandidates = null) => new()
+            IReadOnlyList<OfficialPluginAsset>? packageCandidates = null, bool driver = false) => new()
         {
+            IsDriver = driver,
             Id = "fake-output",
             Name = "Fake Output",
             Version = "1.0.0",
@@ -342,7 +390,7 @@ namespace FocusRgb.App.Tests
                 [new OfficialPluginAsset { Name = "plugin.zip", Url = "https://example.test/plugin.zip" }],
             ManifestUrl = "https://example.test/focusrgb-plugin.json",
             ChecksumsUrl = "https://example.test/SHA256SUMS",
-            ContractVersion = "1.0",
+            ContractVersion = driver ? "1.5" : "1.0",
             Resources = [],
             OperatingSystems = OperatingSystems,
             Architectures = Architectures,

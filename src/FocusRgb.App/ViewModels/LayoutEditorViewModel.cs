@@ -811,6 +811,51 @@ namespace FocusRgb.App.ViewModels
             Notify();
         }
 
+        internal async Task<string?> RemoveDriverAsync(string driverId, IReadOnlySet<string> physicalIds)
+        {
+            if (_service is null || !CanSwitch) { return "Save or cancel layout edits before uninstalling."; }
+            var prefix = driverId + "/";
+            bool BelongsToDriver(string device) => device.StartsWith(prefix, StringComparison.Ordinal) || physicalIds.Contains(device);
+            _busy = true;
+            Notify();
+            try
+            {
+                var bindings = await _service.RemoveDriverBindingsAsync(driverId);
+                if (!bindings.IsSuccess) { return bindings.Error!.Message; }
+                var updated = _document with
+                {
+                    Layouts = Layouts.Select(layout => layout with
+                    {
+                        Strips = layout.Strips.Where(strip => !BelongsToDriver(strip.DeviceId)).ToArray(),
+                        Groups = layout.Groups.Select(group => group with
+                        {
+                            Members = group.Members.Where(member => !BelongsToDriver(member.DeviceId)).ToArray()
+                        }).Where(group => group.Members.Length >= 2).ToArray()
+                    }).ToArray()
+                };
+                if (Layouts.Any(layout => layout.Strips.Any(strip => BelongsToDriver(strip.DeviceId))))
+                {
+                    var result = await _service.SaveLayoutsAsync(updated, null);
+                    if (!result.IsSuccess) { return result.Error!.Message; }
+                    _document = updated;
+                    var selected = Layouts.FirstOrDefault(layout => layout.Id == _original?.Id);
+                    PropertyChanged?.Invoke(this, new(nameof(Layouts)));
+                    _saved(updated);
+                    Load(selected);
+                }
+                foreach (var key in _remembered.Keys.Where(key => BelongsToDriver(key.Device)).ToArray())
+                {
+                    _remembered.Remove(key);
+                }
+                return null;
+            }
+            finally
+            {
+                _busy = false;
+                Notify();
+            }
+        }
+
         public void Cancel() => Load(_original);
         public Task SaveAsync() => PersistAsync(false, false);
         public Task SaveAsAsync() => PersistAsync(true, false);

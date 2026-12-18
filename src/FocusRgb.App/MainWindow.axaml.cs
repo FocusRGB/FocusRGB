@@ -25,6 +25,7 @@ namespace FocusRgb.App
         private bool _allowClose;
         private bool _exitRequested;
         private bool _pluginsLoaded;
+        private bool? _driversIncludeBeta;
         private bool _pluginsIncludeBeta;
         private string? _mcpApprovalId;
         private bool _hideAfterMcpApproval;
@@ -73,6 +74,8 @@ namespace FocusRgb.App
         public event EventHandler? ExitRequested;
         public event EventHandler? HiddenToTray;
         public event EventHandler<McpApprovalDecisionEventArgs>? McpApprovalDecided;
+
+        internal IPluginPackageActions? PackageActions { get; init; } = Application.Current as App;
 
         private MainWindowViewModel ViewModel => (MainWindowViewModel)DataContext!;
 
@@ -265,6 +268,11 @@ namespace FocusRgb.App
             {
                 UpdateStartupControls();
             }
+            if (ReferenceEquals(e.Source, sender) && sender is TabControl { SelectedItem: TabItem { Header: "Devices" } }
+                && _driversIncludeBeta != ViewModel.SavedIncludeBetaPlugins)
+            {
+                await LoadDriversAsync(false);
+            }
             if (!ReferenceEquals(e.Source, sender)
                 || sender is not TabControl { SelectedItem: TabItem { Header: "Plugins" } }
                 || (_pluginsLoaded && _pluginsIncludeBeta == ViewModel.SavedIncludeBetaPlugins)) return;
@@ -311,36 +319,82 @@ namespace FocusRgb.App
             }
         }
 
+        private async void AddDevice_OnClick(object? sender, RoutedEventArgs e)
+        {
+            ViewModel.DriverSearch = "";
+            ViewModel.DriverType = "All types";
+            await new AddDeviceWindow { DataContext = ViewModel }.ShowDialog(this);
+        }
+
+        internal async Task LoadDriversAsync(bool refresh)
+        {
+            if (Application.Current is not App app) { return; }
+            if (_driversIncludeBeta != ViewModel.SavedIncludeBetaPlugins)
+            {
+                _driversIncludeBeta = ViewModel.SavedIncludeBetaPlugins;
+                ViewModel.SetOfficialDrivers(OfficialPluginCatalogResult.Unavailable("Loading official drivers…"));
+            }
+            else
+            {
+                ViewModel.DriverCatalogStatus = "Refreshing official drivers…";
+            }
+            try
+            {
+                await app.LoadDriversAsync(refresh);
+            }
+            catch (Exception exception)
+            {
+                ViewModel.DriverCatalogStatus = $"Could not load drivers: {exception.Message}";
+            }
+        }
+
         private async void InstallOfficialPlugin_OnClick(object? sender, RoutedEventArgs e)
         {
-            if (sender is not Button { CommandParameter: OfficialPluginItemViewModel item }
-                || !item.CanInstall || Application.Current is not App app || !ViewModel.BeginPluginAction()) return;
+            if (sender is Button { CommandParameter: OfficialPluginItemViewModel item } && !item.Listing.IsDriver)
+            {
+                await InstallOfficialAsync(this, item);
+            }
+        }
+
+        private async void UpdatePlugin_OnClick(object? sender, RoutedEventArgs e)
+        {
+            if (sender is Button { CommandParameter: InstalledPluginItemViewModel item }
+                && item.AvailableRelease is { } listing && listing.IsDriver == item.Plugin.IsDriver)
+            {
+                await InstallOfficialAsync(this, new(listing, installed: item.Plugin));
+            }
+        }
+
+        internal async Task InstallOfficialAsync(Window owner, OfficialPluginItemViewModel item)
+        {
+            if (!item.CanInstall || PackageActions is not { } app || !ViewModel.BeginPluginAction()) { return; }
+            var driver = item.Listing.IsDriver;
             try
             {
                 var inspected = await app.InspectOfficialPluginAsync(item.Listing);
                 if (!inspected.IsSuccess)
                 {
-                    ViewModel.ReportPluginAction(inspected.ErrorMessage ?? "The release metadata could not be verified.");
+                    ViewModel.ReportPluginAction(inspected.ErrorMessage ?? "The release metadata could not be verified.", driver);
                     return;
                 }
                 var choice = await ConfirmInstallAsync(
                     inspected.Manifest!.Id!, inspected.Manifest.Version!, item.Source,
                     string.Join(", ", inspected.Manifest.Resources!), inspected.Sha256, custom: false, collision: false,
-                    enableInitially: item.Installed?.Plugin.IsEnabled ?? true);
+                    enableInitially: item.Installed?.Plugin.IsEnabled ?? true, owner: owner);
                 if (!choice.Confirmed) return;
-                ViewModel.ReportPluginAction($"Downloading and verifying {item.Name}…");
+                ViewModel.ReportPluginAction($"Downloading and verifying {item.Name}…", driver);
                 var downloaded = await app.DownloadOfficialPluginAsync(item.Listing);
                 if (!downloaded.IsSuccess)
                 {
-                    ViewModel.ReportPluginAction(downloaded.Message);
+                    ViewModel.ReportPluginAction(downloaded.Message, driver);
                     return;
                 }
                 var result = await app.InstallOfficialPluginAsync(item.Listing, choice.Enable, inspected);
-                ViewModel.ReportPluginAction(result.Message);
+                ViewModel.ReportPluginAction(result.Message, driver);
             }
             catch (Exception exception)
             {
-                ViewModel.ReportPluginAction($"Could not install the plugin: {exception.Message}");
+                ViewModel.ReportPluginAction($"Could not install the plugin: {exception.Message}", driver);
             }
             finally
             {
@@ -348,49 +402,33 @@ namespace FocusRgb.App
             }
         }
 
-        private async void InstallCustomZip_OnClick(object? sender, RoutedEventArgs e)
+        private async void InstallCustomZip_OnClick(object? sender, RoutedEventArgs e) =>
+            await ChooseCustomZipAsync(this);
+
+        internal async Task ChooseCustomZipAsync(Window owner)
         {
-            var files = await RunUiActionAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            var driver = owner is AddDeviceWindow;
+            var files = await RunUiActionAsync(() => owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Choose a FocusRGB plugin package",
+                Title = driver ? "Choose a FocusRGB driver ZIP" : "Choose a FocusRGB plugin ZIP",
                 AllowMultiple = false,
                 FileTypeFilter = [new FilePickerFileType("ZIP archive") { Patterns = ["*.zip"] }]
             }));
             var path = files?.SingleOrDefault()?.TryGetLocalPath();
-            if (path is null) return;
-            await InstallCustomArchiveAsync(path, "Local ZIP");
-        }
-
-        private async void UpdatePlugin_OnClick(object? sender, RoutedEventArgs e)
-        {
-            if (sender is not Button { CommandParameter: InstalledPluginItemViewModel item }
-                || item.AvailableRelease is not { } listing || Application.Current is not App app
-                || !ViewModel.BeginPluginAction()) return;
+            if (path is null) { return; }
+            if (!string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                ViewModel.ReportPluginAction("Choose a ZIP package.", driver);
+                return;
+            }
+            if (Application.Current is not App app || !ViewModel.BeginPluginAction()) { return; }
             try
             {
-                var inspected = await app.InspectOfficialPluginAsync(listing);
-                if (!inspected.IsSuccess)
-                {
-                    ViewModel.ReportPluginAction(inspected.ErrorMessage ?? "The release metadata could not be verified.");
-                    return;
-                }
-                var choice = await ConfirmInstallAsync(inspected.Manifest!.Id!, inspected.Manifest.Version!,
-                    listing.RepositoryUrl, string.Join(", ", inspected.Manifest.Resources!), inspected.Sha256,
-                    custom: false, collision: false, enableInitially: item.Plugin.IsEnabled);
-                if (!choice.Confirmed) return;
-                ViewModel.ReportPluginAction($"Downloading update for {item.Name}…");
-                var downloaded = await app.DownloadOfficialPluginAsync(listing);
-                if (!downloaded.IsSuccess)
-                {
-                    ViewModel.ReportPluginAction(downloaded.Message);
-                    return;
-                }
-                var installed = await app.InstallOfficialPluginAsync(listing, choice.Enable, inspected);
-                ViewModel.ReportPluginAction(installed.Message);
+                await InstallCustomArchiveCoreAsync(app, path, owner, driver);
             }
             catch (Exception exception)
             {
-                ViewModel.ReportPluginAction($"Could not update the plugin: {exception.Message}");
+                ViewModel.ReportPluginAction($"Could not install the package: {exception.Message}", driver);
             }
             finally
             {
@@ -398,48 +436,12 @@ namespace FocusRgb.App
             }
         }
 
-        private async void InstallCustomGitHub_OnClick(object? sender, RoutedEventArgs e)
+        private async Task InstallCustomArchiveCoreAsync(App app, string path, Window owner, bool driver)
         {
-            if (Application.Current is not App app || !ViewModel.BeginPluginAction()) return;
-            try
-            {
-                ViewModel.ReportPluginAction("Downloading the custom GitHub release for inspection…");
-                using var download = await app.DownloadCustomPluginAsync(ViewModel.CustomPluginGitHubUrl);
-                await InstallCustomArchiveCoreAsync(app, download.ArchivePath, download.Source!);
-            }
-            catch (Exception exception)
-            {
-                ViewModel.ReportPluginAction($"Could not install the custom plugin: {exception.Message}");
-            }
-            finally
-            {
-                ViewModel.EndPluginAction();
-            }
-        }
-
-        private async Task InstallCustomArchiveAsync(string path, string source)
-        {
-            if (Application.Current is not App app || !ViewModel.BeginPluginAction()) return;
-            try
-            {
-                await InstallCustomArchiveCoreAsync(app, path, source);
-            }
-            catch (Exception exception)
-            {
-                ViewModel.ReportPluginAction($"Could not install the custom plugin: {exception.Message}");
-            }
-            finally
-            {
-                ViewModel.EndPluginAction();
-            }
-        }
-
-        private async Task InstallCustomArchiveCoreAsync(App app, string path, string source)
-        {
-            var inspected = await app.InspectCustomPluginAsync(path);
+            var inspected = await app.InspectCustomPluginAsync(path, driver);
             if (!inspected.IsSuccess)
             {
-                ViewModel.ReportPluginAction(inspected.ErrorMessage ?? "The plugin package is invalid.");
+                ViewModel.ReportPluginAction(inspected.ErrorMessage ?? "The plugin package is invalid.", driver);
                 return;
             }
             var manifest = inspected.Manifest!;
@@ -448,13 +450,13 @@ namespace FocusRgb.App
                 ? "Resources: none declared"
                 : $"Resources: {string.Join(", ", manifest.Resources)}";
             var choice = await ConfirmInstallAsync(
-                manifest.Id!, manifest.Version!, source, resources, inspected.Sha256,
-                custom: true, collision);
+                manifest.Id!, manifest.Version!, "Local ZIP", resources, inspected.Sha256,
+                custom: true, collision, owner: owner);
             if (!choice.Confirmed) return;
-            ViewModel.ReportPluginAction($"Verifying and installing {manifest.Id}…");
+            ViewModel.ReportPluginAction($"Verifying and installing {manifest.Id}…", driver);
             var result = await app.InstallCustomPluginAsync(
-                path, manifest.Id!, inspected.Sha256!, choice.Enable);
-            ViewModel.ReportPluginAction(result.Message);
+                path, manifest.Id!, inspected.Sha256!, choice.Enable, driver);
+            ViewModel.ReportPluginAction(result.Message, driver);
         }
 
         private async void EnablePlugin_OnClick(object? sender, RoutedEventArgs e) =>
@@ -515,17 +517,24 @@ namespace FocusRgb.App
         private async void UninstallPlugin_OnClick(object? sender, RoutedEventArgs e)
         {
             if (sender is not Button { CommandParameter: InstalledPluginItemViewModel item }
-                || Application.Current is not App app || !ViewModel.BeginPluginAction()) return;
+                || PackageActions is not { } app || !ViewModel.BeginPluginAction()) return;
             try
             {
-                if (!await ConfirmActionAsync(
-                    "Uninstall plugin", $"Stop and uninstall '{item.Name}'? Saved settings will be kept.")) return;
+                var driver = item.Plugin.IsDriver;
+                if (driver && !ViewModel.LayoutEditor.CanSwitch)
+                {
+                    ViewModel.ReportPluginAction("Save or cancel layout edits before uninstalling.", true);
+                    return;
+                }
+                if (!await ConfirmActionAsync(driver ? "Uninstall driver" : "Uninstall plugin", driver
+                    ? $"Stop and uninstall '{item.Name}'? Its settings, layout placements and native setup bindings will be deleted."
+                    : $"Stop and uninstall '{item.Name}'? Saved settings will be kept.")) { return; }
                 var result = await app.UninstallPluginAsync(item.Id);
-                ViewModel.ReportPluginAction(result.Message);
+                ViewModel.ReportPluginAction(result.Message, driver);
             }
             catch (Exception exception)
             {
-                ViewModel.ReportPluginAction($"Could not uninstall the plugin: {exception.Message}");
+                ViewModel.ReportPluginAction($"Could not uninstall {item.Name}: {exception.Message}", item.Plugin.IsDriver);
             }
             finally
             {
@@ -541,7 +550,7 @@ namespace FocusRgb.App
             string? sha256,
             bool custom,
             bool collision,
-            bool enableInitially = true)
+            bool enableInitially = true, Window? owner = null)
         {
             var enable = new CheckBox
             {
@@ -572,7 +581,7 @@ namespace FocusRgb.App
             });
             message.Children.Add(enable);
             var dialog = CreateConfirmationWindow("Install plugin", message, "Install");
-            var confirmed = await dialog.Window.ShowDialog<bool>(this);
+            var confirmed = await dialog.Window.ShowDialog<bool>(owner ?? this);
             return new PluginInstallChoice(confirmed, enable.IsChecked == true);
         }
 

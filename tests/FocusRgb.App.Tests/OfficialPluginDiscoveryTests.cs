@@ -156,15 +156,56 @@ namespace FocusRgb.App.Tests
             Assert.Single(cachedBeta.Items);
         }
 
+        [Theory]
+        [InlineData("FocusRGB-Driver-Strip-WLED", "Strip")]
+        [InlineData("FocusRGB-Driver-Panel-Desk-Left", "Panel")]
+        [InlineData("FocusRGB-Driver-Strip-", "Other")]
+        [InlineData("FocusRGB-Driver--Lamp", "Other")]
+        [InlineData("FocusRGB-Plugin-SignalRGB", "Other")]
+        public void DriverType_ParsesTypeOrFallsBack_WhenReadingRepositoryName(string name, string expected) =>
+            Assert.Equal(expected, OfficialPluginDiscovery.DriverType(name));
+
+        [Fact]
+        public async Task DiscoverAsync_IsolatesDriverTopicAndCache_WhenBetaIsEnabled()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var path = Path.Combine(_temporaryDirectory.Path, "drivers.json");
+            var handler = new DiscoveryHandler(contractVersion: "1.5", driver: true);
+            using var client = new HttpClient(handler);
+            using var drivers = new OfficialPluginDiscovery(client, path, drivers: true);
+            var beta = await drivers.DiscoverAsync(false, true, token);
+            Assert.True(Assert.Single(beta.Items).IsDriver);
+            Assert.Contains("topic:focusrgb-driver org:FocusRGB", handler.Query);
+            using var plugins = new OfficialPluginDiscovery(client, Path.Combine(_temporaryDirectory.Path, "plugins.json"));
+            Assert.Empty((await plugins.DiscoverAsync(false, true, token)).Items);
+            Assert.Contains("topic:focusrgb-plugin org:FocusRGB", handler.Query);
+            using var offline = new HttpClient(new OfflineHandler());
+            using var cached = new OfficialPluginDiscovery(offline, path, drivers: true);
+            Assert.Empty((await cached.DiscoverAsync(false, false, token)).Items);
+            Assert.True((await cached.DiscoverAsync(true, true, token)).IsFromCache);
+        }
+
+        [Theory]
+        [InlineData(false, "1.5")]
+        [InlineData(true, "1.4")]
+        public async Task DiscoverAsync_IgnoresRelease_WhenDriverManifestIsInvalid(bool driver, string contract)
+        {
+            using var client = new HttpClient(new DiscoveryHandler(contractVersion: contract, driver: driver));
+            using var discovery = new OfficialPluginDiscovery(client,
+                Path.Combine(_temporaryDirectory.Path, "drivers.json"), drivers: true);
+            Assert.Empty((await discovery.DiscoverAsync(cancellationToken: TestContext.Current.CancellationToken)).Items);
+        }
+
         private sealed class DiscoveryHandler(
             bool includeUntrustedRepository = false,
             bool rateLimitedAfterSearch = false,
             string? runtime = null,
             string contractVersion = "1.0",
             bool prerelease = false,
-            bool draft = false) : HttpMessageHandler
+            bool draft = false, bool driver = false) : HttpMessageHandler
         {
             public int RequestCount { get; private set; }
+            public string? Query { get; private set; }
             public bool UsedReleaseList { get; private set; }
 
             protected override Task<HttpResponseMessage> SendAsync(
@@ -173,6 +214,7 @@ namespace FocusRgb.App.Tests
             {
                 RequestCount++;
                 var path = request.RequestUri!.AbsolutePath;
+                if (path == "/search/repositories") { Query = Uri.UnescapeDataString(request.RequestUri.Query); }
                 if (path.EndsWith("/releases", StringComparison.Ordinal)) UsedReleaseList = true;
                 var json = path switch
                 {
@@ -214,10 +256,11 @@ namespace FocusRgb.App.Tests
 
             private string ManifestJson()
             {
+                var roles = driver ? """["driver"]""" : """["integration","output"]""";
                 var entryPoint = runtime == "node" ? "plugin.js" : "FocusRgb.Plugin.SignalRgb.dll";
                 var runtimeProperty = runtime is null ? string.Empty : $",\"runtime\":\"{runtime}\"";
                 return $$"""
-                    {"schemaVersion":1,"id":"signalrgb","version":"1.0.0","contractVersion":"{{contractVersion}}","entryPoint":"{{entryPoint}}"{{runtimeProperty}},"operatingSystems":["{{CurrentOperatingSystem()}}"],"architectures":["{{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}}"],"roles":["integration","output"],"resources":["process.read","filesystem.read"],"license":"MIT","source":"https://github.com/FocusRGB/FocusRGB-Plugin-SignalRGB"}
+                    {"schemaVersion":1,"id":"signalrgb","version":"1.0.0","contractVersion":"{{contractVersion}}","entryPoint":"{{entryPoint}}"{{runtimeProperty}},"operatingSystems":["{{CurrentOperatingSystem()}}"],"architectures":["{{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}}"],"roles":{{roles}},"resources":["process.read","filesystem.read"],"license":"MIT","source":"https://github.com/FocusRGB/FocusRGB-Plugin-SignalRGB"}
                     """;
             }
 
