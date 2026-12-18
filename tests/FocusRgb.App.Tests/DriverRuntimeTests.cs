@@ -20,13 +20,14 @@ namespace FocusRgb.App.Tests
 
         private async Task<PluginProcessClient> StartAsync(string id, params string[] args)
         {
+            var version = args.Contains("1.6") ? "1.6" : "1.5";
             var launch = new PluginLaunchSpec
             {
                 FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", id, .. args]
             };
             var started = await PluginProcessClient.StartAsync(launch, new PluginManifest
             {
-                Id = id, ContractVersion = "1.5", Roles = ["driver"]
+                Id = id, ContractVersion = version, Roles = ["driver"]
             }, Token);
             Assert.True(started.IsSuccess, started.ErrorMessage);
             var client = started.Client!;
@@ -231,14 +232,64 @@ namespace FocusRgb.App.Tests
         }
 
         [Fact]
-        public async Task StartAsync_RejectsDriverCapabilities_WhenRoleIsMissing()
+        public async Task StartAsync_RejectsUsbHid_WhenDriverUsesContract15()
         {
             var launch = new PluginLaunchSpec
             {
                 FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", "fake-output"]
             };
+            var manifest = new PluginManifest
+            {
+                Id = "fake-output", ContractVersion = "1.5", Roles = ["driver"], Resources = ["usb.hid"]
+            };
+            var result = await PluginProcessClient.StartAsync(launch, manifest, Token);
+            await using var client = result.Client;
+            Assert.Equal("contract-incompatible", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task StartAsync_RejectsDriverCapabilities_WhenRoleIsMissing()
+        {
+            var launch = new PluginLaunchSpec
+            {
+                FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", "fake-output", "--contract-version", "1.6"]
+            };
             var result = await PluginProcessClient.StartAsync(launch, FakePluginPackage.Manifest(), Token);
             Assert.Equal("contract-incompatible", result.ErrorCode);
+        }
+
+        [Fact]
+        public async Task Publish_ClearsOmittedZoneAndReleases_WhenGeometryBecomesStale()
+        {
+            await using var driver = await StartAsync("a", "--contract-version", "1.6");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            var main = new LedSample(new(Physical, "main", "a"), 0, new(1, 2, 3), new(0.25, 0.75));
+            var aux = new LedSample(new(Physical, "aux", "0"), 0, new(4, 5, 6));
+            _gateway.Publish([new(new("default", [main, aux]), null)]);
+            await WaitAsync(() => _logs.Contains("a aux 1 040506"));
+            _gateway.Publish([new(new("default", [main]), null)]);
+            await WaitAsync(() => _logs.Contains("a aux 2 000000"));
+            _gateway.Publish([new(new("default", [main with { LocalPosition = new(0, 0) }]), null)]);
+            await WaitAsync(() => _logs.Contains("a release"));
+            Assert.True(await _gateway.ReleaseAsync());
+            Assert.DoesNotContain(_logs, line => line.Contains("frame 3", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void Valid_RejectsInvalidMetadata_WhenGeometryIsSupplied()
+        {
+            var led = new DriverLed("a", 0, 1);
+            static DriverDevice Device(params DriverLed[] leds) =>
+                new("strip", Physical, "Desk", true, [new("main", 2, leds)]);
+            var other = led with { Id = "b", Label = new string('B', 127) + "\U0001F600" };
+            Assert.False(DriverRouter.Valid([Device(led, other with { Label = new string('B', 129) })]));
+            Assert.True(DriverRouter.Valid([Device(led, other)]));
+            Assert.False(DriverRouter.Valid([Device(led, other)], geometry: false));
+            Assert.False(DriverRouter.Valid([Device(led)]));
+            Assert.False(DriverRouter.Valid([Device(led, led)]));
+            Assert.False(DriverRouter.Valid([Device(led, other with { X = double.NaN })]));
+            Assert.False(DriverRouter.Valid([Device(led, other with { Y = 1.01 })]));
+            Assert.False(DriverRouter.Valid([Device(led, other with { Id = "" })]));
         }
 
         [Fact]

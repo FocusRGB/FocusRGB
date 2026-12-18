@@ -399,7 +399,7 @@ namespace FocusRgb.App
             if (_drag is null && _editor is { } model)
             {
                 var tip = HitLed(e.GetPosition(this)) is { } hit
-                    ? $"{model.Devices[hit.Strip].Label} \u00B7 LED {hit.Led}" : null;
+                    ? model.LedTooltip(hit.Strip, hit.Led) : null;
                 if (!Equals(ToolTip.GetTip(this), tip))
                 {
                     ToolTip.SetTip(this, tip);

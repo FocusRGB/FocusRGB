@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.5.0/sdk/spec/plugin-manifest.schema.json",
+  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.6.0/sdk/spec/plugin-manifest.schema.json",
   "title": "FocusRGB plugin manifest",
   "type": "object",
   "additionalProperties": false,
@@ -36,14 +36,18 @@
         { "properties": { "roles": { "contains": { "const": "driver" } } } },
         { "properties": { "resources": { "contains": { "const": "network.lan" } } } }
       ] },
-      "then": { "properties": { "contractVersion": { "const": "1.5" } } }
+      "then": { "properties": { "contractVersion": { "enum": ["1.5", "1.6"] } } }
+    },
+    {
+      "if": { "properties": { "resources": { "contains": { "const": "usb.hid" } } } },
+      "then": { "properties": { "contractVersion": { "const": "1.6" } } }
     }
   ],
   "properties": {
     "schemaVersion": { "const": 1 },
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
     "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
-    "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5"] },
+    "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6"] },
     "entryPoint": { "type": "string", "minLength": 1 },
     "runtime": { "enum": ["node", "python"] },
     "operatingSystems": {
@@ -67,7 +71,7 @@
     "resources": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["process.read", "process.start", "filesystem.read", "filesystem.write", "network.listen.loopback", "network.lan"] }
+      "items": { "enum": ["process.read", "process.start", "filesystem.read", "filesystem.write", "network.listen.loopback", "network.lan", "usb.hid"] }
     },
     "license": { "type": "string", "minLength": 1 },
     "source": { "type": "string", "format": "uri" }

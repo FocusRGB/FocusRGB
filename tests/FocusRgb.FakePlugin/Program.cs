@@ -72,7 +72,7 @@ if (args.Contains("--malformed", StringComparer.Ordinal))
 
 var delay = ReadOption(args, "--delay-ms", 0);
 var initializeDelay = ReadOption(args, "--initialize-delay-ms", 0);
-var contractVersion = ReadStringOption(args, "--contract-version") ?? Protocol.ContractVersion;
+var contractVersion = ReadStringOption(args, "--contract-version") ?? (args.Contains("--driver") ? "1.5" : Protocol.ContractVersion);
 var exitOnStatus = args.Contains("--exit-on-status", StringComparer.Ordinal);
 var stderrBytes = ReadOption(args, "--stderr-bytes", 0);
 var stderrLineBytes = ReadOption(args, "--stderr-line-bytes", 0);
@@ -246,7 +246,7 @@ static async Task RunFakePluginAsync(
     var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     long lastSequence = 0;
     var deactivateSupport = ReadStringOption(options, "--deactivate-support")
-        ?? (contractVersion is "1.4" or "1.5" ? "supported" : "absent");
+        ?? (contractVersion is "1.4" or "1.5" or "1.6" ? "supported" : "absent");
     JsonElement? currentEffect = null;
     JsonElement? currentLayout = null;
 
@@ -315,6 +315,11 @@ static async Task RunFakePluginAsync(
                         await Task.Delay(initializeDelayMilliseconds, cancellationToken);
                     if (driver is not null)
                     {
+                        if (parameters.GetProperty("contractVersion").GetString() != contractVersion)
+                        {
+                            await WriteErrorAsync(id, -32602, "Wrong driver contract.", cancellationToken);
+                            return;
+                        }
                         result = new
                         {
                             pluginId = driver, pluginVersion = "0.1.0", contractVersion,
@@ -346,9 +351,13 @@ static async Task RunFakePluginAsync(
                         devices = new[]
                         {
                             new { deviceId = "strip", physicalId, displayName = "Desk", online = !refresh,
-                                zones = new[] { new { zoneId = "main", ledCount = 1 } } },
+                                zones = contractVersion == "1.6"
+                                    ? new object[] { new { zoneId = "main", ledCount = 1,
+                                        leds = new[] { new { id = "a", x = 0.25, y = 0.75, label = "A" } } },
+                                        new { zoneId = "aux", ledCount = 1 } }
+                                    : new object[] { new { zoneId = "main", ledCount = 1 } } },
                             new { deviceId = "second", physicalId = "fake:" + driver, displayName = "Second", online = secondOnline,
-                                zones = new[] { new { zoneId = "main", ledCount = 1 } } }
+                                zones = new object[] { new { zoneId = "main", ledCount = 1 } } }
                         }
                     };
                     if (refresh)
@@ -360,14 +369,21 @@ static async Task RunFakePluginAsync(
                 case "driver/frame" when driver is not null:
                     var sequence = parameters.GetProperty("sequence").GetInt64();
                     var devices = parameters.GetProperty("devices").EnumerateArray().ToArray();
+                    var panel = contractVersion == "1.6" && devices.Length == 1
+                        && devices[0].GetProperty("deviceId").GetString() == "strip";
                     if (sequence <= lastSequence || devices.Length != 1
-                        || devices[0].GetProperty("zones").GetArrayLength() != 1
+                        || devices[0].GetProperty("zones").GetArrayLength() != (panel ? 2 : 1)
                         || devices[0].GetProperty("zones")[0].GetProperty("zoneId").GetString() != "main"
                         || !devices[0].GetProperty("zones")[0].GetProperty("rgb").TryGetBytesFromBase64(out var rgb)
                         || rgb.Length != 3)
                     {
                         await WriteErrorAsync(id, -32602, "Invalid driver frame.", cancellationToken);
                         return;
+                    }
+                    if (panel)
+                    {
+                        var aux = devices[0].GetProperty("zones")[1].GetProperty("rgb").GetBytesFromBase64();
+                        await Console.Error.WriteLineAsync($"aux {sequence} {Convert.ToHexString(aux)}");
                     }
                     lastSequence = sequence;
                     var deviceId = devices[0].GetProperty("deviceId").GetString();
@@ -529,7 +545,7 @@ static async Task RunFakePluginAsync(
 internal static class Protocol
 {
     public static readonly string[] DriverCapabilities = ["driver.devices", "driver.frames", "driver.status"];
-    public const string ContractVersion = "1.5";
+    public const string ContractVersion = "1.6";
     public const string Initialize = "initialize";
     public const string StatusGet = "status/get";
     public const string CatalogList = "catalog/list";

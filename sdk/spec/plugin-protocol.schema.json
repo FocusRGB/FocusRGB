@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.5.0/sdk/spec/plugin-protocol.schema.json",
+  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.6.0/sdk/spec/plugin-protocol.schema.json",
   "title": "FocusRGB newline JSON-RPC message",
   "oneOf": [
     { "$ref": "#/$defs/requests" },
@@ -91,7 +91,18 @@
       "type": "object", "additionalProperties": false, "required": ["zoneId", "ledCount"],
       "properties": {
         "zoneId": { "$ref": "#/$defs/driverId" },
-        "ledCount": { "type": "integer", "minimum": 1, "maximum": 65536 }
+        "ledCount": { "type": "integer", "minimum": 1, "maximum": 65536 },
+        "leds": { "type": "array", "minItems": 1, "maxItems": 65536, "uniqueItems": true,
+          "items": { "$ref": "#/$defs/driverLed" } }
+      }
+    },
+    "driverLed": {
+      "type": "object", "additionalProperties": false, "required": ["id", "x", "y"],
+      "properties": {
+        "id": { "$ref": "#/$defs/driverId" },
+        "label": { "type": "string", "maxLength": 128 },
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     },
     "driverFrameParameters": {
@@ -181,12 +192,12 @@
     "pluginHostInfo": { "type": "object", "additionalProperties": false, "required": ["name", "version"], "properties": { "name": { "type": "string" }, "version": { "type": "string" } } },
     "initializeParameters": {
       "type": "object", "additionalProperties": false, "required": ["contractVersion", "host"],
-      "properties": { "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5"] }, "host": { "$ref": "#/$defs/pluginHostInfo" } }
+      "properties": { "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6"] }, "host": { "$ref": "#/$defs/pluginHostInfo" } }
     },
     "initializeResult": {
       "if": { "properties": { "capabilities": { "contains": { "$ref": "#/$defs/driverCapability" } } } },
       "then": {
-        "properties": { "contractVersion": { "const": "1.5" } },
+        "properties": { "contractVersion": { "enum": ["1.5", "1.6"] } },
         "if": { "properties": { "capabilities": { "contains": {
           "properties": {
             "id": { "enum": ["driver.frames", "driver.status"] },
@@ -202,7 +213,7 @@
       },
       "type": "object", "additionalProperties": false, "required": ["pluginId", "pluginVersion", "contractVersion", "capabilities"],
       "properties": {
-        "pluginId": { "type": "string" }, "pluginVersion": { "type": "string" }, "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5"] },
+        "pluginId": { "type": "string" }, "pluginVersion": { "type": "string" }, "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6"] },
         "capabilities": { "type": "array", "items": { "$ref": "#/$defs/pluginCapability" } },
         "sdk": { "$ref": "#/$defs/pluginSdkInfo" }
       }

@@ -1,6 +1,6 @@
-# FocusRGB plugin protocol 1.5 and optional package settings extension
+# FocusRGB plugin protocol 1.6 and optional package settings extension
 
-Hosts accept 1.0, 1.1, 1.2, 1.4 and 1.5. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
+Hosts accept 1.0, 1.1, 1.2, 1.4, 1.5 and 1.6. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
 
 This document is the normative, language-neutral contract between the FocusRGB host and a
 plugin process. The JSON schemas beside this document are normative machine-readable
@@ -56,6 +56,7 @@ successful response has the same `id` and a `result`; every failed response has 
 
 ### `initialize`
 
+The host offers the supported version declared in the manifest, including 1.5 for existing 1.5 packages.
 Parameters contain `contractVersion` and `host { name, version }`. The result contains
 `pluginId`, `pluginVersion`, the negotiated `contractVersion`, and `capabilities[]`. Each
 capability has a stable `id`, one `support` value, and an optional `reason`.
@@ -112,7 +113,7 @@ physical writer may safely acquire a device.
 
 ### `plugin/deactivate`
 
-Parameters are empty. Any plugin negotiating 1.4 or 1.5 can declare `plugin.deactivate` with
+Parameters are empty. Any plugin negotiating 1.4, 1.5 or 1.6 can declare `plugin.deactivate` with
 `supported` or `unverified` support. Otherwise the host skips the request. The plugin
 controls its own deactivation sequence and remains available for future requests.
 
@@ -133,7 +134,7 @@ The result contains exactly one `outcome` and an optional `reason` with string `
 
 ### LED drivers (1.5)
 
-Only a plugin with manifest role `driver` negotiating 1.5 may declare the following capabilities.
+Only a plugin with manifest role `driver` negotiating 1.5 or later may declare the following capabilities.
 Invoke only capabilities reported as `supported` or `unverified`. Both `driver.frames` and
 `driver.status` require usable `driver.devices`. The host renders and coordinates output.
 Drivers write only requested pixels and must never start or resume output autonomously.
@@ -151,6 +152,16 @@ Each has a 1 to 128 character display name and 1 to 64 ordered zones with distin
 device-local IDs. Device and zone IDs are 1 to 64 ASCII letters, digits or characters from
 `._:-`. Each zone has 1 to 65,536 LEDs in physical index order, at most 65,536 per device.
 Keep IDs stable across reconnects and address changes. Report known offline devices as offline.
+
+From 1.6 a zone may include `"leds":[{"id":"a","label":"A","x":0.2,"y":0.5},{"id":"b","x":1,"y":0}]`.
+Supply exactly `ledCount` entries in physical RGB24 order. IDs follow the zone ID syntax and
+must be stable and unique within the zone. Coordinates are finite numbers in [0,1] relative
+to the local top left, increasing right and down. Labels are optional display strings of at most
+128 Unicode code points.
+Validate counts and IDs in code and keep the complete inventory response within 1 MiB.
+The host checks saved IDs, order and positions against inventory before routing. Labels
+do not affect routing. For an active device the host sends black for previously controlled
+zones omitted from the layout or excluded. Release the device when no targets remain.
 
 Use the same canonical hardware identity across drivers, never a name or network address.
 `physicalId` is a lowercase namespace, colon and hardware identifier (at most 128 ASCII
@@ -200,6 +211,12 @@ Do not transfer unresolved ownership on an error, missing acknowledgement or tim
 Require device-side realtime expiry about two seconds after the last frame, even on host
 hang, crash, shutdown or release. Never refresh stale frames on a timer in the driver.
 The device must return to its own normal state without a cleanup message.
+
+Exception from 1.6 only for hardware lacking firmware direct-mode expiry (for example
+USB HID peripherals). The driver must use a watchdog to restore normal device mode
+when frames stop, also restore it on `driver/release`, and acknowledge release only
+on success. Document recovery steps and the hardware limitation that a driver crash
+can leave the last colors held until recovery or reset.
 
 ### `shutdown`
 
@@ -267,8 +284,8 @@ app show identity, compatibility, and resources before download; installation su
 its SHA-256 exactly matches the manifest inside the verified ZIP.
 
 The manifest resource vocabulary is `process.read`, `process.start`, `filesystem.read`,
-`filesystem.write`, `network.listen.loopback`, and `network.lan`. Both the `driver` role and
-`network.lan` require contract 1.5. Declare `network.lan` for local network discovery
+`filesystem.write`, `network.listen.loopback`, `network.lan` and `usb.hid`. Declare `usb.hid` for USB HID access (requires 1.6 or later). Both the `driver` role and
+`network.lan` require contract 1.5 or later. Declare `network.lan` for local network discovery
 and communication with LAN devices. Declare only access the plugin actually needs,
 or use an empty array. New resource names require
 a manifest-schema update before plugins may use them.
@@ -286,13 +303,14 @@ Contract versions are `major.minor`; package versions are semantic `major.minor.
 - Contract 1.2 adds the optional `game.catalog` capability and `game` catalog item metadata.
 - Contract 1.4 adds optional `plugin.deactivate` support across plugin roles.
 - Contract 1.5 adds optional LED driver operations and LAN access declarations.
+- Contract 1.6 adds optional zone geometry, USB HID access declarations and the expiry exception.
 - Patch releases change implementation or documentation without changing the wire contract.
 - Stable 1.x fields and methods are not removed before 2.0. Deprecations remain supported for at
   least the rest of the current major and are documented before removal.
 - Unknown optional capabilities are ignored. Required behavior is invoked only after capability
   negotiation, leaving room for game events and native frame output in later 1.x versions.
 
-Schema `$id`s target `spec-v1.5.0`. Every released schema must resolve to its protocol release tag, using
+Schema `$id`s target `spec-v1.6.0`. Every released schema must resolve to its protocol release tag, using
 `https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-vX.Y.Z/sdk/spec/<schema-name>`.
 
 ## Optional package settings host extension
@@ -319,7 +337,7 @@ declares:
   array containing only strings. This is an optional host UI hint: hosts may ignore unknown or
   missing formats and use the normal editor for the declared type. Values remain plain strings
   or JSON string arrays, with the same type and size validation. Known formats with incompatible
-  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.5
+  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.6
   and requires no new spec tag;
 - optional `minimum` and `maximum`: inclusive numeric bounds, with minimum no greater than maximum.
 

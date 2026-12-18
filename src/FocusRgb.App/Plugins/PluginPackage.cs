@@ -147,12 +147,16 @@ namespace FocusRgb.App.Plugins
                 return "Roles must be unique supported values.";
             if (manifest.Resources is null
                 || manifest.Resources.Count != manifest.Resources.Distinct(StringComparer.Ordinal).Count()
-                || manifest.Resources.Any(resource => resource is not ("process.read" or "process.start" or "filesystem.read" or "network.lan")))
+                || manifest.Resources.Any(resource => resource is not ("process.read" or "process.start" or "filesystem.read" or "network.lan" or "usb.hid")))
                 return "Resources must be unique supported values.";
-            if (manifest.ContractVersion != "1.5"
+            if (manifest.ContractVersion != "1.6" && manifest.Resources.Contains("usb.hid"))
+            {
+                return "USB HID access requires protocol 1.6.";
+            }
+            if (manifest.ContractVersion is not ("1.5" or "1.6")
                 && (manifest.Roles!.Contains("driver") || manifest.Resources.Contains("network.lan")))
             {
-                return "Drivers and LAN access require protocol 1.5.";
+                return "Drivers and LAN access require protocol 1.5 or later.";
             }
             if (string.IsNullOrWhiteSpace(manifest.License)) return "License is required.";
             if (manifest.Source is not null

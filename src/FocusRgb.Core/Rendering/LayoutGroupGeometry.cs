@@ -3,14 +3,14 @@ namespace FocusRgb.Core.Rendering
     // All operations use unsnapped canvas coordinates. Only rendering rounds to cells.
     public static class LayoutGroupGeometry
     {
-        private readonly record struct Bounds(double Left, double Top, double Right, double Bottom)
+        public readonly record struct Bounds(double Left, double Top, double Right, double Bottom)
         {
             public double Width => Right - Left;
             public double Height => Bottom - Top;
             public Point2D Center => new(Left + Width / 2, Top + Height / 2);
         }
 
-        private static Bounds Measure(IEnumerable<Strip> strips)
+        public static Bounds Measure(IEnumerable<Strip> strips)
         {
             double left = double.PositiveInfinity, top = double.PositiveInfinity;
             double right = double.NegativeInfinity, bottom = double.NegativeInfinity;
@@ -83,6 +83,12 @@ namespace FocusRgb.Core.Rendering
         public static Strip[] Resize(Strip[] strips, int oldSize, int size)
         {
             var ratio = (double)oldSize / size;
+            if (strips.Any(strip => strip.Leds[0].Position is not null))
+            {
+                var bounds = Measure(strips);
+                var span = Math.Max(bounds.Width, bounds.Height);
+                if (span > 0) { ratio = Math.Min(ratio, (size - 1d) / size / span); }
+            }
             var scaled = strips.Select(strip =>
             {
                 var p = strip.Placement!;

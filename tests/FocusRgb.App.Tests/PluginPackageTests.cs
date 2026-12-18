@@ -27,6 +27,7 @@ namespace FocusRgb.App.Tests
         [Theory]
         [InlineData("1.4", true, false, false)]
         [InlineData("1.4", false, true, false)]
+        [InlineData("1.6", true, true, true)]
         [InlineData("1.5", true, true, true)]
         [InlineData("1.3", true, true, false)]
         public void Load_GatesDriverAndLan_WhenVersionChanges(string version, bool driver, bool lan, bool valid)
@@ -37,6 +38,15 @@ namespace FocusRgb.App.Tests
                 Roles = driver ? ["driver"] : ["output"],
                 Resources = lan ? ["network.lan"] : []
             });
+            Assert.Equal(valid, PluginPackage.Load(_directory, "fake-output").IsSuccess);
+        }
+
+        [Theory]
+        [InlineData("1.5", false)]
+        [InlineData("1.6", true)]
+        public void Load_GatesHid_WhenVersionChanges(string version, bool valid)
+        {
+            WritePackage(Manifest() with { ContractVersion = version, Roles = ["driver"], Resources = ["usb.hid"] });
             Assert.Equal(valid, PluginPackage.Load(_directory, "fake-output").IsSuccess);
         }
 
