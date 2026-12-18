@@ -1,12 +1,65 @@
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Persistence;
+using FocusRgb.Core.Rendering;
 using FocusRgb.TestSupport;
 
 namespace FocusRgb.App.Tests
 {
     public sealed class LayoutEditorTests
     {
+        [Fact]
+        public void Reverse_OnlyTogglesLinearStrips_WhenSwitchingBetweenDevices()
+        {
+            var starter = NativeLayoutsDocument.CreateDefault().Layouts[0];
+            var panel = starter.Strips[0] with { Leds = [new("a", new(0, 0)), new("b", new(1, 1))] };
+            var layout = starter with { Strips = [panel, starter.Strips[1]] };
+            var editor = new LayoutEditorViewModel(new(1, [layout]), BuiltInSelection.Default, null, _ => { });
+
+            Assert.True(editor.IsPlaced);
+            Assert.False(editor.CanReverse);
+            editor.Reverse();
+            Assert.Same(panel, editor.Current);
+
+            editor.Index = 1;
+            Assert.True(editor.CanReverse);
+            editor.Reverse();
+            Assert.True(editor.Reversed);
+            editor.Reverse();
+            Assert.False(editor.Reversed);
+        }
+
+        [Theory]
+        [InlineData(64, 1)]
+        [InlineData(256, 1)]
+        [InlineData(16, 15d / 24)]
+        public void AddToCanvas_UsesOneCellPerStepUnlessConstrained_WhenPlacingKeyboard(int size, double step)
+        {
+            var starter = NativeLayoutsDocument.CreateDefault().Layouts[0];
+            var leds = Enumerable.Range(0, 25 * 9)
+                .Select(i => new Led($"led-{i}", new(i % 25 / 24d, i / 25 / 24d))).ToArray();
+            var layout = starter with { GridSize = size, Strips = [new("keyboard", "keys", leds)] };
+            var editor = new LayoutEditorViewModel(new(1, [layout]), BuiltInSelection.Default, null, _ => { });
+
+            editor.AddToCanvas();
+
+            var keyboard = editor.Current!;
+            for (var i = 0; i < leds.Length; i++)
+            {
+                var point = keyboard.SamplePosition(i);
+                Assert.Equal(size / 2d + (i % 25 - 12) * step, point.X * size, 8);
+                Assert.Equal(size / 2d + (i / 25 - 4) * step, point.Y * size, 8);
+                if (step == 1)
+                {
+                    Assert.Equal(size / 2 - 12 + i % 25, CanvasGrid.Pixel(point.X, size));
+                    Assert.Equal(size / 2 - 4 + i / 25, CanvasGrid.Pixel(point.Y, size));
+                }
+            }
+            editor.FitCanvas();
+            Assert.Equal(Math.Min(size, 25), editor.GridSize);
+            Assert.Equal(24 * step, LayoutGroupGeometry.Measure([editor.Current!]).Width * editor.GridSize, 8);
+        }
+
         [Fact]
         public void AddToCanvas_PreservesGeometryAndIndependentZones_WhenRotatedResizedAndReloaded()
         {
@@ -23,6 +76,7 @@ namespace FocusRgb.App.Tests
             Assert.Equal("Desk / panel \u00B7 LED 1", editor.LedTooltip(index, 1));
             Assert.EndsWith(new string('C', 128), editor.LedTooltip(index, 2), StringComparison.Ordinal);
             var panel = editor.Current!;
+            Assert.Equal(2, LayoutGroupGeometry.Measure([panel]).Width * editor.GridSize, 8);
             Assert.Equal(0.5, (panel.SamplePosition(0).Y + panel.SamplePosition(2).Y) / 2, 8);
             editor.Transform(angle: 90);
             editor.GrowCanvas();
