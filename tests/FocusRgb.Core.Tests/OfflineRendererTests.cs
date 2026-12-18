@@ -49,11 +49,11 @@ namespace FocusRgb.Core.Tests
             var layout = document.Layouts[0];
             Assert.Equal("starter", layout.Id);
             Assert.Equal("Default", layout.Name);
-            foreach (var size in new[] { 15, 16, 93, 256, 257 })
+            foreach (var size in new[] { 15, 16, 93, 256, 512, 513 })
             {
                 document.Layouts[0] = layout with { GridSize = size };
                 var saved = NativeLayoutsJson.Load(NativeLayoutsJson.Serialize(document), out errors);
-                if (size is < 16 or > 256)
+                if (size is < 16 or > 512)
                 {
                     Assert.Null(saved);
                     Assert.Contains(errors, error => error.Path.EndsWith(".gridSize", StringComparison.Ordinal));

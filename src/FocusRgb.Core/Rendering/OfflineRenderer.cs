@@ -10,7 +10,7 @@ namespace FocusRgb.Core.Rendering
         public const int Size = 64;
 
         public const int Minimum = 16;
-        public const int Maximum = 256;
+        public const int Maximum = 512;
         public static double Pixel(double coordinate, int size = Size) => Math.Floor(coordinate * size);
         public static double Center(double pixel, int size = Size) => (pixel + 0.5) / size;
         public static Point2D Snap(Point2D point, int size = Size) =>

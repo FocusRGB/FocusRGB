@@ -623,14 +623,47 @@ namespace FocusRgb.App.ViewModels
         public void GrowCanvas() => ResizeCanvas(GridSize + 8);
         public void FitCanvas()
         {
-            int Cells(Strip strip)
+            if (_busy)
             {
-                if (strip.Leds[0].Position is null) { return strip.Leds.Length; }
-                if (strip.Placement is null) { return 1; }
-                var bounds = LayoutGroupGeometry.Measure([strip]);
-                return 1 + (int)Math.Round(Math.Max(bounds.Width, bounds.Height) * GridSize);
+                return;
             }
-            ResizeCanvas(Draft.Strips.Select(Cells).DefaultIfEmpty(GridSize).Max());
+            var placed = Draft.Strips.Where(s => s.Placement is not null && !s.Excluded).ToArray();
+            if (placed.Length == 0)
+            {
+                ResizeCanvas(CanvasGrid.Size);
+                return;
+            }
+
+            var bounds = LayoutGroupGeometry.Measure(placed);
+            var span = Math.Max(bounds.Width, bounds.Height) * GridSize;
+            // Count both endpoint LEDs and two cells per side. Ignore roundoff from a previous fit.
+            var cells = Math.Ceiling(Math.Round(span, 10)) + 1 + 4;
+            var size = (int)Math.Clamp(cells, CanvasGrid.Minimum, CanvasGrid.Maximum);
+            var center = bounds.Center;
+            if (size == GridSize && Math.Abs(center.X - 0.5) < 1e-12 && Math.Abs(center.Y - 0.5) < 1e-12)
+            {
+                return;
+            }
+
+            var ratio = (double)GridSize / size;
+            var strips = (Strip[])Draft.Strips.Clone();
+            for (var i = 0; i < strips.Length; i++)
+            {
+                var strip = strips[i];
+                if (strip.Placement is not { } p)
+                {
+                    continue;
+                }
+                var placement = strip.Excluded ? ResizePlacement(strip, p, GridSize, size) : p with
+                {
+                    X = 0.5 + (p.X - center.X) * ratio,
+                    Y = 0.5 + (p.Y - center.Y) * ratio,
+                    ScaleX = p.ScaleX * ratio,
+                    ScaleY = p.ScaleY * ratio
+                };
+                strips[i] = strip with { Placement = placement };
+            }
+            ApplyCanvasSize(size, strips);
         }
 
         private void ResizeCanvas(int size)
@@ -657,6 +690,11 @@ namespace FocusRgb.App.ViewModels
                     strips[i] = strips[i] with { Placement = ResizePlacement(strips[i], p, GridSize, size) };
                 }
             }
+            ApplyCanvasSize(size, strips);
+        }
+
+        private void ApplyCanvasSize(int size, Strip[] strips)
+        {
             Draft = Draft with { GridSize = size, Strips = strips };
             Status = "";
             Render();

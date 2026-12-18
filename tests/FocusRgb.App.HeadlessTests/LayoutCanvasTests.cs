@@ -657,10 +657,17 @@ namespace FocusRgb.App.HeadlessTests
                 var placed = window.FindControl<ListBox>("PlacedDevices")!;
                 var unplaced = window.FindControl<ListBox>("UnplacedDevices")!;
                 var fit = window.FindControl<Button>("FitCanvasButton")!;
+                Assert.Equal("Fit canvas to placed devices", ToolTip.GetTip(fit));
+                editor.GrowCanvas();
+                window.UpdateLayout();
                 var fitPoint = fit.TranslatePoint(new Point(10, 10), window)!.Value;
                 window.MouseDown(fitPoint, MouseButton.Left);
                 window.MouseUp(fitPoint, MouseButton.Left);
-                Assert.Equal(60, editor.GridSize);
+                Assert.Equal(64, editor.GridSize);
+                window.UpdateLayout();
+                var first = canvas.LedBounds(editor.Draft.Strips[1], 0).Center;
+                Assert.Equal(new Rect(canvas.Bounds.Size).Center.X - 29.5 * canvas.Cell, first.X, 6);
+                Assert.Equal((1, 0), canvas.HitLed(first));
                 editor.Cancel();
                 window.UpdateLayout();
                 var wall = editor.Draft.Strips[1];
