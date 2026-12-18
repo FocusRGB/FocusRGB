@@ -6,6 +6,19 @@ namespace FocusRgb.Core.Tests
     public sealed class OfflineRendererTests
     {
         [Fact]
+        public void Render_ProducesNoSamples_WhenUsingEmptyDefaultLayout()
+        {
+            var document = NativeLayoutsDocument.CreateDefault();
+            var layout = Assert.Single(document.Layouts);
+            Assert.Empty(layout.Strips);
+            Assert.Equal(64, layout.GridSize);
+            Assert.Empty(NativeLayoutsJson.Validate(document));
+            var sink = new InMemoryFrameSink();
+            OfflineRenderer.Render("test", layout, OfflineRenderer.Presets[0], sink);
+            Assert.Null(sink.Latest);
+        }
+
+        [Fact]
         public void Render_SamplesSharedFootprintAtPhysicalResolution_WhenStackedAndReversed()
         {
             static Strip Make(string zone, int count) => new("device", zone,
@@ -49,11 +62,11 @@ namespace FocusRgb.Core.Tests
             var layout = document.Layouts[0];
             Assert.Equal("starter", layout.Id);
             Assert.Equal("Default", layout.Name);
-            foreach (var size in new[] { 15, 16, 93, 256, 257 })
+            foreach (var size in new[] { 15, 16, 93, 256, 512, 513 })
             {
                 document.Layouts[0] = layout with { GridSize = size };
                 var saved = NativeLayoutsJson.Load(NativeLayoutsJson.Serialize(document), out errors);
-                if (size is < 16 or > 256)
+                if (size is < 16 or > 512)
                 {
                     Assert.Null(saved);
                     Assert.Contains(errors, error => error.Path.EndsWith(".gridSize", StringComparison.Ordinal));

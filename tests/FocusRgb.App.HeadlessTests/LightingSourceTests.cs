@@ -69,8 +69,8 @@ namespace FocusRgb.App.HeadlessTests
             Assert.True(await model.SaveApplicationSettingsAsync(token));
             Assert.Equal(["apply", "release", "deactivate"], gateway.Calls);
             Assert.Equal("signalrgb", notice);
-            Assert.Contains("Rendered offline", model.RuntimeStatusMessage);
-            Assert.NotNull(sink.Latest);
+            Assert.Contains("No frame rendered", model.RuntimeStatusMessage);
+            Assert.Null(sink.Latest);
             model.LightingSource = "SignalRGB";
             Assert.True(await model.SaveApplicationSettingsAsync(token));
             Assert.Equal(["apply", "release", "deactivate", "apply"], gateway.Calls);
@@ -83,6 +83,7 @@ namespace FocusRgb.App.HeadlessTests
             using var temp = new TempDirectory(nameof(LightingSourceTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
+            Assert.True((await store.SaveLayoutsAsync(LegacyLayouts.Create(), token)).IsSuccess);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var gateway = new Gateway();
             var sink = new InMemoryFrameSink();

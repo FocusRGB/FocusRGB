@@ -15,7 +15,8 @@ namespace FocusRgb.Core.Tests
         {
             var token = TestContext.Current.CancellationToken;
             var store = Store();
-            var initial = (await store.InitializeAsync(Start, token)).Snapshot!.NativeLayouts;
+            await store.InitializeAsync(Start, token);
+            var initial = LegacyLayouts.Create();
             var legacy = JsonNode.Parse(NativeLayoutsJson.Serialize(initial))!;
             legacy["layouts"]![0]!.AsObject().Remove("groups");
             await File.WriteAllTextAsync(PathFor(LocalStateStore.LayoutsFileName), legacy.ToJsonString(), token);
@@ -45,7 +46,7 @@ namespace FocusRgb.Core.Tests
         [Fact]
         public void Validate_RejectsInvalidMembership_WhenGroupsOverlapOrReferenceMissingStrips()
         {
-            var document = NativeLayoutsDocument.CreateDefault();
+            var document = LegacyLayouts.Create();
             var layout = document.Layouts[0];
             var members = layout.Strips.Select(LayoutMember.From).ToArray();
             var group = new LayoutGroup("g", members[..2]);
@@ -76,7 +77,7 @@ namespace FocusRgb.Core.Tests
             var original = "  " + NativeSetupJson.Serialize(snapshot.NativeSetup);
             await File.WriteAllTextAsync(path, original, token);
             var layouts = snapshot.NativeLayouts;
-            Assert.Equal([30, 60, 16], Assert.Single(layouts.Layouts).Strips.Select(s => s.Leds.Length));
+            Assert.Empty(Assert.Single(layouts.Layouts).Strips);
             layouts.Layouts[0] = layouts.Layouts[0] with { Name = "Desk" };
             Assert.True((await store.SaveLayoutsAsync(layouts, token)).IsSuccess);
             await File.WriteAllTextAsync(PathFor(LocalStateStore.LayoutsFileName), "{", token);

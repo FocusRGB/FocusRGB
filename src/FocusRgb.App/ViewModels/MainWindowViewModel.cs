@@ -1657,7 +1657,7 @@ namespace FocusRgb.App.ViewModels
             }
         }
 
-        public static MainWindowViewModel CreatePreview()
+        public static MainWindowViewModel CreatePreview(NativeLayoutsDocument? layouts = null)
         {
             var result = SettingsJson.LoadDefaults();
             if (!result.IsSuccess || result.Settings is null)
@@ -1669,7 +1669,7 @@ namespace FocusRgb.App.ViewModels
                 result.Settings,
                 GameCatalogJson.CreateDefault(),
                 null, null, null, null, null,
-                canMinimizeToTray: true);
+                canMinimizeToTray: true, layouts: layouts);
         }
 
         public static MainWindowViewModel CreatePreview(SettingsDocument settings)

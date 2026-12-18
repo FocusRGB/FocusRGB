@@ -274,7 +274,7 @@
                 <Button Content="&#x2212;" Command="{Binding ShrinkCanvas}" ToolTip.Tip="Decrease canvas size" />
                 <TextBlock Text="{Binding GridSizeLabel}" VerticalAlignment="Center" />
                 <Button Content="+" Command="{Binding GrowCanvas}" ToolTip.Tip="Increase canvas size" />
-                <Button x:Name="FitCanvasButton" Content="Fit" Command="{Binding FitCanvas}" ToolTip.Tip="Fit longest device" />
+                <Button x:Name="FitCanvasButton" Content="Fit" Command="{Binding FitCanvas}" ToolTip.Tip="Fit canvas to placed devices" />
               </StackPanel>
             </WrapPanel>
           </Grid>

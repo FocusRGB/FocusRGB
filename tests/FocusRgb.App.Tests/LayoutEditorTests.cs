@@ -11,7 +11,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void Reverse_OnlyTogglesLinearStrips_WhenSwitchingBetweenDevices()
         {
-            var starter = NativeLayoutsDocument.CreateDefault().Layouts[0];
+            var starter = LegacyLayouts.Create().Layouts[0];
             var panel = starter.Strips[0] with { Leds = [new("a", new(0, 0)), new("b", new(1, 1))] };
             var layout = starter with { Strips = [panel, starter.Strips[1]] };
             var editor = new LayoutEditorViewModel(new(1, [layout]), BuiltInSelection.Default, null, _ => { });
@@ -56,7 +56,7 @@ namespace FocusRgb.App.Tests
                 }
             }
             editor.FitCanvas();
-            Assert.Equal(Math.Min(size, 25), editor.GridSize);
+            Assert.Equal(Math.Min(size, 25) + 4, editor.GridSize);
             Assert.Equal(24 * step, LayoutGroupGeometry.Measure([editor.Current!]).Width * editor.GridSize, 8);
         }
 
@@ -105,6 +105,7 @@ namespace FocusRgb.App.Tests
             using var temp = new TempDirectory(nameof(LayoutEditorTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
+            Assert.True((await store.SaveLayoutsAsync(LegacyLayouts.Create(), token)).IsSuccess);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var editor = MainWindowViewModel.CreatePersistent(startup, store).LayoutEditor;
             var initial = editor.Draft.Strips;
@@ -185,7 +186,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void Stack_KeepsBothWidthsInsideGrid_WhenUngroupedAfterStackingOnShorterStrip()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             editor.Select(1, toggle: true);
             editor.GroupSelected();
             editor.Index = 0;
@@ -211,7 +212,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void EditSelection_UpdatesOnlySelectedStrips_WhenBulkActionsRun()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             editor.Select(2, toggle: true);
             editor.EditSelection(hidden: true);
             Assert.True(editor.IsHidden(0) && editor.IsHidden(2));
@@ -230,7 +231,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void Position_UsesTopLeftPixelCoordinates_WhenMovingAcrossCells()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             Assert.Equal("17, 24", editor.Position);
             editor.Transform(dx: 1d / 64, dy: -1d / 64);
             Assert.Equal("18, 23", editor.Position);
@@ -242,7 +243,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void Load_ResetsVisibilityAndPreservesLegacyDirectStrips_WhenSwitchingLayouts()
         {
-            var document = NativeLayoutsDocument.CreateDefault();
+            var document = LegacyLayouts.Create();
             var starter = document.Layouts[0];
             var direct = starter.Strips[0] with { Placement = null };
             var legacy = starter with { Id = "legacy", Strips = [direct] };
@@ -266,7 +267,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void Preview_SamplesDisplayedCellCenters_WhenGridSnapsTransformedLeds()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             editor.Effect = editor.Effects[4];
             editor.Transform(dx: 0.006, angle: 17);
             editor.Reverse();
@@ -286,7 +287,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void Preview_PreservesTargetsAndPlacement_WhenHidingMonitorOnly()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             editor.Index = 1;
             editor.ToggleEnabled();
             editor.Index = 2;
@@ -323,6 +324,7 @@ namespace FocusRgb.App.Tests
             using var temp = new TempDirectory(nameof(LayoutEditorTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
+            Assert.True((await store.SaveLayoutsAsync(LegacyLayouts.Create(), token)).IsSuccess);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var model = MainWindowViewModel.CreatePersistent(startup, store);
             model.LightingSource = "FocusRGB Built-in";
@@ -407,7 +409,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void RemoveFromCanvas_RestoresPlacementAndSamples_WhenAddedBack()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             editor.Transform(dx: 0.1, angle: 45);
             var moved = editor.Current!.Placement;
             editor.RemoveFromCanvas();
@@ -431,7 +433,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void ResetSelected_CentersCustomDeviceAndRestoresCellSpacing_WhenKnownFromAnotherLayout()
         {
-            var starter = NativeLayoutsDocument.CreateDefault().Layouts[0];
+            var starter = LegacyLayouts.Create().Layouts[0];
             var custom = starter.Strips[0] with { DeviceId = "custom", Placement = new(0, 0, 90, 0.25, 2) };
             var other = starter with { Id = "other", Strips = [custom] };
             var editor = new LayoutEditorViewModel(new(1, [starter, other]), BuiltInSelection.Default, null, _ => { });
@@ -452,9 +454,9 @@ namespace FocusRgb.App.Tests
         }
 
         [Fact]
-        public void ResizeCanvas_PreservesSpacingAndFitsUnplacedDevices_WhenChangingGridSize()
+        public void ResizeCanvas_PreservesSpacingAndIgnoresUnplacedDevices_WhenChangingGridSize()
         {
-            var editor = MainWindowViewModel.CreatePreview().LayoutEditor;
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
             editor.GrowCanvas();
             Assert.Equal(72, editor.GridSize);
             Assert.True(editor.IsDirty);
@@ -463,20 +465,16 @@ namespace FocusRgb.App.Tests
             editor.Index = 1;
             editor.RemoveFromCanvas();
             editor.FitCanvas();
-            Assert.Equal(60, editor.GridSize);
-            editor.AddToCanvas();
-            foreach (var strip in editor.Draft.Strips)
+            Assert.Equal(34, editor.GridSize);
+            Assert.Null(editor.Current!.Placement);
+            var strip = editor.Draft.Strips[0];
+            for (var i = 0; i < strip.Leds.Length; i++)
             {
-                var cells = Enumerable.Range(0, strip.Leds.Length)
-                    .Select(i => (int)Math.Floor(strip.SamplePosition(i).X * editor.GridSize)).ToArray();
-                Assert.Equal(Enumerable.Range(cells[0], strip.Leds.Length), cells);
-                Assert.InRange(cells[0], 0, editor.GridSize - strip.Leds.Length);
-                Assert.Equal(64d / 60, strip.Placement!.ScaleY, 8);
+                Assert.Equal(i + 2.5, strip.SamplePosition(i).X * editor.GridSize, 8);
             }
-            editor.ResetSelected();
-            Assert.Equal("0, 30", editor.Position);
-            Assert.Equal(59d / 60, editor.Current!.Placement!.ScaleX);
-            Assert.Equal(1, editor.Current.Placement.ScaleY);
+            editor.AddToCanvas();
+            Assert.Equal(59d / 34, editor.Current!.Placement!.ScaleX, 8);
+            Assert.InRange(editor.Current.Placement.X, 0, 1);
             editor.Cancel();
             Assert.Equal(64, editor.GridSize);
         }
@@ -484,11 +482,13 @@ namespace FocusRgb.App.Tests
         [Theory]
         [InlineData(1, 16)]
         [InlineData(5, 16)]
-        [InlineData(117, 117)]
-        [InlineData(300, 256)]
-        public void FitCanvas_ClampsSize_WhenLongestStripHasCustomCount(int count, int size)
+        [InlineData(14, 18)] // A fitted span of 13 cells rounds slightly above 13.
+        [InlineData(117, 121)]
+        [InlineData(300, 304)]
+        [InlineData(600, 512)]
+        public void FitCanvas_CentersWithoutCompressing_WhenStripSizeIsClampedOrPadded(int count, int size)
         {
-            var starter = NativeLayoutsDocument.CreateDefault().Layouts[0];
+            var starter = LegacyLayouts.Create().Layouts[0];
             var strip = starter.Strips[0] with
             {
                 Placement = null,
@@ -496,14 +496,88 @@ namespace FocusRgb.App.Tests
             };
             var editor = new LayoutEditorViewModel(new(1, [starter with { Strips = [strip] }]),
                 BuiltInSelection.Default, null, _ => { });
+            editor.AddToCanvas();
             editor.FitCanvas();
             Assert.Equal(size, editor.GridSize);
-            Assert.True(editor.IsDirty);
-            editor.AddToCanvas();
+            var bounds = LayoutGroupGeometry.Measure(editor.Draft.Strips);
+            Assert.Equal(0.5, bounds.Center.X, 10);
+            Assert.Equal(0.5, bounds.Center.Y, 10);
+            Assert.Equal(count - 1d, bounds.Width * size, 10);
+            var fitted = editor.Draft.Strips;
+            editor.FitCanvas();
+            Assert.Equal(size, editor.GridSize);
+            Assert.Equal(fitted, editor.Draft.Strips);
             Assert.Equal(count, editor.Frame!.Samples.Length);
+            Assert.Empty(NativeLayoutsJson.Validate(new(1, [editor.Draft])));
             editor.ResetSelected();
             Assert.Equal(Math.Max(0, (size - count) / 2),
                 (int)Math.Floor(editor.Current!.SamplePosition(0).X * size));
+            Assert.Empty(NativeLayoutsJson.Validate(new(1, [editor.Draft])));
+        }
+
+        [Theory]
+        [InlineData(32, 45)]
+        [InlineData(544, 512)]
+        public void FitCanvas_CentersAllEnabledLedsTogether_WhenGroupIncludesExcludedDevice(int hiddenX, int size)
+        {
+            var starter = LegacyLayouts.Create().Layouts[0];
+            var rotated = starter.Strips[0] with { Placement = new(0.25, 0.125, 90, 29d / 64) };
+            var panel = new Strip("panel", "keys", [new("a", new(0, 0)), new("b", new(1, 1))],
+                new(0.125, 0.25, ScaleX: 0.25, ScaleY: 0.125));
+            var hidden = starter.Strips[2] with { Placement = new(hiddenX / 64d, 0.5, ScaleX: 15.25 / 64) };
+            var excluded = starter.Strips[1] with { Excluded = true };
+            var layout = starter with
+            {
+                Strips = [rotated, panel, hidden, excluded],
+                Groups = [new("group", [LayoutMember.From(rotated), LayoutMember.From(panel), LayoutMember.From(excluded)])]
+            };
+            var editor = new LayoutEditorViewModel(new(1, [layout]), BuiltInSelection.Default, null, _ => { });
+            editor.Index = 2;
+            editor.ToggleHidden();
+            Assert.True(editor.Hidden);
+
+            editor.FitCanvas();
+
+            Assert.Equal(size, editor.GridSize);
+            var centerX = (8 + hiddenX + 15.25) / 2;
+            var centerY = (8 + 37) / 2d;
+            var fitted = editor.Draft.Strips;
+            for (var i = 0; i < 3; i++)
+            {
+                for (var j = 0; j < fitted[i].Leds.Length; j++)
+                {
+                    var before = layout.Strips[i].SamplePosition(j);
+                    var after = fitted[i].SamplePosition(j);
+                    Assert.Equal(before.X * 64 - centerX, (after.X - 0.5) * size, 8);
+                    Assert.Equal(before.Y * 64 - centerY, (after.Y - 0.5) * size, 8);
+                }
+            }
+            Assert.InRange(fitted[3].Placement!.X, 0, 1);
+            Assert.InRange(fitted[3].Placement!.Y, 0, 1);
+            Assert.Empty(NativeLayoutsJson.Validate(new(1, [editor.Draft])));
+        }
+
+        [Fact]
+        public void FitCanvas_RecentersWithoutResizing_WhenLegacyLayoutIsOffCenter()
+        {
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
+            editor.FitCanvas();
+            Assert.Equal(64, editor.GridSize);
+            Assert.Equal(new Point2D(0.5, 0.5), LayoutGroupGeometry.Measure(editor.Draft.Strips).Center);
+        }
+
+        [Fact]
+        public void FitCanvas_RestoresDefaultSize_WhenOnlyExcludedAndUnplacedDevicesRemain()
+        {
+            var starter = LegacyLayouts.Create().Layouts[0];
+            var layout = starter with
+            {
+                GridSize = 96,
+                Strips = [starter.Strips[0] with { Excluded = true }, starter.Strips[1] with { Placement = null }]
+            };
+            var editor = new LayoutEditorViewModel(new(1, [layout]), BuiltInSelection.Default, null, _ => { });
+            editor.FitCanvas();
+            Assert.Equal(CanvasGrid.Size, editor.GridSize);
             Assert.Empty(NativeLayoutsJson.Validate(new(1, [editor.Draft])));
         }
 
@@ -513,10 +587,10 @@ namespace FocusRgb.App.Tests
             using var temp = new TempDirectory(nameof(LayoutEditorTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
-            var layout = NativeLayoutsDocument.CreateDefault().Layouts[0];
+            var layout = LegacyLayouts.Create().Layouts[0];
             var strip = layout.Strips[0];
             var old = layout with { Strips = [strip with { Leds = strip.Leds[..7] }] };
-            Assert.True((await store.SaveLayoutsAsync(new(1, [old]), token)).IsSuccess);
+            Assert.True((await store.SaveLayoutsAsync(new(1, [old, layout with { Id = "other", Name = "Other" }]), token)).IsSuccess);
             var file = Path.Combine(temp.Path, LocalStateStore.LayoutsFileName);
             var bytes = await File.ReadAllBytesAsync(file, token);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
