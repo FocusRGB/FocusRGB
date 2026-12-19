@@ -5,12 +5,66 @@ using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Protocol;
+using FocusRgb.Core.Rendering;
 using FocusRgb.TestSupport;
 
 namespace FocusRgb.App.Tests
 {
     public sealed class ProfilePersistenceViewModelTests : IDisposable
     {
+        [Fact]
+        public async Task SaveProfileAsync_PreservesMonitor_WhenSwitchingEffectsAndReopeningOffline()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var store = Store();
+            var startup = await store.InitializeAsync(Start, token);
+            var monitors = new MonitorList();
+            var model = MainWindowViewModel.CreatePersistent(startup.Snapshot!, store, capture: monitors);
+            model.LightingSource = "FocusRGB Built-in";
+            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            Assert.False(model.IsScreenAmbience);
+            var screen = model.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
+            model.SelectedProfileEffect = screen;
+            Assert.True(model.IsScreenAmbience);
+            Assert.Equal("Primary", model.SelectedMonitor!.DisplayLabel);
+            model.SelectedMonitor = model.MonitorOptions.Single(item => item.ResourceId == "second");
+            monitors.Connected = false;
+            model.RefreshMonitors();
+            Assert.False(model.SelectedMonitor!.IsAvailable);
+            Assert.Equal("second", model.SelectedMonitor.ResourceId);
+            monitors.Connected = true;
+            model.RefreshMonitors();
+            Assert.True(model.SelectedMonitor!.IsAvailable);
+            Assert.Equal("second", model.SelectedMonitor.ResourceId);
+            model.SelectedProfileEffect = model.ProfileEffectOptions[0];
+            Assert.False(model.IsScreenAmbience);
+            Assert.True(model.IsProfileDirty);
+            await model.SaveProfileAsync(token);
+            model.EditingProfile = model.Profiles.Single(item => item.Id == "movie");
+            Assert.Equal("Primary", model.SelectedMonitor!.DisplayLabel);
+            model.EditingProfile = model.Profiles.Single(item => item.Id == "default");
+            Assert.Equal("second", model.SelectedMonitor!.ResourceId);
+            model.SelectedProfileEffect = model.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
+            await model.SaveProfileAsync(token);
+
+            var reopened = await CreateAsync();
+            Assert.True(reopened.IsScreenAmbience);
+            Assert.Equal("second", reopened.SelectedMonitor!.ResourceId);
+            Assert.Contains("unavailable", reopened.SelectedMonitor.DisplayLabel);
+            Assert.False(reopened.IsProfileDirty);
+            reopened.SelectedMonitor = reopened.MonitorOptions[0];
+            Assert.True(reopened.IsProfileDirty);
+            await reopened.SaveProfileAsync(token);
+            Assert.Equal("Primary", (await CreateAsync()).SelectedMonitor!.DisplayLabel);
+        }
+
+        private sealed class MonitorList : IScreenCapture
+        {
+            public bool Connected { get; set; } = true;
+            public IReadOnlyList<ScreenMonitor> GetMonitors() => Connected ? [new("second", "Second monitor")] : [];
+            public IScreenSession Open(string? monitorId) => throw new InvalidOperationException();
+        }
+
         private static readonly DateTimeOffset Start = new(2026, 10, 14, 12, 0, 0, TimeSpan.Zero);
         private readonly TempDirectory _tempDirectory = new(nameof(ProfilePersistenceViewModelTests));
         private string _directory => _tempDirectory.Path;

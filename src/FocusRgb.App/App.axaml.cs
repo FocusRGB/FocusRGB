@@ -129,7 +129,9 @@ namespace FocusRgb.App
                 _pluginConfigurationStore = new PluginConfigurationStore(
                     packagesDirectory, Path.Combine(directory, "plugin-data"));
                 var enabledPluginIds = startup.Snapshot.Settings.Plugins!.Enabled!.ToArray();
-                var outputCoordinator = new OutputCoordinator(pluginGateway, startup.Snapshot.NativeSetup, startup.Snapshot.NativeLayouts);
+                var capture = new WindowsScreenCapture();
+                var outputCoordinator = new OutputCoordinator(pluginGateway, startup.Snapshot.NativeSetup,
+                    startup.Snapshot.NativeLayouts, capture: capture);
                 _outputCoordinator = outputCoordinator;
                 var initialOutput = await outputCoordinator.ApplyAsync(
                     startup.Snapshot.Settings,
@@ -197,6 +199,7 @@ namespace FocusRgb.App
                     initialOutput,
                     pluginGateway,
                     applicationState: stateService,
+                    capture: capture,
                     dispatch: action => Dispatcher.UIThread.Post(action));
                 _viewModel = viewModel;
                 _mcpConfigurationStore = new McpConfigurationStore(directory);
@@ -247,6 +250,7 @@ namespace FocusRgb.App
                 };
                 var mainWindow = new MainWindow(viewModel, directory,
                     OperatingSystem.IsWindows() ? new WindowsStartupRegistration(Environment.ProcessPath) : null);
+                mainWindow.Screens.Changed += (_, _) => Dispatcher.UIThread.Post(viewModel.RefreshMonitors);
                 AttachWindowsSessionEnd(mainWindow);
                 _mainWindow = mainWindow;
                 var icon = CreateIcon();
