@@ -28,6 +28,39 @@ namespace FocusRgb.App.Tests
             Assert.Equal(expected, store.Load("example").DefaultValues!["port"].GetInt32());
         }
 
+        [Fact]
+        public async Task SaveAsync_OmitsReadOnlyValues_WhenSavedSettingsAreStale()
+        {
+            var packages = Path.Combine(_temporaryDirectory.Path, "plugins");
+            var data = Path.Combine(_temporaryDirectory.Path, "data");
+            var package = Directory.CreateDirectory(Path.Combine(packages, "example"));
+            var directory = Directory.CreateDirectory(Path.Combine(data, "example"));
+            File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SchemaFileName), """
+                {"schemaVersion":1,"fields":[
+                  {"id":"url","displayName":"URL","type":"string","readOnly":true,"default":"offline"},
+                  {"id":"port","displayName":"Port","type":"integer","default":3000}
+                ]}
+                """);
+            var path = Path.Combine(directory.FullName, PluginConfigurationStore.SettingsFileName);
+            File.WriteAllText(path, """{"url":"stale","port":5000}""");
+            using var store = new PluginConfigurationStore(packages, data);
+            Assert.Equal("offline", store.Load("example").Values!["url"].GetString());
+
+            File.WriteAllText(Path.Combine(directory.FullName, PluginConfigurationStore.DefaultsFileName),
+                """{"url":"live","port":4000}""");
+            var loaded = store.Load("example");
+            Assert.Empty(loaded.Notices);
+            Assert.Equal("live", loaded.Values!["url"].GetString());
+            Assert.Equal(5000, loaded.Values["port"].GetInt32());
+            Assert.Null(PluginConfigurationStore.Validate(loaded.Schema!,
+                new Dictionary<string, JsonElement> { ["port"] = loaded.Values["port"] }));
+            Assert.Null(await store.SaveAsync("example", loaded.Schema!, loaded.Values, TestContext.Current.CancellationToken));
+            using var saved = JsonDocument.Parse(File.ReadAllText(path));
+            var setting = Assert.Single(saved.RootElement.EnumerateObject());
+            Assert.Equal("port", setting.Name);
+            Assert.Equal(5000, setting.Value.GetInt32());
+        }
+
         [Theory]
         [InlineData("directory-list", "json", "[]", true)]
         [InlineData("directory-list", "json", "[123]", false)]
