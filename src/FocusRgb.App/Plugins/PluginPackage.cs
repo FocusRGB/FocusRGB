@@ -147,8 +147,13 @@ namespace FocusRgb.App.Plugins
                 return "Roles must be unique supported values.";
             if (manifest.Resources is null
                 || manifest.Resources.Count != manifest.Resources.Distinct(StringComparer.Ordinal).Count()
-                || manifest.Resources.Any(resource => resource is not ("process.read" or "process.start" or "filesystem.read" or "network.lan" or "usb.hid")))
+                || manifest.Resources.Any(resource => resource is not ("process.read" or "process.start" or "filesystem.read"
+                    or "filesystem.write" or "network.listen.loopback" or "network.lan" or "usb.hid")))
                 return "Resources must be unique supported values.";
+            if (!AllowsWriteAndLoopback(manifest.Resources, manifest.ContractVersion))
+            {
+                return "Filesystem write and loopback listening require protocol 1.3 or later.";
+            }
             if (manifest.ContractVersion != "1.6" && manifest.Resources.Contains("usb.hid"))
             {
                 return "USB HID access requires protocol 1.6.";
@@ -176,6 +181,10 @@ namespace FocusRgb.App.Plugins
             if (!TryContractVersion(version, out var major, out var minor)) return false;
             return major == hostMajor && minor <= hostMinor && (major, minor) != (1, 3);
         }
+
+        internal static bool AllowsWriteAndLoopback(IEnumerable<string>? resources, string? version) =>
+            resources?.Any(resource => resource is "filesystem.write" or "network.listen.loopback") != true
+            || IsContractAtLeast(version, 1, 3);
 
         private static bool IsContractAtLeast(string? version, int requiredMajor, int requiredMinor) =>
             TryContractVersion(version, out var major, out var minor)
