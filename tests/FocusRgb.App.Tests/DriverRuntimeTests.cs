@@ -254,7 +254,8 @@ namespace FocusRgb.App.Tests
             {
                 FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", "fake-output", "--contract-version", "1.6"]
             };
-            var result = await PluginProcessClient.StartAsync(launch, FakePluginPackage.Manifest(), Token);
+            var manifest = new PluginManifest { Id = "fake-output", ContractVersion = "1.6", Roles = ["discovery"] };
+            var result = await PluginProcessClient.StartAsync(launch, manifest, Token);
             Assert.Equal("contract-incompatible", result.ErrorCode);
         }
 

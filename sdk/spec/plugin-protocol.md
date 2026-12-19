@@ -134,7 +134,7 @@ The result contains exactly one `outcome` and an optional `reason` with string `
 
 ### LED drivers (1.5)
 
-Only a plugin with manifest role `driver` negotiating 1.5 or later may declare the following capabilities.
+Only a plugin with manifest role `driver` or `output` negotiating 1.5 or later may declare the following capabilities.
 Invoke only capabilities reported as `supported` or `unverified`. Both `driver.frames` and
 `driver.status` require usable `driver.devices`. The host renders and coordinates output.
 Drivers write only requested pixels and must never start or resume output autonomously.
