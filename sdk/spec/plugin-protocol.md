@@ -333,6 +333,10 @@ declares:
 - `type`: `string`, `integer` (signed 64-bit), `number` (finite double), `boolean`, or `json`
   (an object or array);
 - `default`: a value valid for that type;
+- optional `readOnly` (boolean, default `false`) marks an informational field. Configure shows
+  its valid `defaults.json` value or the package `default` when unavailable. The host ignores
+  saved values for this field and omits it from `settings.json` on Save. Text is selectable
+  and copyable. Checkboxes are disabled and folder editing actions are hidden.
 - optional `format`: `directory` for a string folder picker, or `directory-list` for a `json`
   array containing only strings. This is an optional host UI hint: hosts may ignore unknown or
   missing formats and use the normal editor for the declared type. Values remain plain strings
@@ -349,9 +353,9 @@ A plugin may atomically write optional `defaults.json` in `FOCUSRGB_PLUGIN_DATA_
 expose detected configuration defaults (for example, an installation folder). The file is a
 field-ID/value object limited to 1 MiB, with the same per-field type, format and size validation
 as saved settings. The host ignores invalid/unknown defaults with a notice, falling back to
-package defaults. Valid detected defaults override package defaults only; explicit saved values
-always win, including empty strings. Reset restores the detected defaults shown when Configure
-opened. Opening or cancelling Configure never writes `settings.json` or the package schema.
+package defaults. For writable fields, saved values (including empty strings) take precedence
+over detected and package defaults. Reset restores the defaults shown when Configure opened.
+Opening or cancelling Configure never writes `settings.json` or the package schema.
 Defaults are read on demand; plugins should refresh them at startup and avoid concurrent writers.
 For a directory editor with an empty saved string, the UI prefills a detected default as a draft
 suggestion; the saved value changes only if the user saves the editor.

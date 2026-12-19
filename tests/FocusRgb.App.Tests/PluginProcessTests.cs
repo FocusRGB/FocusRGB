@@ -68,6 +68,30 @@ namespace FocusRgb.App.Tests
                 recorded, TestContext.Current.CancellationToken));
         }
 
+        [Theory]
+        [InlineData("1.0", false)]
+        [InlineData("1.1", false)]
+        [InlineData("1.2", false)]
+        [InlineData("1.3", false)]
+        [InlineData("1.4", true)]
+        [InlineData("1.5", true)]
+        [InlineData("1.6", true)]
+        public async Task StartAsync_GatesWriteAndLoopback_WhenContractVersionChanges(string version, bool valid)
+        {
+            foreach (var resource in new[] { "filesystem.write", "network.listen.loopback" })
+            {
+                var manifest = Manifest(version);
+                manifest.Resources!.Add(resource);
+                var started = await StartAsync(manifest, "--contract-version", version);
+                await using var client = started.Client;
+                Assert.Equal(valid, started.IsSuccess);
+                if (!valid)
+                {
+                    Assert.Equal("contract-incompatible", started.ErrorCode);
+                }
+            }
+        }
+
         [Fact]
         public async Task StartAsync_RejectsLegacyContract()
         {

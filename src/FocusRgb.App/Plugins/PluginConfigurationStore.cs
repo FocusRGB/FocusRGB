@@ -71,6 +71,10 @@ namespace FocusRgb.App.Plugins
                         {
                             notices.Add("Dropped a saved setting that is no longer declared by the plugin.");
                         }
+                        else if (field.ReadOnly)
+                        {
+                            continue;
+                        }
                         else if (ValidateValue(field, value.Value) is not null)
                         {
                             notices.Add($"Restored the default for invalid saved setting '{field.Id}'. Save to keep the repaired settings.");
@@ -100,6 +104,8 @@ namespace FocusRgb.App.Plugins
             if (schemaError is not null) return schemaError;
             var validation = Validate(schema, values);
             if (validation is not null) return validation;
+            var writable = schema.Fields.Where(field => !field.ReadOnly)
+                .ToDictionary(field => field.Id, field => values[field.Id], StringComparer.Ordinal);
             await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -110,7 +116,7 @@ namespace FocusRgb.App.Plugins
                 try
                 {
                     await File.WriteAllTextAsync(temporary,
-                        JsonSerializer.Serialize(values, PluginJsonOptions), cancellationToken).ConfigureAwait(false);
+                        JsonSerializer.Serialize(writable, PluginJsonOptions), cancellationToken).ConfigureAwait(false);
                     File.Move(temporary, path, true);
                     return null;
                 }
@@ -209,6 +215,7 @@ namespace FocusRgb.App.Plugins
             if (unknown is not null) return $"Unknown plugin setting '{unknown}'.";
             foreach (var field in schema.Fields)
             {
+                if (field.ReadOnly) { continue; }
                 if (!values.TryGetValue(field.Id, out var value)) return $"Plugin setting '{field.Id}' is required.";
                 var error = ValidateValue(field, value);
                 if (error is not null) return error;
@@ -306,6 +313,7 @@ namespace FocusRgb.App.Plugins
         public string? Description { get; init; }
         public required string Type { get; init; }
         public string? Format { get; init; }
+        public bool ReadOnly { get; init; }
         public required JsonElement Default { get; init; }
         public double? Minimum { get; init; }
         public double? Maximum { get; init; }

@@ -42,6 +42,23 @@ namespace FocusRgb.App.Tests
         }
 
         [Theory]
+        [InlineData("1.0", false)]
+        [InlineData("1.1", false)]
+        [InlineData("1.2", false)]
+        [InlineData("1.3", false)]
+        [InlineData("1.4", true)]
+        [InlineData("1.5", true)]
+        [InlineData("1.6", true)]
+        public void Load_GatesWriteAndLoopback_WhenContractVersionChanges(string version, bool valid)
+        {
+            foreach (var resource in new[] { "filesystem.write", "network.listen.loopback" })
+            {
+                WritePackage(Manifest() with { ContractVersion = version, Resources = [resource] });
+                Assert.Equal(valid, PluginPackage.Load(_directory, "fake-output").IsSuccess);
+            }
+        }
+
+        [Theory]
         [InlineData("1.5", false)]
         [InlineData("1.6", true)]
         public void Load_GatesHid_WhenVersionChanges(string version, bool valid)

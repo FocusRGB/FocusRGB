@@ -50,6 +50,7 @@ namespace FocusRgb.App
             var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             foreach (var field in _schema.Fields)
             {
+                if (field.ReadOnly) { continue; }
                 try
                 {
                     values[field.Id] = ReadValue(field, _editors[field.Id]);
@@ -83,7 +84,7 @@ namespace FocusRgb.App
                     value = detected;
                 var editor = CreateEditor(field, value);
                 editor.Name = $"PluginSetting_{field.Id}";
-                if (field.Format == "directory")
+                if (!field.ReadOnly && field.Format == "directory")
                 {
                     var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
                     row.Children.Add(editor);
@@ -105,7 +106,7 @@ namespace FocusRgb.App
 
         private Control CreateEditor(PluginConfigurationField field, JsonElement value)
         {
-            if (field.Format == "directory-list")
+            if (!field.ReadOnly && field.Format == "directory-list")
             {
                 var list = new FolderListEditor(value.EnumerateArray().Select(item => item.GetString()!));
                 var add = new Button { Content = "Add folder…", Name = $"AddFolders_{field.Id}" };
@@ -115,15 +116,16 @@ namespace FocusRgb.App
             }
             return field.Type switch
         {
-            "boolean" => new CheckBox { IsChecked = value.GetBoolean() },
+            "boolean" => new CheckBox { IsEnabled = !field.ReadOnly, IsChecked = value.GetBoolean() },
             "json" => new TextBox
             {
+                IsReadOnly = field.ReadOnly,
                 Text = JsonSerializer.Serialize(value, IndentedJson),
                 AcceptsReturn = true,
                 MinHeight = 100,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap
             },
-            _ => new TextBox { Text = ValueText(value) }
+            _ => new TextBox { IsReadOnly = field.ReadOnly, Text = ValueText(value) }
             };
         }
 

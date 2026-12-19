@@ -64,6 +64,60 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public void Configure_ShowsDetectedValuesWithoutEditingActions_WhenFieldsAreReadOnly()
+        {
+            using var temporary = new FocusRgb.TestSupport.TempDirectory(nameof(PluginSettingsHeadlessTests));
+            var package = Directory.CreateDirectory(Path.Combine(temporary.Path, "example"));
+            File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SchemaFileName), """
+                {"schemaVersion":1,"fields":[
+                  {"id":"url","displayName":"URL","type":"string","readOnly":true,"default":"offline"},
+                  {"id":"count","displayName":"Count","type":"integer","readOnly":true,"default":1},
+                  {"id":"rate","displayName":"Rate","type":"number","readOnly":true,"default":1.5},
+                  {"id":"info","displayName":"Info","type":"json","readOnly":true,"default":{}},
+                  {"id":"active","displayName":"Active","type":"boolean","readOnly":true,"default":true},
+                  {"id":"root","displayName":"Root","type":"string","format":"directory","readOnly":true,"default":"C:/Root"},
+                  {"id":"folders","displayName":"Folders","type":"json","format":"directory-list","readOnly":true,"default":["D:/Data"]},
+                  {"id":"name","displayName":"Name","type":"string","readOnly":false,"default":"original"}
+                ]}
+                """);
+            File.WriteAllText(Path.Combine(package.FullName, "defaults.json"), """{"url":"live"}""");
+            using var store = new PluginConfigurationStore(temporary.Path, temporary.Path);
+            var loaded = store.Load("example");
+            Assert.True(loaded.IsSuccess, loaded.Error);
+            var window = new PluginSettingsWindow(Plugin("example", true), loaded.Schema!, loaded.Values!,
+                defaults: loaded.DefaultValues);
+            window.Show();
+            try
+            {
+                var panel = window.FindControl<StackPanel>("FieldsPanel")!;
+                var boxes = panel.GetLogicalDescendants().OfType<TextBox>().ToDictionary(box => box.Name!);
+                foreach (var id in new[] { "url", "count", "rate", "info", "root", "folders" })
+                {
+                    var box = boxes["PluginSetting_" + id];
+                    Assert.True(box.IsReadOnly);
+                    Assert.True(box.IsEnabled);
+                }
+                var url = boxes["PluginSetting_url"];
+                url.SelectAll();
+                Assert.Equal("live", url.SelectedText);
+                Assert.False(Assert.Single(panel.GetLogicalDescendants().OfType<CheckBox>()).IsEnabled);
+                Assert.DoesNotContain(panel.GetLogicalDescendants().OfType<Button>(), button => button is not CheckBox);
+                var name = boxes["PluginSetting_name"];
+                Assert.False(name.IsReadOnly);
+                name.Text = "changed";
+                Assert.Equal("changed", Assert.Single(window.CollectValues()!).Value.GetString());
+                window.FindControl<Button>("ResetButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("original", Assert.Single(window.CollectValues()!).Value.GetString());
+                Assert.Equal("live", panel.GetLogicalDescendants().OfType<TextBox>()
+                    .Single(box => box.Name == "PluginSetting_url").Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void FolderEditors_BrowseAddRemoveRoundTripAndResetDetectedDefaults()
         {
             var schema = new PluginConfigurationSchema
