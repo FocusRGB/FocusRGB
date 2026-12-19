@@ -133,14 +133,21 @@ namespace FocusRgb.Core.Rendering
             new("green-scan", "Green Scan Line", [new(0, 255, 0), new(0, 0, 0)])
         ];
 
+        public const string ScreenAmbienceId = "screen-ambience";
+        public static ImmutableArray<Preset> Effects { get; } =
+            Presets.Add(new(ScreenAmbienceId, "Screen Ambience", [default]));
+
+        public static bool Includes(Strip strip, Preset effect) =>
+            !strip.Excluded && (effect.Id != ScreenAmbienceId || strip.Placement is not null);
+
         // The selected layout is the profile's assignment list. Omitted devices have no samples.
         public static void Render(string profileId, NativeLayout layout, Preset effect, IRgbFrameSink sink,
-            bool snapToGrid = false, double phase = 0)
+            bool snapToGrid = false, double phase = 0, ScreenImage? screen = null)
         {
             var samples = ImmutableArray.CreateBuilder<LedSample>();
             foreach (var strip in layout.Strips)
             {
-                if (strip.Excluded)
+                if (!Includes(strip, effect))
                 {
                     continue;
                 }
@@ -152,7 +159,10 @@ namespace FocusRgb.Core.Rendering
                     {
                         point = CanvasGrid.Snap(point, layout.GridSize);
                     }
-                    samples.Add(new(target, i, effect.Sample(point, phase, layout.GridSize), strip.Leds[i].Position));
+                    var color = effect.Id == ScreenAmbienceId
+                        ? screen?.Sample(point, layout.GridSize) ?? default
+                        : effect.Sample(point, phase, layout.GridSize);
+                    samples.Add(new(target, i, color, strip.Leds[i].Position));
                 }
             }
             if (samples.Count == 0)

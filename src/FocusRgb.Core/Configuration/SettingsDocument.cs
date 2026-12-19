@@ -73,8 +73,13 @@ namespace FocusRgb.Core.Configuration
         public List<FallbackSettings>? Fallback { get; init; }
     }
 
+    public sealed record ScreenAmbienceSettings(string MonitorId);
+
     public sealed record BuiltInSelection(string EffectId, string LayoutId)
     {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ScreenAmbienceSettings? ScreenAmbience { get; init; }
+
         public static BuiltInSelection Default { get; } = new("warm-white", "starter");
     }
 

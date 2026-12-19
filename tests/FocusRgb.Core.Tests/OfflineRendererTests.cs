@@ -6,6 +6,26 @@ namespace FocusRgb.Core.Tests
     public sealed class OfflineRendererTests
     {
         [Fact]
+        public void Render_MapsPlacedLedsOnly_WhenScreenAmbienceUsesStackedTransformedPaths()
+        {
+            var strip = new Strip("device", "a", [new("0"), new("1")],
+                new(1, 0, Rotation: 90) { SamplePath = [new(0, 1), new(1, 0)] });
+            var layout = new NativeLayout("id", "Screen", [
+                strip, strip with { ZoneId = "b", Reversed = true },
+                strip with { ZoneId = "desk", Excluded = true },
+                strip with { ZoneId = "direct", Placement = null }]);
+            int[] pixels = [0xff0000, 0x00ff00, 0, 0x0000ff];
+            var image = new ScreenImage(2, 2, pixels);
+            var sink = new InMemoryFrameSink();
+            var effect = OfflineRenderer.Effects.Single(item => item.Id == OfflineRenderer.ScreenAmbienceId);
+            OfflineRenderer.Render("test", layout, effect, sink, screen: image);
+            Rgb red = new(255, 0, 0), blue = new(0, 0, 255);
+            Assert.Equal([red, blue, blue, red], sink.Latest!.Samples.Select(item => item.Color));
+            OfflineRenderer.Render("test", layout, OfflineRenderer.Presets[0], sink);
+            Assert.Equal(6, sink.Latest!.Samples.Length);
+        }
+
+        [Fact]
         public void Render_ProducesNoSamples_WhenUsingEmptyDefaultLayout()
         {
             var document = NativeLayoutsDocument.CreateDefault();
