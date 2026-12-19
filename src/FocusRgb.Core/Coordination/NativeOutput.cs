@@ -19,45 +19,74 @@ namespace FocusRgb.Core.Coordination
 
     internal sealed record NativeScene(string Profile, NativeLayout Layout, Preset Effect, BindingSettings? Binding)
     {
-        public NativeFrame Render(double phase)
+        public NativeFrame Render(double phase, ScreenImage? screen)
         {
             var sink = new InMemoryFrameSink();
-            OfflineRenderer.Render(Profile, Layout, Effect, sink, phase: phase);
+            OfflineRenderer.Render(Profile, Layout, Effect, sink, phase: phase, screen: screen);
             return new NativeFrame(sink.Latest!, Binding);
         }
     }
 
     // Only the coordinator owns a live clock. Layout previews retain their own in-memory sink.
-    internal sealed class NativeClock(INativeOutput output, NativeScene[] scenes, TimeSpan period) : IDisposable
+    internal sealed class NativeClock : IAsyncDisposable
     {
         private readonly object _gate = new();
-        private readonly PeriodicTimer _timer = new(period);
-        private bool _stopped;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _worker;
 
-        public async Task RunAsync()
+        public NativeClock(INativeOutput output, NativeScene[] scenes, TimeSpan period,
+            IScreenCapture? capture, string? monitorId)
         {
-            var start = System.Diagnostics.Stopwatch.GetTimestamp();
-            do
+            _worker = Task.Run(async () =>
             {
-                if (!output.HasDrivers) { continue; }
-                var phase = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds;
-                var frames = scenes.Select(scene => scene.Render(phase)).ToArray();
-                lock (_gate)
+                var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                using var timer = new PeriodicTimer(period);
+                IScreenSession? session = null;
+                try
                 {
-                    if (_stopped) { return; }
-                    output.Publish(frames);
+                    do
+                    {
+                        _stop.Token.ThrowIfCancellationRequested();
+                        if (!output.HasDrivers)
+                        {
+                            session?.Dispose();
+                            session = null;
+                            continue;
+                        }
+                        session ??= capture?.Open(monitorId);
+                        var screen = session?.Capture(_stop.Token);
+                        _stop.Token.ThrowIfCancellationRequested();
+                        var phase = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds;
+                        var frames = scenes.Select(scene => scene.Render(phase, screen)).ToArray();
+                        lock (_gate)
+                        {
+                            if (_stop.IsCancellationRequested)
+                            {
+                                return;
+                            }
+                            output.Publish(frames);
+                        }
+                    }
+                    while (await timer.WaitForNextTickAsync(_stop.Token).ConfigureAwait(false));
                 }
-            }
-            while (await _timer.WaitForNextTickAsync().ConfigureAwait(false));
+                catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+                {
+                }
+                finally
+                {
+                    session?.Dispose();
+                }
+            });
         }
 
-        public void Dispose()
+        public async ValueTask DisposeAsync()
         {
             lock (_gate)
             {
-                _stopped = true;
-                _timer.Dispose();
+                _stop.Cancel();
             }
+            await _worker.ConfigureAwait(false);
+            _stop.Dispose();
         }
     }
 }

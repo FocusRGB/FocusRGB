@@ -10,6 +10,25 @@ namespace FocusRgb.Core.Tests
         private static readonly string[] EffectNames = ["Aurora", "Aurora", "Screen Ambience", "Logarithmic Visualizer"];
         private static readonly string[] RuleOrder = ["programming", "movie", "music"];
 
+        [Fact]
+        public void Load_RoundTripsMonitorAndDefaultsToPrimary_WhenReadingV8()
+        {
+            var json = JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            var selection = new JsonObject { ["effectId"] = "screen-ambience", ["layoutId"] = "starter" };
+            json["profiles"]![0]!["builtIn"] = selection;
+            var legacy = SettingsJson.Load(json.ToJsonString()).Settings!;
+            Assert.Equal(8, legacy.SchemaVersion);
+            Assert.Null(legacy.Profiles![0].BuiltIn!.ScreenAmbience);
+            selection["screenAmbience"] = new JsonObject { ["monitorId"] = "display-2" };
+            var settings = SettingsJson.Load(json.ToJsonString()).Settings!;
+            var copy = SettingsJson.Load(SettingsJson.Serialize(settings)).Settings!;
+            Assert.Equal(new ScreenAmbienceSettings("display-2"), copy.Profiles![0].BuiltIn!.ScreenAmbience);
+            Assert.Equal(settings.Profiles![0].BuiltIn, copy.Profiles[0].BuiltIn);
+            selection["screenAmbience"]!["monitorId"] = " ";
+            Assert.Contains(SettingsJson.Load(json.ToJsonString()).Errors,
+                error => error.Path.EndsWith(".screenAmbience.monitorId", StringComparison.Ordinal));
+        }
+
         [Theory]
         [InlineData(15)]
         [InlineData(30)]

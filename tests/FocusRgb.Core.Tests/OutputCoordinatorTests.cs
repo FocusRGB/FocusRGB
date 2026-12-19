@@ -625,7 +625,123 @@ namespace FocusRgb.Core.Tests
                 }
             };
 
-        private sealed class FakeGateway(params string[] enabled) : IPluginOutputGateway
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ApplyAsync_WaitsForCaptureAndDropsLateFrame_WhenSwitchingOrStopping(bool switchProfile)
+        {
+            var token = TestContext.Current.CancellationToken;
+            var timeout = TimeSpan.FromSeconds(5);
+            var gateway = new ScreenGateway();
+            using var capture = new FakeCapture();
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault(),
+                LegacyLayouts.Create(), capture: capture);
+            var json = JsonNode.Parse(SettingsJson.Serialize(Settings()))!;
+            json["application"]!["lightingSource"] = "built-in";
+            json["profiles"]![0]!["builtIn"] = JsonNode.Parse("""
+                {"effectId":"screen-ambience","layoutId":"starter","screenAmbience":{"monitorId":"second"}}
+                """);
+            var settings = SettingsJson.Load(json.ToJsonString()).Settings!;
+            await coordinator.ApplyAsync(settings, State("default"), SelectionReason.Manual(), token);
+            await gateway.DriverChecked.Task.WaitAsync(timeout, token);
+            Assert.Null(capture.Monitor);
+            gateway.Attached = true;
+            var frames = gateway.Frames.Reader;
+            var first = await frames.ReadAsync(token).AsTask().WaitAsync(timeout, token);
+            Assert.Equal("second", capture.Monitor);
+            Assert.All(first.Samples, sample => Assert.Equal(default, sample.Color));
+            var recovered = await frames.ReadAsync(token).AsTask().WaitAsync(timeout, token);
+            Assert.All(recovered.Samples, sample => Assert.Equal(new Rgb(1, 2, 3), sample.Color));
+            await capture.InFlight.Task.WaitAsync(timeout, token);
+            Task stop = switchProfile
+                ? coordinator.ApplyAsync(settings, State("movie"), SelectionReason.Manual(), token)
+                : coordinator.DeactivateAsync(token);
+            try
+            {
+                await capture.Disposing.Task.WaitAsync(timeout, token);
+                Assert.False(stop.IsCompleted);
+                Assert.False(frames.TryPeek(out _));
+            }
+            finally
+            {
+                capture.AllowDispose.Set();
+            }
+            await stop.WaitAsync(timeout, token);
+            if (switchProfile)
+            {
+                var next = await frames.ReadAsync(token).AsTask().WaitAsync(timeout, token);
+                Assert.Equal("movie", next.ProfileId);
+            }
+            else
+            {
+                Assert.False(frames.TryPeek(out _));
+            }
+        }
+
+        private sealed class ScreenGateway : FakeGateway, INativeOutput
+        {
+            public volatile bool Attached;
+            public TaskCompletionSource DriverChecked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public System.Threading.Channels.Channel<RgbFrame> Frames { get; } =
+                System.Threading.Channels.Channel.CreateUnbounded<RgbFrame>();
+            public bool HasDrivers
+            {
+                get
+                {
+                    var attached = Attached;
+                    DriverChecked.TrySetResult();
+                    return attached;
+                }
+            }
+
+            public void Publish(IReadOnlyList<NativeFrame> frames) => Frames.Writer.TryWrite(frames[0].Frame);
+            public Task<bool> ReleaseAsync() => Task.FromResult(true);
+            public void Approve(string pluginId) { }
+        }
+
+        private sealed class FakeCapture : IScreenCapture, IDisposable
+        {
+            public string? Monitor { get; private set; }
+            public TaskCompletionSource InFlight { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource Disposing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public ManualResetEventSlim AllowDispose { get; } = new();
+            public IReadOnlyList<ScreenMonitor> GetMonitors() => [];
+            public IScreenSession Open(string? monitorId)
+            {
+                Monitor = monitorId;
+                return new Session(this);
+            }
+            public void Dispose() => AllowDispose.Dispose();
+
+            private sealed class Session(FakeCapture capture) : IScreenSession
+            {
+                private static readonly ScreenImage Recovered = new(1, 1, new[] { 0x010203 });
+                private static readonly ScreenImage Late = new(1, 1, new[] { 0xffffff });
+                private int _calls;
+                public ScreenImage? Capture(CancellationToken cancellationToken)
+                {
+                    if (++_calls == 1)
+                    {
+                        return null;
+                    }
+                    if (_calls == 2)
+                    {
+                        return Recovered;
+                    }
+                    capture.InFlight.TrySetResult();
+                    cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(5));
+                    return Late;
+                }
+
+                public void Dispose()
+                {
+                    capture.Disposing.TrySetResult();
+                    capture.AllowDispose.Wait(TimeSpan.FromSeconds(5));
+                }
+            }
+        }
+
+        private class FakeGateway(params string[] enabled) : IPluginOutputGateway
         {
             private readonly HashSet<string> _enabled = new(enabled, StringComparer.Ordinal);
             public List<BindingApplyParameters> Applied { get; } = [];

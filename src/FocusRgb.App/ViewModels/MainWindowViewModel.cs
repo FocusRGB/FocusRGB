@@ -114,8 +114,9 @@ namespace FocusRgb.App.ViewModels
             SelectionReason? selectionReason,
             SelectionRuntimeStatus? runtimeStatus,
             bool canMinimizeToTray,
-            NativeLayoutsDocument layouts)
+            NativeLayoutsDocument layouts, IScreenCapture? capture)
         {
+            _capture = capture;
             _layouts = layouts;
             Profiles = profiles;
             _selectedProfile = selectedProfile;
@@ -248,12 +249,29 @@ namespace FocusRgb.App.ViewModels
         public string ProfileLayout { get => _profileLayout; set => SetProfileDraft(ref _profileLayout, value); }
         public ObservableCollection<ProviderResourceOptionViewModel> ProfileEffectOptions { get; } = [];
         public ObservableCollection<ProviderResourceOptionViewModel> ProfileLayoutOptions { get; } = [];
+        private readonly IScreenCapture? _capture;
+        private ProviderResourceOptionViewModel? _selectedMonitor;
+        public bool IsScreenAmbience => IsBuiltIn && SelectedProfileEffect?.ResourceId == OfflineRenderer.ScreenAmbienceId;
+        public ObservableCollection<ProviderResourceOptionViewModel> MonitorOptions { get; } = [];
+        public ProviderResourceOptionViewModel? SelectedMonitor
+        {
+            get => _selectedMonitor;
+            set
+            {
+                if (value is not null)
+                {
+                    SetProfileDraft(ref _selectedMonitor, value);
+                }
+            }
+        }
+
         public ProviderResourceOptionViewModel? SelectedProfileEffect
         {
             get => _selectedProfileEffect;
             set
             {
                 if (!Set(ref _selectedProfileEffect, value)) return;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsScreenAmbience)));
                 var textChanged = value is not null && ProfileEffect != value.DisplayName;
                 if (value is not null) ProfileEffect = value.DisplayName;
                 if (!_loadingProfileDraft && !textChanged) UpdateProfileDraftState();
@@ -652,7 +670,7 @@ namespace FocusRgb.App.ViewModels
                 var id = _runtimeStatus?.Desired.ProfileId ?? SelectedProfile.Id;
                 var choice = _settings.Profiles!.Single(profile => profile.Id == id).BuiltIn ?? BuiltInSelection.Default;
                 var layout = _layouts.Layouts.FirstOrDefault(item => item.Id == choice.LayoutId);
-                var effect = OfflineRenderer.Presets.FirstOrDefault(item => item.Id == choice.EffectId);
+                var effect = OfflineRenderer.Effects.FirstOrDefault(item => item.Id == choice.EffectId);
                 if (layout is null || effect is null)
                 {
                     NativeSetupStatus = "Choose an available built-in effect and layout in Profiles.";
@@ -1692,7 +1710,7 @@ namespace FocusRgb.App.ViewModels
             SelectionRuntimeStatus? runtimeStatus = null,
             IPluginOutputGateway? pluginGateway = null,
             ApplicationStateService? applicationState = null,
-            Action<Action>? dispatch = null)
+            Action<Action>? dispatch = null, IScreenCapture? capture = null)
         {
             ArgumentNullException.ThrowIfNull(snapshot);
             ArgumentNullException.ThrowIfNull(settingsStore);
@@ -1714,7 +1732,7 @@ namespace FocusRgb.App.ViewModels
                 current.SelectionReason,
                 current.RuntimeStatus,
                 canMinimizeToTray,
-                snapshot.NativeLayouts);
+                snapshot.NativeLayouts, capture);
             var notify = dispatch ?? (action => action());
             if (pluginGateway is PluginRuntimeGateway runtime)
             {
@@ -1746,7 +1764,7 @@ namespace FocusRgb.App.ViewModels
             SelectionReason? selectionReason,
             SelectionRuntimeStatus? runtimeStatus,
             bool canMinimizeToTray,
-            NativeLayoutsDocument? layouts = null)
+            NativeLayoutsDocument? layouts = null, IScreenCapture? capture = null)
         {
             ArgumentNullException.ThrowIfNull(settings);
             ArgumentNullException.ThrowIfNull(gameCatalog);
@@ -1773,7 +1791,7 @@ namespace FocusRgb.App.ViewModels
                 selectionReason,
                 runtimeStatus,
                 canMinimizeToTray,
-                layouts ?? NativeLayoutsDocument.CreateDefault());
+                layouts ?? NativeLayoutsDocument.CreateDefault(), capture);
         }
 
         private async Task RunRuntimeCommandAsync(
@@ -2054,19 +2072,36 @@ namespace FocusRgb.App.ViewModels
 
         private static ProviderResourceOptionViewModel LoadNativeOptions(
             ObservableCollection<ProviderResourceOptionViewModel> options,
-            IEnumerable<(string Id, string Name)> catalog, string id)
+            IEnumerable<(string Id, string Name)> catalog, string id,
+            StringComparison comparison = StringComparison.Ordinal)
         {
             foreach (var item in catalog)
             {
                 options.Add(new() { ResourceId = item.Id, DisplayName = item.Name, IsAvailable = true });
             }
-            var selected = options.FirstOrDefault(item => item.ResourceId == id);
+            var selected = options.FirstOrDefault(item => string.Equals(item.ResourceId, id, comparison));
             if (selected is null)
             {
                 selected = new() { ResourceId = id, DisplayName = id, IsAvailable = false, UnavailableReason = "choose a replacement" };
                 options.Add(selected);
             }
             return selected;
+        }
+
+        internal void RefreshMonitors()
+        {
+            if (IsBuiltIn)
+            {
+                LoadMonitors(SelectedMonitor?.ResourceId);
+            }
+        }
+
+        private void LoadMonitors(string? monitorId)
+        {
+            MonitorOptions.Clear();
+            MonitorOptions.Add(new() { ResourceId = "", DisplayName = "Primary", IsAvailable = true });
+            SelectedMonitor = LoadNativeOptions(MonitorOptions,
+                (_capture?.GetMonitors() ?? []).Select(item => (item.Id, item.Name)), monitorId ?? "", StringComparison.OrdinalIgnoreCase);
         }
 
         private void LoadSavedProviderResources(ProfileOptionViewModel? profile)
@@ -2082,10 +2117,11 @@ namespace FocusRgb.App.ViewModels
             {
                 var choice = saved.BuiltIn ?? BuiltInSelection.Default;
                 SelectedProfileEffect = LoadNativeOptions(ProfileEffectOptions,
-                    OfflineRenderer.Presets.Select(item => (item.Id, item.Name)), choice.EffectId);
+                    OfflineRenderer.Effects.Select(item => (item.Id, item.Name)), choice.EffectId);
                 SelectedProfileLayout = LoadNativeOptions(ProfileLayoutOptions,
                     _layouts.Layouts.Select(item => (item.Id, item.Name)), choice.LayoutId);
-                ProfileResourceStatus = "FocusRGB Built-in renders offline. It does not control real lights yet.";
+                LoadMonitors(choice.ScreenAmbience?.MonitorId);
+                ProfileResourceStatus = "Built-in effects use the LEDs assigned to the selected layout.";
                 return;
             }
             var binding = saved.Bindings![0];
@@ -2208,6 +2244,9 @@ namespace FocusRgb.App.ViewModels
                     AdditionalProperties = template.AdditionalProperties,
                     BuiltIn = new(SelectedProfileEffect?.ResourceId ?? choice.EffectId,
                         SelectedProfileLayout?.ResourceId ?? choice.LayoutId)
+                    {
+                        ScreenAmbience = SelectedMonitor?.ResourceId is { Length: > 0 } monitorId ? new(monitorId) : null
+                    }
                 };
             }
             var binding = template.Bindings![0];
@@ -2512,7 +2551,8 @@ namespace FocusRgb.App.ViewModels
                 var choice = saved.BuiltIn ?? BuiltInSelection.Default;
                 return ProfileName == EditingProfile.DisplayName
                     && SelectedProfileEffect?.ResourceId == choice.EffectId
-                    && SelectedProfileLayout?.ResourceId == choice.LayoutId;
+                    && SelectedProfileLayout?.ResourceId == choice.LayoutId
+                    && string.Equals(SelectedMonitor?.ResourceId, choice.ScreenAmbience?.MonitorId ?? "", StringComparison.OrdinalIgnoreCase);
             }
             var savedEffect = saved.Bindings![0].Effect!;
             var savedLayoutResource = saved.Bindings[0].Layout;

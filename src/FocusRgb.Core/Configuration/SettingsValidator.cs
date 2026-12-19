@@ -144,6 +144,10 @@ namespace FocusRgb.Core.Configuration
                     {
                         Required(selection.EffectId, path + ".builtIn.effectId");
                         Required(selection.LayoutId, path + ".builtIn.layoutId");
+                        if (selection.ScreenAmbience is { } screen)
+                        {
+                            Required(screen.MonitorId, path + ".builtIn.screenAmbience.monitorId");
+                        }
                     }
                     Id(profile.Id, path + ".id");
                     DisplayName(profile.DisplayName, path + ".displayName");

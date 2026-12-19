@@ -51,6 +51,17 @@ In settings v8, `application.lightingSource` defaults to `external`. Choosing `b
 provider bindings intact. Each profile can store `builtIn.effectId` and `builtIn.layoutId`.
 Omitting `builtIn` selects `warm-white` and `starter`. A missing target layout clears the sink.
 
+For `builtIn.effectId` set to `screen-ambience`, omit `builtIn.screenAmbience` to follow the primary
+monitor or save a specific Windows display interface ID in `builtIn.screenAmbience.monitorId`.
+The choice stays with the profile when changing effects. Only active output with drivers captures
+the desktop. Missing monitors and failed captures produce black until capture succeeds again.
+The picker retains an unavailable ID. The Layout preview uses synthetic presets.
+
+Each placed, included LED samples the mean RGB of its canvas grid cell on the selected screen.
+Normalized X and Y span the full width and height independently, with the origin at top left.
+Transformed positions clamp to the nearest edge cell, including coordinates equal to 1.
+Excluded and direct-only strips receive no Screen Ambience samples.
+
 `native-layouts.json` v1 and `native-layouts.last-known-good.json` store the layouts. The selected
 layout assigns its non-excluded strips to the profile. A target key consists of device, zone and
 LED IDs. Array order defines physical indices. With a placement, the renderer samples local LED

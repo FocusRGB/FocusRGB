@@ -73,9 +73,10 @@ namespace FocusRgb.Core.Coordination
         private readonly IRgbFrameSink _sink;
         private INativeOutput? Native => _gateway as INativeOutput;
         private NativeClock? _clock;
+        private readonly IScreenCapture? _capture;
 
         public OutputCoordinator(IPluginOutputGateway gateway, NativeSetupDocument nativeSetup,
-            NativeLayoutsDocument? layouts = null, IRgbFrameSink? sink = null)
+            NativeLayoutsDocument? layouts = null, IRgbFrameSink? sink = null, IScreenCapture? capture = null)
         {
             ArgumentNullException.ThrowIfNull(gateway);
             ArgumentNullException.ThrowIfNull(nativeSetup);
@@ -83,6 +84,7 @@ namespace FocusRgb.Core.Coordination
             _nativeSetup = nativeSetup;
             _layouts = layouts ?? NativeLayoutsDocument.CreateDefault();
             _sink = sink ?? new InMemoryFrameSink();
+            _capture = capture;
         }
 
         internal async Task UpdateLayoutsAsync(NativeLayoutsDocument layouts)
@@ -267,8 +269,7 @@ namespace FocusRgb.Core.Coordination
             bool approveRecovery,
             CancellationToken cancellationToken)
         {
-            _clock?.Dispose();
-            _clock = null;
+            await StopNativeAsync().ConfigureAwait(false);
             var desiredId = state.Mode == "manual" ? state.ManualProfile! : state.LastSelectedProfile!;
             var desired = settings.Profiles!.Single(profile => profile.Id == desiredId);
             if (settings.Application!.LightingSource == "built-in")
@@ -276,7 +277,7 @@ namespace FocusRgb.Core.Coordination
                 var scene = Scene(desired, null);
                 if (scene is not null && _ownedBinding is null && Native is not null)
                 {
-                    StartNative([scene]);
+                    StartNative([scene], desired);
                 }
                 else if (Native is not null)
                 {
@@ -391,15 +392,38 @@ namespace FocusRgb.Core.Coordination
         {
             var selection = profile.BuiltIn ?? BuiltInSelection.Default;
             var layout = _layouts.Layouts.FirstOrDefault(item => item.Id == (binding?.Layout?.ResourceId ?? selection.LayoutId));
-            var effect = OfflineRenderer.Presets.FirstOrDefault(item => item.Id == (binding?.Effect?.ResourceId ?? selection.EffectId));
-            return layout is not null && effect is not null && layout.Strips.Any(strip => !strip.Excluded)
+            var effect = OfflineRenderer.Effects.FirstOrDefault(item => item.Id == (binding?.Effect?.ResourceId ?? selection.EffectId));
+            return layout is not null && effect is not null && layout.Strips.Any(strip => OfflineRenderer.Includes(strip, effect))
                 ? new NativeScene(profile.Id!, layout, effect, binding) : null;
         }
 
-        private void StartNative(NativeScene[] scenes)
+        private void StartNative(NativeScene[] scenes, ProfileSettings profile)
         {
-            _clock = new NativeClock(Native!, scenes, _settings!.Application!.LightingFramePeriod);
-            _ = _clock.RunAsync();
+            var capture = scenes.Any(scene => scene.Effect.Id == OfflineRenderer.ScreenAmbienceId) ? _capture : null;
+            lock (_clockGate)
+            {
+                if (!IsDisposed)
+                {
+                    _clock = new NativeClock(Native!, scenes, _settings!.Application!.LightingFramePeriod,
+                        capture, profile.BuiltIn?.ScreenAmbience?.MonitorId);
+                }
+            }
+        }
+
+        private readonly object _clockGate = new();
+        private Task _stopping = Task.CompletedTask;
+
+        private Task StopNativeAsync()
+        {
+            lock (_clockGate)
+            {
+                if (_clock is not null)
+                {
+                    _stopping = _clock.DisposeAsync().AsTask();
+                    _clock = null;
+                }
+                return _stopping;
+            }
         }
 
         private async Task<ProfileAttempt> ApplyNativeAsync(ProfileSettings profile,
@@ -416,7 +440,7 @@ namespace FocusRgb.Core.Coordination
             {
                 return ProfileAttempt.Fail(profile.Id!, binding, "release-unconfirmed", "External release is unconfirmed.");
             }
-            StartNative(scenes);
+            StartNative(scenes, profile);
             return ProfileAttempt.Applied(profile.Id!, binding, new BindingApplyResult { Outcome = "unverified" });
         }
 
@@ -424,8 +448,8 @@ namespace FocusRgb.Core.Coordination
         {
             var choice = profile.BuiltIn ?? BuiltInSelection.Default;
             var layout = _layouts.Layouts.FirstOrDefault(item => item.Id == choice.LayoutId);
-            var preset = OfflineRenderer.Presets.FirstOrDefault(item => item.Id == choice.EffectId);
-            var available = layout is not null && preset is not null && layout.Strips.Any(strip => !strip.Excluded);
+            var preset = OfflineRenderer.Effects.FirstOrDefault(item => item.Id == choice.EffectId);
+            var available = layout is not null && preset is not null && layout.Strips.Any(strip => OfflineRenderer.Includes(strip, preset));
             var detail = available
                 ? "Rendered offline (no active device driver)."
                 : "No frame rendered. Choose an available effect and a layout with assigned LEDs in Profiles.";
@@ -573,8 +597,7 @@ namespace FocusRgb.Core.Coordination
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                _clock?.Dispose();
-                _clock = null;
+                await StopNativeAsync().ConfigureAwait(false);
                 var released = Native is null || await Native.ReleaseAsync().ConfigureAwait(false);
                 return await DeactivateAsync(_ownedBinding, false, cancellationToken).ConfigureAwait(false) && released;
             }
@@ -794,7 +817,7 @@ namespace FocusRgb.Core.Coordination
         public void Dispose()
         {
             Interlocked.Exchange(ref _disposed, 1);
-            _clock?.Dispose();
+            StopNativeAsync().GetAwaiter().GetResult();
             if (Native is not null) { _ = Native.ReleaseAsync(); }
         }
 

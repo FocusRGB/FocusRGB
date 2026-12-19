@@ -224,6 +224,13 @@
                     <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
                   </ComboBox>
                 </Grid>
+                <Grid x:Name="MonitorRow" IsVisible="{Binding IsScreenAmbience}" ColumnDefinitions="120,*" ColumnSpacing="12">
+                  <TextBlock Text="Monitor" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding MonitorOptions}" SelectedItem="{Binding SelectedMonitor}"
+                            AutomationProperties.Name="Monitor">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
                 <TextBlock Text="{Binding ProfileResourceStatus}" Opacity="0.7" TextWrapping="Wrap" />
                 <Grid IsVisible="{Binding !IsBuiltIn}" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="12">
                   <TextBlock Text="Fallback" VerticalAlignment="Center" />
