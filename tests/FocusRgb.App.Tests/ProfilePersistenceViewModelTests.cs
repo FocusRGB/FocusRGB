@@ -47,6 +47,12 @@ namespace FocusRgb.App.Tests
             model.SelectedProfileEffect = model.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
             await model.SaveProfileAsync(token);
 
+            monitors.Id = "SECOND";
+            model.RefreshMonitors();
+            Assert.True(model.SelectedMonitor!.IsAvailable);
+            Assert.Equal("SECOND", model.SelectedMonitor.ResourceId);
+            Assert.False(model.IsProfileDirty);
+
             var reopened = await CreateAsync();
             Assert.True(reopened.IsScreenAmbience);
             Assert.Equal("second", reopened.SelectedMonitor!.ResourceId);
@@ -60,8 +66,9 @@ namespace FocusRgb.App.Tests
 
         private sealed class MonitorList : IScreenCapture
         {
+            public string Id { get; set; } = "second";
             public bool Connected { get; set; } = true;
-            public IReadOnlyList<ScreenMonitor> GetMonitors() => Connected ? [new("second", "Second monitor")] : [];
+            public IReadOnlyList<ScreenMonitor> GetMonitors() => Connected ? [new(Id, "Second monitor")] : [];
             public IScreenSession Open(string? monitorId) => throw new InvalidOperationException();
         }
 

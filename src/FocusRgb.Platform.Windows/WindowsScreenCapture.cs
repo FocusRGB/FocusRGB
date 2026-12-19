@@ -25,8 +25,25 @@ namespace FocusRgb.Platform.Windows
         private static bool TryGetDevice(MonitorInfo info, out DisplayDevice device)
         {
             // EDD_GET_DEVICE_INTERFACE_NAME identifies the monitor even if DISPLAY numbers change.
-            device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
-            return EnumDisplayDevices(info.Device, 0, ref device, 1) && !string.IsNullOrEmpty(device.Id);
+            device = default;
+            var candidate = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
+            for (var index = 0; EnumDisplayDevices(info.Device, index, ref candidate, 1); index++)
+            {
+                if (string.IsNullOrEmpty(candidate.Id))
+                {
+                    continue;
+                }
+                if ((candidate.Flags & 1) != 0)
+                {
+                    device = candidate;
+                    return true;
+                }
+                if (string.IsNullOrEmpty(device.Id))
+                {
+                    device = candidate;
+                }
+            }
+            return !string.IsNullOrEmpty(device.Id);
         }
 
         private static void Enumerate(Func<MonitorInfo, bool> visit)
@@ -99,9 +116,11 @@ namespace FocusRgb.Platform.Windows
                     {
                         return null;
                     }
+                    nint previous = 0;
                     try
                     {
-                        if (SelectObject(dc, _bitmap) == 0 ||
+                        previous = SelectObject(dc, _bitmap);
+                        if (previous == 0 ||
                             !BitBlt(dc, 0, 0, width, height, screen, bounds.Left, bounds.Top, 0x00CC0020) ||
                             !GdiFlush())
                         {
@@ -113,6 +132,10 @@ namespace FocusRgb.Platform.Windows
                     }
                     finally
                     {
+                        if (previous != 0)
+                        {
+                            SelectObject(dc, previous);
+                        }
                         DeleteDC(dc);
                     }
                 }

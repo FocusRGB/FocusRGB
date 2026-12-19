@@ -2072,13 +2072,14 @@ namespace FocusRgb.App.ViewModels
 
         private static ProviderResourceOptionViewModel LoadNativeOptions(
             ObservableCollection<ProviderResourceOptionViewModel> options,
-            IEnumerable<(string Id, string Name)> catalog, string id)
+            IEnumerable<(string Id, string Name)> catalog, string id,
+            StringComparison comparison = StringComparison.Ordinal)
         {
             foreach (var item in catalog)
             {
                 options.Add(new() { ResourceId = item.Id, DisplayName = item.Name, IsAvailable = true });
             }
-            var selected = options.FirstOrDefault(item => item.ResourceId == id);
+            var selected = options.FirstOrDefault(item => string.Equals(item.ResourceId, id, comparison));
             if (selected is null)
             {
                 selected = new() { ResourceId = id, DisplayName = id, IsAvailable = false, UnavailableReason = "choose a replacement" };
@@ -2100,7 +2101,7 @@ namespace FocusRgb.App.ViewModels
             MonitorOptions.Clear();
             MonitorOptions.Add(new() { ResourceId = "", DisplayName = "Primary", IsAvailable = true });
             SelectedMonitor = LoadNativeOptions(MonitorOptions,
-                (_capture?.GetMonitors() ?? []).Select(item => (item.Id, item.Name)), monitorId ?? "");
+                (_capture?.GetMonitors() ?? []).Select(item => (item.Id, item.Name)), monitorId ?? "", StringComparison.OrdinalIgnoreCase);
         }
 
         private void LoadSavedProviderResources(ProfileOptionViewModel? profile)
@@ -2551,7 +2552,7 @@ namespace FocusRgb.App.ViewModels
                 return ProfileName == EditingProfile.DisplayName
                     && SelectedProfileEffect?.ResourceId == choice.EffectId
                     && SelectedProfileLayout?.ResourceId == choice.LayoutId
-                    && SelectedMonitor?.ResourceId == (choice.ScreenAmbience?.MonitorId ?? "");
+                    && string.Equals(SelectedMonitor?.ResourceId, choice.ScreenAmbience?.MonitorId ?? "", StringComparison.OrdinalIgnoreCase);
             }
             var savedEffect = saved.Bindings![0].Effect!;
             var savedLayoutResource = saved.Bindings[0].Layout;
