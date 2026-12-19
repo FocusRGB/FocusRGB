@@ -38,6 +38,25 @@ namespace FocusRgb.App.Tests
             Assert.Equal("healthy", client.Health);
         }
 
+        [Theory]
+        [InlineData("output", "1.5", true)]
+        [InlineData("output", "1.6", true)]
+        [InlineData("output", "1.4", false)]
+        [InlineData("detector", "1.6", false)]
+        public async Task StartAsync_ValidatesRoleAndVersion_WhenPluginDeclaresDriverCapabilities(
+            string role, string version, bool accepted)
+        {
+            var manifest = new PluginManifest { Id = "fake-output", ContractVersion = version, Roles = [role] };
+            var started = await StartAsync(manifest, "--driver", manifest.Id, "--contract-version", version);
+            await using var client = started.Client;
+
+            Assert.Equal(accepted, started.IsSuccess);
+            if (!accepted)
+            {
+                Assert.Equal("contract-incompatible", started.ErrorCode);
+            }
+        }
+
         [Fact]
         public async Task StartAsync_ReturnsContractIncompatible_WhenPluginReportsDifferentMajor()
         {

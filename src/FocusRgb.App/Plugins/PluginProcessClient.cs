@@ -197,7 +197,8 @@ namespace FocusRgb.App.Plugins
                 return false;
             }
             var driver = capabilities.Where(item => item.Id is "driver.devices" or "driver.frames" or "driver.status").ToArray();
-            return driver.Length == 0 || (handshake.ContractVersion is ("1.5" or "1.6") && manifest.Roles?.Contains("driver") == true
+            return driver.Length == 0 || (handshake.ContractVersion is ("1.5" or "1.6")
+                && manifest.Roles?.Any(role => role is "driver" or "output") == true
                 && driver.All(item => item.Support is "supported" or "unsupported" or "unverified")
                 && (driver.All(item => item.Support == "unsupported")
                     || driver.Any(item => item.Id == "driver.devices" && item.Support != "unsupported")));
