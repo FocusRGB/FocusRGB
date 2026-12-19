@@ -47,7 +47,7 @@ FocusRGB is organized as a modular ecosystem:
 | [**FocusRGB-SDK**](https://github.com/FocusRGB/FocusRGB-SDK) | Official plugin development SDKs: .NET (`FocusRgb.PluginSdk` on nuget.org), with Node and Python planned | v1.5.0 on NuGet |
 | [**FocusRGB-Plugin-SignalRGB**](https://github.com/FocusRGB/FocusRGB-Plugin-SignalRGB) | Official output plugin rendering FocusRGB profiles through SignalRGB | Released v0.2.0; develop uses protocol 1.4 |
 | [**FocusRGB-Plugin-Steam**](https://github.com/FocusRGB/FocusRGB-Plugin-Steam) | Official discovery plugin scanning installed Steam games and launch executables | Released v0.1.2 |
-| [**FocusRGB-Driver-Strip-WLED**](https://github.com/FocusRGB/FocusRGB-Driver-Strip-WLED) | Official WLED strip driver using plugin protocol 1.5 | Active (develop) |
+| [**FocusRGB-Driver-WLED**](https://github.com/FocusRGB/FocusRGB-Driver-WLED) | Official WLED strip driver using plugin protocol 1.5 | Active (develop) |
 
 ---
 
