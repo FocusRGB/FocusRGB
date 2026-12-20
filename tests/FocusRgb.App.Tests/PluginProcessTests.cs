@@ -39,6 +39,22 @@ namespace FocusRgb.App.Tests
         }
 
         [Theory]
+        [InlineData("output", "1.7", "supported", true)]
+        [InlineData("output", "1.7", "unsupported", true)]
+        [InlineData("output", "1.7", "unknown", false)]
+        [InlineData("driver", "1.7", "supported", false)]
+        [InlineData("output", "1.6", "supported", false)]
+        public async Task StartAsync_ValidatesPreview_WhenCapabilityDeclared(
+            string role, string version, string support, bool accepted)
+        {
+            var manifest = new PluginManifest { Id = "fake-output", ContractVersion = version, Roles = [role] };
+            var started = await StartAsync(manifest, "--preview-support", support, "--contract-version", version);
+            await using var client = started.Client;
+            Assert.Equal(accepted, started.IsSuccess);
+        }
+
+        [Theory]
+        [InlineData("output", "1.7", true)]
         [InlineData("output", "1.5", true)]
         [InlineData("output", "1.6", true)]
         [InlineData("output", "1.4", false)]

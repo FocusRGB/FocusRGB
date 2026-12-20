@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "fake-output",
   "version": "0.1.0",
-  "contractVersion": "1.6",
+  "contractVersion": "1.7",
   "entryPoint": "FocusRgb.FakePlugin.dll",
   "operatingSystems": ["windows", "linux", "macos"],
   "architectures": ["x64", "arm64"],

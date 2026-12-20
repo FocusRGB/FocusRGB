@@ -71,8 +71,8 @@ namespace FocusRgb.Core.Tests
         }
 
         [Fact]
-        public void HostContractVersion_MatchesSupported15Baseline() =>
-            Assert.Equal("1.6", ContractVersion.Current);
+        public void HostContractVersion_MatchesSupported17Baseline() =>
+            Assert.Equal("1.7", ContractVersion.Current);
 
         [Theory]
         [InlineData("plugin-manifest.schema.json")]
@@ -83,7 +83,7 @@ namespace FocusRgb.Core.Tests
                 Path.Combine(RepositoryPaths.Root, "sdk", "spec", fileName)));
 
             Assert.Equal(
-                $"https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.6.0/sdk/spec/{fileName}",
+                $"https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.7.0/sdk/spec/{fileName}",
                 schema.RootElement.GetProperty("$id").GetString());
         }
 
@@ -129,6 +129,10 @@ namespace FocusRgb.Core.Tests
             { typeof(PluginDeactivateResult), "pluginDeactivateResult" },
             { typeof(CancelParameters), "cancelParameters" },
             { typeof(DriverDevicesListResult), "driverDevicesListResult" },
+            { typeof(PreviewInventoryPart), "previewInventoryPart" },
+            { typeof(PreviewDriver), "previewDriver" },
+            { typeof(PreviewDevice), "previewDevice" },
+            { typeof(PreviewFrame), "previewFrame" },
             { typeof(DriverDevice), "driverDevice" },
             { typeof(DriverZone), "driverZone" },
             { typeof(DriverFrameParameters), "driverFrameParameters" },
@@ -199,7 +203,7 @@ namespace FocusRgb.Core.Tests
             Assert.Equal("^1\\.(?:[3-9]|[1-9][0-9]+)$", schema.RootElement.GetProperty("allOf")[1]
                 .GetProperty("then").GetProperty("properties").GetProperty("contractVersion")
                 .GetProperty("pattern").GetString());
-            Assert.Equal(["1.0", "1.1", "1.2", "1.4", "1.5", "1.6"], schema.RootElement.GetProperty("properties")
+            Assert.Equal(["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7"], schema.RootElement.GetProperty("properties")
                 .GetProperty("contractVersion").GetProperty("enum").EnumerateArray()
                 .Select(value => value.GetString()));
             Assert.Equal(typeof(string), typeof(PluginManifest).GetProperty(nameof(PluginManifest.Runtime))!.PropertyType);

@@ -188,16 +188,22 @@ namespace FocusRgb.App.Plugins
         {
             var capabilities = handshake.Capabilities;
             if (!PluginPackage.AllowsWriteAndLoopback(manifest.Resources, handshake.ContractVersion)) { return false; }
-            if (handshake.ContractVersion is not ("1.5" or "1.6") && (manifest.Roles?.Contains("driver") == true
+            if (handshake.ContractVersion is not ("1.5" or "1.6" or "1.7") && (manifest.Roles?.Contains("driver") == true
                 || manifest.Resources?.Contains("network.lan") == true)) { return false; }
-            if (manifest.Resources?.Contains("usb.hid") == true && handshake.ContractVersion != "1.6") { return false; }
+            if (manifest.Resources?.Contains("usb.hid") == true && handshake.ContractVersion is not ("1.6" or "1.7")) { return false; }
             if (capabilities.Any(item => item is null)
                 || capabilities.DistinctBy(item => item.Id).Count() != capabilities.Count)
             {
                 return false;
             }
+            if (capabilities.Any(item => item.Id == "preview.devices" &&
+                (handshake.ContractVersion != "1.7" || manifest.Roles?.Contains("output") != true
+                    || item.Support is not ("supported" or "unverified" or "unsupported"))))
+            {
+                return false;
+            }
             var driver = capabilities.Where(item => item.Id is "driver.devices" or "driver.frames" or "driver.status").ToArray();
-            return driver.Length == 0 || (handshake.ContractVersion is ("1.5" or "1.6")
+            return driver.Length == 0 || (handshake.ContractVersion is ("1.5" or "1.6" or "1.7")
                 && manifest.Roles?.Any(role => role is "driver" or "output") == true
                 && driver.All(item => item.Support is "supported" or "unsupported" or "unverified")
                 && (driver.All(item => item.Support == "unsupported")
@@ -410,6 +416,22 @@ namespace FocusRgb.App.Plugins
             {
             }
         }
+
+        internal async Task SendPreviewInventoryAsync(PreviewDriver[] drivers)
+        {
+            // Leave room for base64 expansion and the JSON-RPC envelope, even for one huge zone.
+            const int chunk = 768_000;
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(drivers, PluginJson.Options);
+            for (var offset = 0; offset < bytes.Length; offset += chunk)
+            {
+                var end = Math.Min(offset + chunk, bytes.Length);
+                await SendPreviewAsync(PluginMethods.PreviewInventory,
+                    new PreviewInventoryPart(offset / chunk, end == bytes.Length, bytes[offset..end])).ConfigureAwait(false);
+            }
+        }
+
+        internal Task SendPreviewAsync(string method, object parameters) =>
+            WriteAsync(new { jsonrpc = "2.0", method, @params = parameters }, _lifetime.Token, driver: true);
 
         private async Task WriteAsync(object message, CancellationToken cancellationToken, bool driver = false)
         {

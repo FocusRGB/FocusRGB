@@ -290,8 +290,8 @@ namespace FocusRgb.App
                     await pluginStartup;
                     if (_plugins is not null)
                     {
-                        pluginGateway.Attach(_plugins.Entries);
                         UpdatePluginViews();
+                        pluginGateway.Attach(_plugins.Entries);
                         await viewModel.ReapplyOutputAsync();
                         await viewModel.RefreshProfileResourcesAsync();
                         foreach (var entry in _plugins.Entries.Where(entry => entry.IsRunning))
@@ -1150,8 +1150,9 @@ namespace FocusRgb.App
         private void UpdateInstalledPlugins(MainWindowViewModel viewModel)
         {
             if (_pluginInventory is null) return;
-            viewModel.SetInstalledPlugins(_pluginInventory.List(
-                viewModel.EnabledPluginIds, _plugins?.Entries ?? []));
+            var installed = _pluginInventory.List(viewModel.EnabledPluginIds, _plugins?.Entries ?? []);
+            _pluginGateway?.UpdateInstalledPlugins(installed);
+            viewModel.SetInstalledPlugins(installed);
         }
 
         private async void RequestQuit()

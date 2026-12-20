@@ -16,6 +16,9 @@ namespace FocusRgb.App.Plugins
             remove => _drivers.InventoryChanged -= value;
         }
 
+        internal void UpdateInstalledPlugins(IEnumerable<InstalledPluginInfo> plugins) =>
+            _drivers.UpdateInstalledPlugins(plugins);
+
         public bool HasDrivers => _drivers.HasDrivers;
         public DriverDevice[]? GetDevices(string pluginId) => _drivers.Inventory(pluginId);
         public void Publish(IReadOnlyList<NativeFrame> frames) => _drivers.Publish(frames);
@@ -121,7 +124,7 @@ namespace FocusRgb.App.Plugins
             CancellationToken cancellationToken = default)
         {
             if (!_entries.TryGetValue(pluginId, out var entry) || !entry.IsRunning
-                || entry.Handshake is not { ContractVersion: "1.4" or "1.5" or "1.6" } handshake
+                || entry.Handshake is not { ContractVersion: "1.4" or "1.5" or "1.6" or "1.7" } handshake
                 || !handshake.Capabilities.Any(capability => capability is
                     { Id: "plugin.deactivate", Support: "supported" or "unverified" }))
             {

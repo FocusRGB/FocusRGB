@@ -154,11 +154,11 @@ namespace FocusRgb.App.Plugins
             {
                 return "Filesystem write and loopback listening require protocol 1.3 or later.";
             }
-            if (manifest.ContractVersion != "1.6" && manifest.Resources.Contains("usb.hid"))
+            if (manifest.ContractVersion is not ("1.6" or "1.7") && manifest.Resources.Contains("usb.hid"))
             {
                 return "USB HID access requires protocol 1.6.";
             }
-            if (manifest.ContractVersion is not ("1.5" or "1.6")
+            if (manifest.ContractVersion is not ("1.5" or "1.6" or "1.7")
                 && (manifest.Roles!.Contains("driver") || manifest.Resources.Contains("network.lan")))
             {
                 return "Drivers and LAN access require protocol 1.5 or later.";

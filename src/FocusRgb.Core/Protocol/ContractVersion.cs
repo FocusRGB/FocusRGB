@@ -8,9 +8,9 @@ namespace FocusRgb.Core.Protocol
     public static class ContractVersion
     {
         public const int Major = 1;
-        public const int Minor = 6;
+        public const int Minor = 7;
 
-        /// <summary>Wire form sent in the <c>initialize</c> handshake, e.g. "1.6".</summary>
+        /// <summary>Wire form sent in the <c>initialize</c> handshake, e.g. "1.7".</summary>
         public static string Current => $"{Major}.{Minor}";
     }
 }

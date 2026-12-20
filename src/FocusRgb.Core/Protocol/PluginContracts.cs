@@ -15,6 +15,8 @@ namespace FocusRgb.Core.Protocol
         public const string DriverFrame = "driver/frame";
         public const string DriverRelease = "driver/release";
         public const string DriverStatusChanged = "driver/statusChanged";
+        public const string PreviewInventory = "preview/inventory";
+        public const string PreviewFrame = "preview/frame";
         public const string Shutdown = "shutdown";
         public const string StatusChanged = "status/changed";
         public const string Cancel = "$/cancel";

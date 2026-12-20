@@ -240,13 +240,17 @@ static async Task RunFakePluginAsync(
     var pending = new ConcurrentDictionary<long, CancellationTokenSource>();
     var tasks = new ConcurrentBag<Task>();
     var driver = ReadStringOption(options, "--driver");
+    var previewSupport = ReadStringOption(options, "--preview-support")
+        ?? (driver is null && contractVersion == "1.7" ? "supported" : "absent");
+    using var inventory = new MemoryStream();
+    var nextPart = 0;
     var physicalId = ReadStringOption(options, "--physical-id") ?? "mac:001122aabbcc";
     var refresh = options.Contains("--notify-driver", StringComparer.Ordinal);
     var secondOnline = options.Contains("--second-online", StringComparer.Ordinal);
     var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     long lastSequence = 0;
     var deactivateSupport = ReadStringOption(options, "--deactivate-support")
-        ?? (contractVersion is "1.4" or "1.5" or "1.6" ? "supported" : "absent");
+        ?? (contractVersion is "1.4" or "1.5" or "1.6" or "1.7" ? "supported" : "absent");
     JsonElement? currentEffect = null;
     JsonElement? currentLayout = null;
 
@@ -255,6 +259,38 @@ static async Task RunFakePluginAsync(
         using var request = JsonDocument.Parse(line);
         var root = request.RootElement;
         var method = root.GetProperty("method").GetString()!;
+        if (method is "preview/inventory" or "preview/frame")
+        {
+            if (root.TryGetProperty("id", out _) || previewSupport is not ("supported" or "unverified")
+                || Encoding.UTF8.GetByteCount(line) > 1024 * 1024)
+            {
+                throw new InvalidDataException("Invalid preview notification.");
+            }
+            var body = root.GetProperty("params");
+            if (method == "preview/inventory")
+            {
+                if (body.GetProperty("index").GetInt32() != nextPart++) { throw new InvalidDataException(); }
+                inventory.Write(body.GetProperty("data").GetBytesFromBase64());
+                if (body.GetProperty("last").GetBoolean())
+                {
+                    using var snapshot = JsonDocument.Parse(inventory.ToArray());
+                    await Console.Error.WriteLineAsync($"inventory {nextPart} {snapshot.RootElement.GetArrayLength()}");
+                    if (inventory.Length < 4096)
+                    {
+                        await Console.Error.WriteLineAsync($"devices {snapshot.RootElement}");
+                    }
+                    nextPart = 0;
+                    inventory.SetLength(0);
+                    await Task.Delay(ReadOption(options, "--preview-delay-ms", 0), lifetime.Token);
+                }
+            }
+            else
+            {
+                if (nextPart != 0) { throw new InvalidDataException(); }
+                await Console.Error.WriteLineAsync($"preview {body}");
+            }
+            continue;
+        }
         if (method == Protocol.Cancel)
         {
             var cancelledId = root.GetProperty("params").GetProperty("id").GetInt64();
@@ -325,6 +361,8 @@ static async Task RunFakePluginAsync(
                             pluginId = driver, pluginVersion = "0.1.0", contractVersion,
                             capabilities = Protocol.DriverCapabilities
                                 .Select(name => new { id = name, support = "supported" })
+                                .Append(new { id = "preview.devices", support = previewSupport })
+                                .Where(item => item.support != "absent")
                         };
                         break;
                     }
@@ -340,6 +378,7 @@ static async Task RunFakePluginAsync(
                             new { id = "provider.selection.observe", support = "supported" },
                             new { id = "provider.layout.catalog", support = "unsupported" },
                             new { id = "game.catalog", support = "supported" },
+                            new { id = "preview.devices", support = previewSupport },
                             new { id = "plugin.deactivate", support = deactivateSupport }
                         }.Where(capability => capability.support != "absent")
                     };
@@ -350,8 +389,9 @@ static async Task RunFakePluginAsync(
                     {
                         devices = new[]
                         {
-                            new { deviceId = "strip", physicalId, displayName = "Desk", online = !refresh,
-                                zones = contractVersion == "1.6"
+                            new { deviceId = options.Contains("--private-id") ? physicalId : "strip", physicalId,
+                                displayName = options.Contains("--private-id") ? "Desk 00:11:22:aa:bb:cc" : "Desk", online = !refresh,
+                                zones = contractVersion is "1.6" or "1.7"
                                     ? new object[] { new { zoneId = "main", ledCount = 1,
                                         leds = new[] { new { id = "a", x = 0.25, y = 0.75, label = "A" } } },
                                         new { zoneId = "aux", ledCount = 1 } }
@@ -369,7 +409,7 @@ static async Task RunFakePluginAsync(
                 case "driver/frame" when driver is not null:
                     var sequence = parameters.GetProperty("sequence").GetInt64();
                     var devices = parameters.GetProperty("devices").EnumerateArray().ToArray();
-                    var panel = contractVersion == "1.6" && devices.Length == 1
+                    var panel = contractVersion is "1.6" or "1.7" && devices.Length == 1
                         && devices[0].GetProperty("deviceId").GetString() == "strip";
                     if (sequence <= lastSequence || devices.Length != 1
                         || devices[0].GetProperty("zones").GetArrayLength() != (panel ? 2 : 1)
@@ -394,7 +434,7 @@ static async Task RunFakePluginAsync(
                         await resume.Task.WaitAsync(cancellationToken);
                     }
                     await Task.Delay(ReadOption(options, "--frame-delay-ms", 0), cancellationToken);
-                    result = new { outcomes = new[] { new { deviceId, outcome = deviceId == "strip" || secondOnline ? "accepted" : "offline" } } };
+                    result = new { outcomes = new[] { new { deviceId, outcome = options.Contains("--reject-frame") ? "rejected" : deviceId == "strip" || secondOnline ? "accepted" : "offline" } } };
                     break;
                 case "driver/release" when driver is not null:
                     await Console.Error.WriteLineAsync("release");
@@ -409,6 +449,11 @@ static async Task RunFakePluginAsync(
                     };
                     break;
                 case Protocol.StatusGet:
+                    if (options.Contains("--connect-second-on-status"))
+                    {
+                        secondOnline = true;
+                        await WriteAsync(new { jsonrpc = "2.0", method = "driver/statusChanged", @params = new { } }, cancellationToken);
+                    }
                     resume.TrySetResult();
                     if (exitOnStatus) Environment.Exit(23);
                     if (notifyDuringStatus) await WriteNotificationAsync(cancellationToken);
@@ -545,7 +590,7 @@ static async Task RunFakePluginAsync(
 internal static class Protocol
 {
     public static readonly string[] DriverCapabilities = ["driver.devices", "driver.frames", "driver.status"];
-    public const string ContractVersion = "1.6";
+    public const string ContractVersion = "1.7";
     public const string Initialize = "initialize";
     public const string StatusGet = "status/get";
     public const string CatalogList = "catalog/list";

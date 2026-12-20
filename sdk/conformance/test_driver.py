@@ -67,8 +67,23 @@ def fixture():
 
 class DriverTests(unittest.TestCase):
     def test_driver_round_trip_at_led_limit(self):
-        for version in ("1.5", "1.6"):
+        for version in ("1.5", "1.6", "1.7"):
             probe.run("driver-test", 5, [sys.executable, __file__, version], version)
+
+    def test_preview_version_and_order(self):
+        messages = []
+        session = SimpleNamespace(_write=messages.append)
+        with self.assertRaises(probe.ProtocolError):
+            probe.probe_preview(session, "1.6", "supported")
+        probe.probe_preview(session, "1.7", "unsupported")
+        self.assertFalse(messages)
+        probe.probe_preview(session, "1.7", "unverified")
+        self.assertTrue(all("id" not in msg for msg in messages))
+        self.assertEqual(["preview/inventory"] * 2 + ["preview/frame"] * 2 + ["preview/inventory"],
+                         [msg["method"] for msg in messages])
+        drivers = json.loads(b"".join(base64.b64decode(m["params"]["data"]) for m in messages[:2]))
+        self.assertEqual(drivers[0]["devices"][0]["deviceId"], messages[2]["params"]["deviceId"])
+        self.assertEqual([], messages[3]["params"]["zones"])
 
     def test_inventory_rejects_bad_geometry(self):
         led = {"id": "a", "x": 0, "y": 1}

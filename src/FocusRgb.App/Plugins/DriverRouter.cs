@@ -6,7 +6,7 @@ using FocusRgb.Core.Protocol;
 namespace FocusRgb.App.Plugins
 {
     // One session object per process generation. A retired session cannot claim devices again.
-    internal sealed class DriverRouter
+    internal sealed partial class DriverRouter
     {
         private readonly object _gate = new();
         private readonly Dictionary<string, Session> _sessions = [];
@@ -30,6 +30,8 @@ namespace FocusRgb.App.Plugins
             public bool Geometry { get; } = geometry;
             public DriverDevice[] Devices { get; set; } = [];
             public Dictionary<string, HashSet<string>> Controlled { get; } = [];
+            public Dictionary<string, PreviewDevice> PreviewDevices { get; set; } = [];
+            public Dictionary<string, PreviewFrame> Accepted { get; } = [];
             public long Sequence { get; set; }
             public bool Refreshing { get; set; }
             public bool RefreshAgain { get; set; }
@@ -44,16 +46,20 @@ namespace FocusRgb.App.Plugins
         {
             bool Supports(string id) => entry.Handshake?.Capabilities.Any(item =>
                 item.Id == id && item.Support is "supported" or "unverified") == true;
+            lock (_gate)
+            {
+                AttachPreview(entry, Supports("preview.devices"));
+            }
             if (entry.Client is not { } client || !Supports("driver.devices"))
             {
                 lock (_gate)
                 {
                     if (entry.Client is null) { _seen.Add(entry.PluginId); }
-                    _ = DetachAsync(entry.PluginId);
+                    if (_sessions.TryGetValue(entry.PluginId, out var old)) { _ = StopAsync(old); }
                 }
                 return;
             }
-            var session = new Session(entry.PluginId, client, Supports("driver.frames"), entry.Handshake!.ContractVersion == "1.6");
+            var session = new Session(entry.PluginId, client, Supports("driver.frames"), entry.Handshake!.ContractVersion is "1.6" or "1.7");
             lock (_gate)
             {
                 if (_sessions.TryGetValue(entry.PluginId, out var previous))
@@ -63,6 +69,17 @@ namespace FocusRgb.App.Plugins
                 }
                 if (!_seen.Add(session.Id)) { _blocked.Add(session.Id); }
                 _sessions[session.Id] = session;
+                client.StatusChanged += (_, _) =>
+                {
+                    lock (_gate)
+                    {
+                        if (Current(session) && client.Health != "healthy")
+                        {
+                            session.Accepted.Clear();
+                            ReplaceInventory(session.Id);
+                        }
+                    }
+                };
                 client.DriverStopping += () => StopAsync(session);
                 if (Supports("driver.status"))
                 {
@@ -89,7 +106,9 @@ namespace FocusRgb.App.Plugins
             lock (_gate)
             {
                 if (!Current(session)) { return; }
+                if (!session.Stale) { ReplaceInventory(session.Id); }
                 session.Stale = true;
+                session.Accepted.Clear();
                 session.Pending = null;
                 if (session.Refreshing)
                 {
@@ -107,6 +126,8 @@ namespace FocusRgb.App.Plugins
             {
                 var response = await session.Client.ListDevicesAsync().ConfigureAwait(false);
                 var devices = response.Value?.Devices;
+                var projected = devices is not null && Valid(devices, session.Geometry)
+                    ? ProjectDevices(session, devices) : null;
                 lock (_gate)
                 {
                     if (!Current(session)) { return; }
@@ -116,9 +137,15 @@ namespace FocusRgb.App.Plugins
                         continue;
                     }
                     session.Refreshing = false;
-                    if (devices is null || !Valid(devices, session.Geometry) || session.Client.Health != "healthy") { break; }
+                    if (devices is null || projected is null || session.Client.Health != "healthy")
+                    {
+                        ReplaceInventory(session.Id);
+                        break;
+                    }
+                    session.PreviewDevices = projected;
                     session.Devices = devices;
                     session.Stale = false;
+                    ReplaceInventory(session.Id);
                     foreach (var device in devices)
                     {
                         if (_sessions.Values.Any(other => other != session &&
@@ -167,7 +194,7 @@ namespace FocusRgb.App.Plugins
             lock (_gate)
             {
                 if (!_sessions.TryGetValue(id, out var session) || session.Client.Health != "healthy") { return; }
-                _blocked.Remove(id);
+                if (_blocked.Remove(id)) { ReplaceInventory(session.Id); }
                 foreach (var device in session.Devices)
                 {
                     if (_sessions.Values.Count(s => s.Devices.Any(d => d.PhysicalId == device.PhysicalId)) == 1)
@@ -246,15 +273,29 @@ namespace FocusRgb.App.Plugins
                             || outcomes!.Any(item => item.Outcome is not ("accepted" or "offline" or "rejected" or "unavailable")))
                         {
                             _blocked.Add(session.Id);
+                            session.Accepted.Clear();
+                            ReplaceInventory(session.Id);
                             session.Pending = null;
                             break;
+                        }
+                        if (CanWrite(session))
+                        {
+                            foreach (var target in request.Devices)
+                            {
+                                if (outcomes!.Any(item => item.DeviceId == target.DeviceId && item.Outcome == "accepted"))
+                                {
+                                    Mirror(session, target);
+                                }
+                            }
                         }
                         if (outcomes!.All(item => item.Outcome == "accepted")) { continue; }
                         foreach (var item in outcomes!.Where(item => item.Outcome != "accepted"))
                         {
+                            session.Accepted.Remove(item.DeviceId);
                             session.Devices = session.Devices.Select(device => device.DeviceId == item.DeviceId
                                 ? device with { Online = false } : device).ToArray();
                         }
+                        ReplaceInventory(session.Id);
                     }
                     InventoryChanged?.Invoke(this, EventArgs.Empty);
                 }
@@ -376,6 +417,16 @@ namespace FocusRgb.App.Plugins
 
         private async Task ReleaseAsync(Session session, string[] ids)
         {
+            lock (_gate)
+            {
+                foreach (var id in ids)
+                {
+                    if (session.Accepted.Remove(id, out var frame) && Current(session))
+                    {
+                        QueueFrame(session.Id, frame with { Zones = [] });
+                    }
+                }
+            }
             var response = await session.Client.ReleaseDevicesAsync(ids).ConfigureAwait(false);
             var results = response.Value?.Outcomes;
             if (!Matches(results, ids)) { return; }
@@ -429,6 +480,7 @@ namespace FocusRgb.App.Plugins
         {
             lock (_gate)
             {
+                _previews.Remove(id);
                 return _sessions.TryGetValue(id, out var session) ? StopAsync(session) : Task.CompletedTask;
             }
         }
@@ -437,7 +489,12 @@ namespace FocusRgb.App.Plugins
         {
             lock (_gate)
             {
-                return session.Stop ??= RemoveAsync(session);
+                if (session.Stop is null)
+                {
+                    session.Stop = RemoveAsync(session);
+                    ReplaceInventory(session.Id);
+                }
+                return session.Stop;
             }
         }
 
