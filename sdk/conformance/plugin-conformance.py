@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Drive a plugin executable through the FocusRGB 1.6 protocol using only Python's standard library."""
+"""Drive a plugin executable through the FocusRGB 1.7 protocol using only Python's standard library."""
 
 import argparse
+import base64
 import json
 import queue
 import re
@@ -166,7 +167,7 @@ def driver_id(value: object) -> str:
     return value
 
 
-def inventory(result: dict, version: str = "1.6") -> list:
+def inventory(result: dict, version: str = "1.7") -> list:
     devices = result.get("devices")
     if set(result) != {"devices"} or not isinstance(devices, list) or len(devices) > 64:
         raise ProtocolError("invalid driver inventory")
@@ -196,7 +197,7 @@ def inventory(result: dict, version: str = "1.6") -> list:
                 raise ProtocolError("duplicate zone or invalid LED count")
             if "leds" in zone:
                 leds = zone["leds"]
-                if version != "1.6" or not isinstance(leds, list) or len(leds) != count:
+                if version not in ("1.6", "1.7") or not isinstance(leds, list) or len(leds) != count:
                     raise ProtocolError("invalid LED list")
                 ids = set()
                 for led in leds:
@@ -257,7 +258,27 @@ def probe_driver(session: Session, next_id: int, frames: bool, version: str) -> 
     return next_id
 
 
-def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.6") -> None:
+def probe_preview(session: Session, version: str, support: str) -> None:
+    if version != "1.7":
+        raise ProtocolError("preview.devices requires 1.7")
+    if support == "unsupported":
+        return
+
+    def notify(method, params):
+        session._write({"jsonrpc": "2.0", "method": method, "params": params})
+
+    device = {"deviceId": "demo/strip", "displayName": "Desk", "online": True,
+              "zones": [{"zoneId": "zone-0", "ledCount": 1}]}
+    drivers = [{"driverId": "demo", "displayName": "Demo", "status": "running", "devices": [device]}]
+    data = json.dumps(drivers).encode()
+    for index, chunk in enumerate((data[:17], data[17:])):
+        notify("preview/inventory", {"index": index, "last": index == 1, "data": base64.b64encode(chunk).decode()})
+    notify("preview/frame", {"deviceId": "demo/strip", "zones": [{"zoneId": "zone-0", "rgb": "AQID"}]})
+    notify("preview/frame", {"deviceId": "demo/strip", "zones": []})
+    notify("preview/inventory", {"index": 0, "last": True, "data": "W10="})
+
+
+def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.7") -> None:
     session = Session(command, timeout)
     try:
         initialized = session.call(1, "initialize", {
@@ -267,7 +288,7 @@ def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.6
         if require_string(initialized.get("pluginId"), "initialize.pluginId") != plugin_id:
             raise ProtocolError("initialize.pluginId did not match the expected plugin ID")
         version = initialized.get("contractVersion")
-        if version not in ("1.0", "1.1", "1.2", "1.4", "1.5", "1.6") or version > contract:
+        if version not in ("1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7") or version > contract:
             raise ProtocolError("unsupported initialize.contractVersion")
         require_string(initialized.get("pluginVersion"), "initialize.pluginVersion")
         capabilities = initialized.get("capabilities")
@@ -296,12 +317,15 @@ def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.6
                 raise ProtocolError("initialize.sdk.version must use major.minor.patch")
 
         drivers = DRIVER_CAPABILITIES.intersection(support_by_id)
-        if drivers and version not in ("1.5", "1.6"):
+        if drivers and version not in ("1.5", "1.6", "1.7"):
             raise ProtocolError("driver capabilities require 1.5 or later")
         enabled = {name for name in drivers if support_by_id[name] != "unsupported"}
         if enabled and "driver.devices" not in enabled:
             raise ProtocolError("driver capabilities require driver.devices")
         session.driver_status = "driver.status" in enabled
+
+        if "preview.devices" in support_by_id:
+            probe_preview(session, version, support_by_id["preview.devices"])
 
         status = session.call(2, "status/get", {})
         require_string(status.get("availability"), "status.availability")
@@ -348,7 +372,7 @@ def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.6
                 if len(checked) != len(set(checked)):
                     raise ProtocolError("game catalog executables must be unique")
 
-        can_deactivate = version in ("1.4", "1.5", "1.6") and support_by_id.get("plugin.deactivate") in {"supported", "unverified"}
+        can_deactivate = version in ("1.4", "1.5", "1.6", "1.7") and support_by_id.get("plugin.deactivate") in {"supported", "unverified"}
         items = catalog["items"]
         can_apply = support_by_id.get("provider.effect.select") in {"supported", "unverified"}
         if catalog_support == "supported" and items and can_apply:
@@ -393,9 +417,9 @@ def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.6
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the FocusRGB plugin protocol 1.6 conformance probe.")
+    parser = argparse.ArgumentParser(description="Run the FocusRGB plugin protocol 1.7 conformance probe.")
     parser.add_argument("--plugin-id", required=True)
-    parser.add_argument("--contract", choices=["1.5", "1.6"], default="1.6")
+    parser.add_argument("--contract", choices=["1.5", "1.6", "1.7"], default="1.7")
     parser.add_argument("--timeout", type=float, default=5)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     arguments = parser.parse_args()

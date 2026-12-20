@@ -20,20 +20,108 @@ namespace FocusRgb.App.Tests
 
         private async Task<PluginProcessClient> StartAsync(string id, params string[] args)
         {
-            var version = args.Contains("1.6") ? "1.6" : "1.5";
+            var version = args.Contains("1.7") ? "1.7" : args.Contains("1.6") ? "1.6" : "1.5";
             var launch = new PluginLaunchSpec
             {
                 FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", id, .. args]
             };
             var started = await PluginProcessClient.StartAsync(launch, new PluginManifest
             {
-                Id = id, ContractVersion = version, Roles = ["driver"]
+                Id = id, ContractVersion = version, Roles = args.Contains("--preview-support") ? ["output"] : ["driver"]
             }, Token);
             Assert.True(started.IsSuccess, started.ErrorMessage);
             var client = started.Client!;
             client.LogReceived += (_, line) => _logs.Enqueue(id + " " + line);
             _gateway.Attach([PluginRuntimeEntry.Ok(id, client, started.Handshake!)]);
             return client;
+        }
+
+        private static InstalledPluginInfo Installed(string id, bool enabled = true) => new()
+        {
+            Id = id, DisplayName = id, IsEnabled = enabled,
+            Manifest = new PluginManifest { Roles = ["driver"] }
+        };
+
+        private Task<PluginProcessClient> PreviewAsync() =>
+            StartAsync("viewer", "--preview-support", "unverified", "--contract-version", "1.7",
+                "--physical-id", "fake:viewer-strip");
+
+        private bool Received(string text) => _logs.Any(line =>
+            line.StartsWith("viewer ", StringComparison.Ordinal) && line.Contains(text, StringComparison.Ordinal));
+
+        [Fact]
+        public async Task Inventory_ReplacesPrivateSnapshot_WhenDriversChange()
+        {
+            _gateway.UpdateInstalledPlugins([Installed("viewer"), Installed("a", false)]);
+            await using var preview = await PreviewAsync();
+            await WaitAsync(() => Received("\"status\":\"disabled\",\"devices\":[]"));
+            await using var driver = await StartAsync("a", "--private-id", "--notify-driver", "--connect-second-on-status");
+            await WaitAsync(() => _gateway.GetDevices("a")?[0].Online == true);
+            _gateway.UpdateInstalledPlugins([Installed("viewer"), Installed("a")]);
+            await WaitAsync(() => Received("\"deviceId\":\"a/"));
+            Assert.True(Received("\"online\":false"));
+            Assert.True(Received("\"ledCount\":1}"));
+            Assert.False(Received("\"driverId\":\"viewer\""));
+            Assert.False(Received("physicalId"));
+            Assert.False(Received("001122aabbcc"));
+            Assert.False(Received("00:11:22"));
+            Assert.True((await driver.GetStatusAsync(Token)).IsSuccess);
+            await WaitAsync(() => Received("\"displayName\":\"Second\",\"online\":true"));
+            await _gateway.DetachAsync("a");
+            await WaitAsync(() => Received("\"status\":\"unavailable\",\"devices\":[]"));
+            _gateway.UpdateInstalledPlugins([]);
+            await WaitAsync(() => Received("devices []"));
+        }
+
+        [Fact]
+        public async Task Preview_SuppressesRejectedPixelsAndRequiresApproval_WhenDriverRestarts()
+        {
+            _gateway.UpdateInstalledPlugins([Installed("a")]);
+            await using var driver = await StartAsync("a", "--reject-frame");
+            await using var preview = await PreviewAsync();
+            await WaitAsync(() => Received("\"online\":true"));
+            Publish();
+            await WaitAsync(() => _gateway.GetDevices("a")?[0].Online == false);
+            await driver.DisposeAsync();
+            await WaitAsync(() => Received("\"status\":\"unavailable\""));
+            await using var replacement = await StartAsync("a");
+            await WaitAsync(() => Received("\"status\":\"blocked\""));
+            Assert.False(Received("preview {"));
+            _gateway.Approve("a");
+            Publish(9);
+            await WaitAsync(() => Received("\"rgb\":\"CQID\""));
+            await _gateway.DetachAsync("viewer");
+            await preview.DisposeAsync();
+            await using var restarted = await PreviewAsync();
+            await WaitAsync(() => _gateway.GetDevices("viewer") is not null);
+            await WaitAsync(() => _logs.Count(line => line.Contains("\"rgb\":\"CQID\"", StringComparison.Ordinal)) == 2);
+            Assert.True(await _gateway.ReleaseAsync());
+            await WaitAsync(() => Received("\"zones\":[]"));
+        }
+
+        [Fact]
+        public async Task Preview_CoalescesFramesAndSplitsInventory_WhenReaderStalls()
+        {
+            await using var driver = await StartAsync("a");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            var started = await PluginProcessClient.StartAsync(new PluginLaunchSpec
+            {
+                FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--preview-delay-ms", "1200"]
+            }, new PluginManifest { Id = "fake-output", ContractVersion = "1.7", Roles = ["output"] }, Token);
+            await using var preview = started.Client!;
+            preview.LogReceived += (_, line) => _logs.Enqueue("viewer " + line);
+            _gateway.Attach([PluginRuntimeEntry.Ok("fake-output", preview, started.Handshake!)]);
+            await WaitAsync(() => Received("inventory 1 0"));
+            _gateway.UpdateInstalledPlugins([Installed("a"),
+                .. Enumerable.Range(0, 10000).Select(i => Installed($"disabled-driver-{i}", false))]);
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203"));
+            Publish(9);
+            await WaitAsync(() => _logs.Contains("a frame 2 strip 090203"));
+            Assert.False(Received("inventory 2 10001"));
+            await WaitAsync(() => Received("\"rgb\":\"CQID\""));
+            Assert.True(Received("inventory 2 10001"));
+            Assert.False(Received("\"rgb\":\"AQID\""));
         }
 
         private static async Task WaitAsync(Func<bool> condition)
@@ -264,12 +352,15 @@ namespace FocusRgb.App.Tests
         {
             await using var driver = await StartAsync("a", "--contract-version", "1.6");
             await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            _gateway.UpdateInstalledPlugins([Installed("a")]);
+            await using var preview = await PreviewAsync();
+            await WaitAsync(() => Received("\"x\":0.25,\"y\":0.75"));
             var main = new LedSample(new(Physical, "main", "a"), 0, new(1, 2, 3), new(0.25, 0.75));
             var aux = new LedSample(new(Physical, "aux", "0"), 0, new(4, 5, 6));
             _gateway.Publish([new(new("default", [main, aux]), null)]);
-            await WaitAsync(() => _logs.Contains("a aux 1 040506"));
+            await WaitAsync(() => _logs.Contains("a aux 1 040506") && Received("\"rgb\":\"BAUG\""));
             _gateway.Publish([new(new("default", [main]), null)]);
-            await WaitAsync(() => _logs.Contains("a aux 2 000000"));
+            await WaitAsync(() => _logs.Contains("a aux 2 000000") && Received("\"rgb\":\"AAAA\""));
             _gateway.Publish([new(new("default", [main with { LocalPosition = new(0, 0) }]), null)]);
             await WaitAsync(() => _logs.Contains("a release"));
             Assert.True(await _gateway.ReleaseAsync());

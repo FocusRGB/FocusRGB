@@ -27,6 +27,7 @@ namespace FocusRgb.App.Tests
         [Theory]
         [InlineData("1.4", true, false, false)]
         [InlineData("1.4", false, true, false)]
+        [InlineData("1.7", true, true, true)]
         [InlineData("1.6", true, true, true)]
         [InlineData("1.5", true, true, true)]
         [InlineData("1.3", true, true, false)]
@@ -48,6 +49,7 @@ namespace FocusRgb.App.Tests
         [InlineData("1.3", false)]
         [InlineData("1.4", true)]
         [InlineData("1.5", true)]
+        [InlineData("1.7", true)]
         [InlineData("1.6", true)]
         public void Load_GatesWriteAndLoopback_WhenContractVersionChanges(string version, bool valid)
         {
@@ -60,6 +62,7 @@ namespace FocusRgb.App.Tests
 
         [Theory]
         [InlineData("1.5", false)]
+        [InlineData("1.7", true)]
         [InlineData("1.6", true)]
         public void Load_GatesHid_WhenVersionChanges(string version, bool valid)
         {

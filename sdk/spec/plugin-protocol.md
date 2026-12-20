@@ -1,6 +1,6 @@
-# FocusRGB plugin protocol 1.6 and optional package settings extension
+# FocusRGB plugin protocol 1.7 and optional package settings extension
 
-Hosts accept 1.0, 1.1, 1.2, 1.4, 1.5 and 1.6. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
+Hosts accept 1.0, 1.1, 1.2, 1.4, 1.5, 1.6 and 1.7. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
 
 This document is the normative, language-neutral contract between the FocusRGB host and a
 plugin process. The JSON schemas beside this document are normative machine-readable
@@ -113,7 +113,7 @@ physical writer may safely acquire a device.
 
 ### `plugin/deactivate`
 
-Parameters are empty. Any plugin negotiating 1.4, 1.5 or 1.6 can declare `plugin.deactivate` with
+Parameters are empty. Any plugin negotiating 1.4, 1.5, 1.6 or 1.7 can declare `plugin.deactivate` with
 `supported` or `unverified` support. Otherwise the host skips the request. The plugin
 controls its own deactivation sequence and remains available for future requests.
 
@@ -131,6 +131,41 @@ The result contains exactly one `outcome` and an optional `reason` with string `
 | `nothing-to-deactivate` | No action was needed. |
 | `still-running` | The external application remains open. The host asks the user to close it in a passive notification with the plugin display name and sanitized optional message. |
 | `unavailable` | The plugin could not perform deactivation. The host records a diagnostic, as for a timeout or RPC error. |
+
+### Read-only device previews (1.7)
+
+Only an `output` plugin on 1.7 may declare `preview.devices` in `initialize`. Support must be
+`supported`, `unverified` or `unsupported`. The first two enable these host-to-plugin notifications
+(no ID or response). They grant no control or rendering authority. The host excludes the
+recipient itself. A preview must never register mirrored devices as its own.
+
+#### `preview/inventory`
+
+After initialization and on inventory, installation, status or session changes, the host
+sends a complete replacement, possibly empty. Each part has parameters like
+`{"index":0,"last":true,"data":"W10="}` (empty inventory). Start at index zero and increment
+by one. Decode each data field separately from standard base64 (at most 768000 decoded bytes
+per part), concatenate in order, then parse the UTF-8 JSON array defined by schema
+`previewInventory`. This also handles a single large zone. No preview frames interleave parts.
+Discard incomplete sequences on a gap, new index zero or disconnect. On the last part,
+atomically replace all devices and clear old pixels. The host replays current accepted frames.
+
+Each installed driver supplies `driverId`, `displayName`, `status` and `devices`. Disabled
+(`disabled`) and missing or invalid runtime inventories (`unavailable`) have empty devices.
+A healthy driver is `running` or `blocked` pending approval. Each device supplies an opaque
+driver-qualified `deviceId` (`driverId/localAlias`), `displayName`, `online` and ordered `zones`
+with the same geometry constraints as driver inventory. Aliases may change after removal
+or restart. Physical IDs and MAC addresses are private. Zone and LED IDs are local aliases.
+Without coordinates, use the LED count and wire order for a linear fallback.
+
+#### `preview/frame`
+
+Parameters contain one qualified `deviceId` and `zones` in driver frame format, e.g.
+`{"deviceId":"demo/strip","zones":[{"zoneId":"zone-0","rgb":"AQID"}]}`.
+Only accepted RGB24 bytes are mirrored, including explicit black clears. Zone IDs must
+match the current inventory and byte counts must equal three times each LED count.
+An empty zones array clears the device on release. Frames are best effort and may be
+superseded per device. Discard state on disconnect and ignore unknown or offline devices.
 
 ### LED drivers (1.5)
 
@@ -303,6 +338,7 @@ Contract versions are `major.minor`; package versions are semantic `major.minor.
 - Contract 1.2 adds the optional `game.catalog` capability and `game` catalog item metadata.
 - Contract 1.4 adds optional `plugin.deactivate` support across plugin roles.
 - Contract 1.5 adds optional LED driver operations and LAN access declarations.
+- Contract 1.7 adds read-only device previews.
 - Contract 1.6 adds optional zone geometry, USB HID access declarations and the expiry exception.
 - Patch releases change implementation or documentation without changing the wire contract.
 - Stable 1.x fields and methods are not removed before 2.0. Deprecations remain supported for at
@@ -310,7 +346,7 @@ Contract versions are `major.minor`; package versions are semantic `major.minor.
 - Unknown optional capabilities are ignored. Required behavior is invoked only after capability
   negotiation, leaving room for game events and native frame output in later 1.x versions.
 
-Schema `$id`s target `spec-v1.6.0`. Every released schema must resolve to its protocol release tag, using
+Schema `$id`s target `spec-v1.7.0`. Every released schema must resolve to its protocol release tag, using
 `https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-vX.Y.Z/sdk/spec/<schema-name>`.
 
 ## Optional package settings host extension
@@ -341,7 +377,7 @@ declares:
   array containing only strings. This is an optional host UI hint: hosts may ignore unknown or
   missing formats and use the normal editor for the declared type. Values remain plain strings
   or JSON string arrays, with the same type and size validation. Known formats with incompatible
-  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.6
+  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.7
   and requires no new spec tag;
 - optional `minimum` and `maximum`: inclusive numeric bounds, with minimum no greater than maximum.
 

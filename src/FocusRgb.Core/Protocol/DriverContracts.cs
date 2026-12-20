@@ -9,6 +9,10 @@ namespace FocusRgb.Core.Protocol
     public sealed record DriverFrameParameters(long Sequence, DriverFrameDevice[] Devices);
     public sealed record DriverFrameDevice(string DeviceId, DriverFrameZone[] Zones);
     public sealed record DriverFrameZone(string ZoneId, byte[] Rgb);
+    public sealed record PreviewInventoryPart(int Index, bool Last, byte[] Data);
+    public sealed record PreviewDriver(string DriverId, string DisplayName, string Status, PreviewDevice[] Devices);
+    public sealed record PreviewDevice(string DeviceId, string DisplayName, bool Online, DriverZone[] Zones);
+    public sealed record PreviewFrame(string DeviceId, DriverFrameZone[] Zones);
     public sealed record DriverReleaseParameters(string[] DeviceIds);
     public sealed record DriverOutcome(string DeviceId, string Outcome);
     public sealed record DriverResult(DriverOutcome[] Outcomes);

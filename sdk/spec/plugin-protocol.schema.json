@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.6.0/sdk/spec/plugin-protocol.schema.json",
+  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.7.0/sdk/spec/plugin-protocol.schema.json",
   "title": "FocusRGB newline JSON-RPC message",
   "oneOf": [
     { "$ref": "#/$defs/requests" },
@@ -9,7 +9,7 @@
   ],
   "$defs": {
     "request": { "properties": { "method": { "enum": ["initialize", "status/get", "catalog/list", "binding/apply", "binding/release", "plugin/deactivate", "driver/devices/list", "driver/frame", "driver/release", "shutdown"] } } },
-    "notification": { "properties": { "method": { "enum": ["status/changed", "driver/statusChanged", "$/cancel"] } } },
+    "notification": { "properties": { "method": { "enum": ["status/changed", "driver/statusChanged", "preview/inventory", "preview/frame", "$/cancel"] } } },
     "requests": {
       "anyOf": [
         { "$ref": "#/$defs/driverDevicesListRequest" }, { "$ref": "#/$defs/driverFrameRequest" },
@@ -162,8 +162,46 @@
       "type": "object", "additionalProperties": false, "required": ["jsonrpc", "id", "method", "params"],
       "properties": { "jsonrpc": { "const": "2.0" }, "id": { "type": "integer" }, "method": { "const": "shutdown" }, "params": { "$ref": "#/$defs/emptyObject" } }
     },
+    "previewInventoryPart": {
+      "type": "object", "additionalProperties": false, "required": ["index", "last", "data"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "last": { "type": "boolean" },
+        "data": { "type": "string", "contentEncoding": "base64", "minLength": 4, "maxLength": 1024000 }
+      }
+    },
+    "previewInventory": { "type": "array", "items": { "$ref": "#/$defs/previewDriver" } },
+    "previewDriver": {
+      "type": "object", "additionalProperties": false, "required": ["driverId", "displayName", "status", "devices"],
+      "properties": {
+        "driverId": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["disabled", "unavailable", "blocked", "running"] },
+        "devices": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/previewDevice" } }
+      },
+      "if": { "properties": { "status": { "enum": ["disabled", "unavailable"] } } },
+      "then": { "properties": { "devices": { "maxItems": 0 } } }
+    },
+    "previewDevice": {
+      "type": "object", "additionalProperties": false, "required": ["deviceId", "displayName", "online", "zones"],
+      "properties": {
+        "deviceId": { "type": "string", "pattern": "^[^/]+/[^/]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "online": { "type": "boolean" },
+        "zones": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/driverZone" } }
+      }
+    },
+    "previewFrame": {
+      "type": "object", "additionalProperties": false, "required": ["deviceId", "zones"],
+      "properties": {
+        "deviceId": { "type": "string", "pattern": "^[^/]+/[^/]+$" },
+        "zones": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/driverFrameZone" } }
+      }
+    },
     "notifications": {
       "anyOf": [
+        { "type": "object", "additionalProperties": false, "required": ["jsonrpc", "method", "params"], "properties": { "jsonrpc": { "const": "2.0" }, "method": { "const": "preview/inventory" }, "params": { "$ref": "#/$defs/previewInventoryPart" } } },
+        { "type": "object", "additionalProperties": false, "required": ["jsonrpc", "method", "params"], "properties": { "jsonrpc": { "const": "2.0" }, "method": { "const": "preview/frame" }, "params": { "$ref": "#/$defs/previewFrame" } } },
         { "type": "object", "additionalProperties": false, "required": ["jsonrpc", "method", "params"], "properties": { "jsonrpc": { "const": "2.0" }, "method": { "const": "status/changed" }, "params": { "$ref": "#/$defs/emptyObject" } } },
         { "type": "object", "additionalProperties": false, "required": ["jsonrpc", "method", "params"], "properties": { "jsonrpc": { "const": "2.0" }, "method": { "const": "driver/statusChanged" }, "params": { "$ref": "#/$defs/emptyObject" } } },
         { "type": "object", "additionalProperties": false, "required": ["jsonrpc", "method", "params"], "properties": { "jsonrpc": { "const": "2.0" }, "method": { "const": "$/cancel" }, "params": { "$ref": "#/$defs/cancelParameters" } } }
@@ -192,12 +230,16 @@
     "pluginHostInfo": { "type": "object", "additionalProperties": false, "required": ["name", "version"], "properties": { "name": { "type": "string" }, "version": { "type": "string" } } },
     "initializeParameters": {
       "type": "object", "additionalProperties": false, "required": ["contractVersion", "host"],
-      "properties": { "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6"] }, "host": { "$ref": "#/$defs/pluginHostInfo" } }
+      "properties": { "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7"] }, "host": { "$ref": "#/$defs/pluginHostInfo" } }
     },
     "initializeResult": {
+      "allOf": [{
+        "if": { "properties": { "capabilities": { "contains": { "properties": { "id": { "const": "preview.devices" } } } } } },
+        "then": { "properties": { "contractVersion": { "const": "1.7" } } }
+      }],
       "if": { "properties": { "capabilities": { "contains": { "$ref": "#/$defs/driverCapability" } } } },
       "then": {
-        "properties": { "contractVersion": { "enum": ["1.5", "1.6"] } },
+        "properties": { "contractVersion": { "enum": ["1.5", "1.6", "1.7"] } },
         "if": { "properties": { "capabilities": { "contains": {
           "properties": {
             "id": { "enum": ["driver.frames", "driver.status"] },
@@ -213,7 +255,7 @@
       },
       "type": "object", "additionalProperties": false, "required": ["pluginId", "pluginVersion", "contractVersion", "capabilities"],
       "properties": {
-        "pluginId": { "type": "string" }, "pluginVersion": { "type": "string" }, "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6"] },
+        "pluginId": { "type": "string" }, "pluginVersion": { "type": "string" }, "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7"] },
         "capabilities": { "type": "array", "items": { "$ref": "#/$defs/pluginCapability" } },
         "sdk": { "$ref": "#/$defs/pluginSdkInfo" }
       }
@@ -231,7 +273,7 @@
       "properties": { "id": { "enum": ["driver.devices", "driver.frames", "driver.status"] } }
     },
     "pluginCapability": {
-      "if": { "$ref": "#/$defs/driverCapability" },
+      "if": { "anyOf": [{ "$ref": "#/$defs/driverCapability" }, { "properties": { "id": { "const": "preview.devices" } } }] },
       "then": { "properties": { "support": { "enum": ["supported", "unverified", "unsupported"] } } },
       "type": "object", "additionalProperties": false, "required": ["id", "support"],
       "properties": { "id": { "type": "string" }, "support": { "type": "string" }, "reason": { "$ref": "#/$defs/pluginReason" } }
