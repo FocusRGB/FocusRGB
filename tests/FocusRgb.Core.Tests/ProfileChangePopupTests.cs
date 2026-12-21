@@ -85,7 +85,7 @@ namespace FocusRgb.Core.Tests
             string source = "observation", string reason = "unmatched-default", bool enabled = true,
             SelectionRuntimeStatus? runtimeStatus = null)
         {
-            var settings = System.Text.Json.Nodes.JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            var settings = System.Text.Json.Nodes.JsonNode.Parse(SettingsJson.Serialize(TestSupport.ExternalSettings.Create()))!;
             settings["application"]!["showProfileChangePopup"] = enabled;
             return new ApplicationStateSnapshot
             {

@@ -321,7 +321,7 @@ namespace FocusRgb.Core.Tests
             SelectionReason? reason = null,
             SelectionRuntimeStatus? runtimeStatus = null)
         {
-            var settings = SettingsJson.LoadDefaults().Settings!;
+            var settings = TestSupport.ExternalSettings.Create();
             return new ApplicationStateService(
                 settings,
                 state ?? State("manual", "default", "default"),

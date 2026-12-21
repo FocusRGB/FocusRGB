@@ -369,7 +369,7 @@ namespace FocusRgb.Core.Tests
             Assert.Equal("movie", result.Status!.Desired.ProfileId);
         }
 
-        private static SettingsDocument Settings() => SettingsJson.LoadDefaults().Settings!;
+        private static SettingsDocument Settings() => TestSupport.ExternalSettings.Create();
 
         private static SelectionStateDocument State(string profile = "default") => new()
         {

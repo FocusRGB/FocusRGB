@@ -7,8 +7,25 @@ namespace FocusRgb.Core.Tests
     public sealed class SettingsTests
     {
         private static readonly string[] ProfileIds = ["default", "programming", "movie", "music"];
-        private static readonly string[] EffectNames = ["Aurora", "Aurora", "Screen Ambience", "Logarithmic Visualizer"];
+        private static readonly string[] EffectIds = ["aurora", "aurora", "screen-ambience", "rainbow"];
         private static readonly string[] RuleOrder = ["programming", "movie", "music"];
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        [InlineData(6)]
+        [InlineData(7)]
+        [InlineData(8)]
+        public void Load_KeepsExternal_WhenSourceIsOmitted(int version)
+        {
+            var root = Defaults();
+            root["schemaVersion"] = version;
+            root["application"]!.AsObject().Remove("lightingSource");
+            Assert.Equal("external", SettingsJson.Load(root.ToJsonString()).Settings!.Application!.LightingSource);
+        }
 
         [Fact]
         public void Load_RoundTripsMonitorAndDefaultsToPrimary_WhenReadingV8()
@@ -63,15 +80,14 @@ namespace FocusRgb.Core.Tests
             Assert.True(result.IsSuccess);
             Assert.Empty(result.Errors);
             var profiles = Assert.IsType<List<ProfileSettings>>(result.Settings!.Profiles);
+            Assert.Equal("built-in", result.Settings.Application!.LightingSource);
             Assert.Equal(ProfileIds, profiles.Select(p => p.Id));
-            Assert.Equal(EffectNames,
-                profiles.Select(p => p.Bindings![0].Effect!.DisplayName));
+            Assert.Equal(EffectIds,
+                profiles.Select(p => p.BuiltIn!.EffectId));
             Assert.All(profiles, profile =>
             {
-                var binding = Assert.Single(profile.Bindings!);
-                Assert.Null(binding.Layout);
-                Assert.Null(binding.Effect!.ResourceId);
-                Assert.Equal("provider", binding.RenderingAuthority);
+                Assert.Empty(profile.Bindings!);
+                Assert.Equal("starter", profile.BuiltIn!.LayoutId);
                 Assert.Equal("native-setup", Assert.Single(profile.Fallback!).Kind);
             });
             var rules = Assert.IsType<List<RuleSettings>>(result.Settings.Rules);
@@ -479,7 +495,7 @@ namespace FocusRgb.Core.Tests
         }
 
         private static JsonNode Defaults() => JsonNode.Parse(
-            SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            SettingsJson.Serialize(TestSupport.ExternalSettings.Create()))!;
 
         private static void AssertError(JsonNode root, string path)
         {

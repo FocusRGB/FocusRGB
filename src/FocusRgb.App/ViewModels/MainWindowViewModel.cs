@@ -35,6 +35,7 @@ namespace FocusRgb.App.ViewModels
         private ApplicationGroupViewModel? _editingApplicationGroup;
         private GameCatalogItemViewModel? _editingGame;
         private string _profileName = "";
+        private string? _draftProvider;
         private string _profileEffect = "";
         private string _profileLayout = "";
         private ProviderResourceOptionViewModel? _selectedProfileEffect;
@@ -995,15 +996,22 @@ namespace FocusRgb.App.ViewModels
             var revision = Interlocked.Increment(ref _profileResourceRevision);
             var profile = EditingProfile;
             if (IsBuiltIn || _pluginGateway is null || profile is null) return;
-            var binding = _settings.Profiles!.SingleOrDefault(item => item.Id == profile.Id)?.Bindings?[0];
-            if (binding is null) return;
+            var binding = TemplateFor(profile.Id).Bindings!.FirstOrDefault();
             var effectDraft = DraftResource(SelectedProfileEffect, ProfileEffect);
             var layoutDraft = string.Equals(ProfileLayout, "Current provider layout", StringComparison.Ordinal)
                 ? null
                 : DraftResource(SelectedProfileLayout, ProfileLayout);
             try
             {
-                var capabilities = _pluginGateway.GetCapabilities(binding.Plugin!);
+                var pluginId = binding?.Plugin ?? (effectDraft is null ? null : _draftProvider)
+                    ?? EnabledPluginIds.FirstOrDefault(id => _pluginGateway.GetCapabilities(id)?.Any(capability =>
+                        capability.Id == "provider.effect.select" && capability.Support is "supported" or "unverified") == true);
+                if (pluginId is null)
+                {
+                    LoadSavedProviderResources(profile);
+                    return;
+                }
+                var capabilities = _pluginGateway.GetCapabilities(pluginId);
                 if (capabilities is null)
                 {
                     if (revision == _profileResourceRevision && ReferenceEquals(profile, EditingProfile))
@@ -1011,26 +1019,28 @@ namespace FocusRgb.App.ViewModels
                         ReplaceResourceOptions(ProfileEffectOptions, [], effectDraft, retainCurrent: false);
                         ReplaceResourceOptions(ProfileLayoutOptions, [], layoutDraft, retainCurrent: true);
                         SelectProviderResources(effectDraft, layoutDraft);
-                        ProfileResourceStatus = $"Plugin '{binding.Plugin}' is unavailable; current choices are shown as unavailable.";
+                        ProfileResourceStatus = $"Plugin '{pluginId}' is unavailable; current choices are shown as unavailable.";
                     }
                     return;
                 }
 
-                var effect = await LoadCatalogAsync(binding.Plugin!, "effect", capabilities, cancellationToken);
-                var layout = await LoadCatalogAsync(binding.Plugin!, "layout", capabilities, cancellationToken);
+                var effect = await LoadCatalogAsync(pluginId, "effect", capabilities, cancellationToken);
+                var layout = await LoadCatalogAsync(pluginId, "layout", capabilities, cancellationToken);
                 if (revision != _profileResourceRevision || !ReferenceEquals(profile, EditingProfile)) return;
                 effectDraft = DraftResource(SelectedProfileEffect, ProfileEffect);
                 layoutDraft = string.Equals(ProfileLayout, "Current provider layout", StringComparison.Ordinal)
                     ? null
                     : DraftResource(SelectedProfileLayout, ProfileLayout);
 
+                _draftProvider = binding is null ? pluginId : null;
                 ReplaceResourceOptions(ProfileEffectOptions, effect.Items, effectDraft, retainCurrent: false);
                 ReplaceResourceOptions(ProfileLayoutOptions, layout.Items, layoutDraft, retainCurrent: true);
                 SelectProviderResources(effectDraft, layoutDraft);
-                var resolvedByName = binding.Effect?.ResourceId is null
+                var resolvedByName = binding?.Effect?.ResourceId is null
                     && SelectedProfileEffect?.ResourceId is not null
-                    && SelectedProfileEffect.DisplayName == binding.Effect?.DisplayName;
-                ProfileResourceStatus = $"Effects: {effect.Status} Layouts: {layout.Status}"
+                    && SelectedProfileEffect.DisplayName == binding?.Effect?.DisplayName;
+                var provider = binding is null ? $"Choose an effect and save to configure {PluginLabel(pluginId)}. " : "";
+                ProfileResourceStatus = $"{provider}Effects: {effect.Status} Layouts: {layout.Status}"
                     + (resolvedByName ? " Resolved by name; save to pin the provider ID." : "");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1064,10 +1074,15 @@ namespace FocusRgb.App.ViewModels
                     return;
                 }
 
+                var binding = replacement.Bindings!.FirstOrDefault();
                 EditingProfile.DisplayName = name;
-                EditingProfile.EffectName = replacement.Bindings![0].Effect!.DisplayName!;
-                EditingProfile.LayoutName = replacement.Bindings[0].Layout?.DisplayName ?? "Current provider layout";
+                EditingProfile.EffectName = binding?.Effect?.DisplayName ?? "";
+                EditingProfile.LayoutName = binding?.Layout?.DisplayName ?? "Current provider layout";
                 ReloadProfileDraft();
+                if (!IsBuiltIn && binding is not null && _draftProvider is not null)
+                {
+                    await RefreshProfileResourcesAsync(cancellationToken);
+                }
                 NotifyStateChanged(nameof(SelectedProfile));
                 ProfileEditorStatus = SavedStatus($"Saved {EditingProfile.DisplayName}.");
             }
@@ -1093,13 +1108,7 @@ namespace FocusRgb.App.ViewModels
                     return;
                 }
 
-                var profile = new ProfileOptionViewModel
-                {
-                    Id = id,
-                    DisplayName = name,
-                    EffectName = created.Bindings![0].Effect!.DisplayName!,
-                    LayoutName = created.Bindings[0].Layout?.DisplayName ?? "Current provider layout"
-                };
+                var profile = CreateProfileOption(created);
                 Profiles.Add(profile);
                 EditingProfile = profile;
                 MappingEditor.NewProfile = profile;
@@ -1166,6 +1175,12 @@ namespace FocusRgb.App.ViewModels
         public void CancelProfile()
         {
             ReloadProfileDraft();
+            if (!IsBuiltIn && EditingProfile is not null)
+            {
+                var binding = TemplateFor(EditingProfile.Id).Bindings!.FirstOrDefault();
+                SelectProviderResources(binding?.Effect, binding?.Layout);
+                IsProfileDirty = false;
+            }
             ProfilePreviewRevision++;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProfilePreviewRevision)));
             ProfileEditorStatus = "Profile draft restored to the last saved values.";
@@ -2028,19 +2043,19 @@ namespace FocusRgb.App.ViewModels
         }
 
         private static IEnumerable<ProfileOptionViewModel> CreateProfileOptions(
-            IEnumerable<ProfileSettings> profiles) => profiles.Select(profile =>
+            IEnumerable<ProfileSettings> profiles) => profiles.Select(CreateProfileOption);
+
+        private static ProfileOptionViewModel CreateProfileOption(ProfileSettings profile)
+        {
+            var binding = profile.Bindings!.FirstOrDefault();
+            return new ProfileOptionViewModel
             {
-                var binding = profile.Bindings!.FirstOrDefault();
-                return new ProfileOptionViewModel
-                {
-                    Id = profile.Id!,
-                    DisplayName = profile.DisplayName!,
-                    EffectName = binding?.Effect?.DisplayName ?? "No effect",
-                    LayoutName = binding is null
-                        ? "No layout"
-                        : binding.Layout?.DisplayName ?? "Current provider layout"
-                };
-            });
+                Id = profile.Id!,
+                DisplayName = profile.DisplayName!,
+                EffectName = binding?.Effect?.DisplayName ?? "",
+                LayoutName = binding?.Layout?.DisplayName ?? "Current provider layout"
+            };
+        }
 
         private void ReplaceExecutables(ApplicationGroupViewModel group)
         {
@@ -2111,6 +2126,7 @@ namespace FocusRgb.App.ViewModels
         private void LoadSavedProviderResources(ProfileOptionViewModel? profile)
         {
             Interlocked.Increment(ref _profileResourceRevision);
+            _draftProvider = null;
             ProfileEffectOptions.Clear();
             ProfileLayoutOptions.Clear();
             SelectedProfileEffect = null;
@@ -2128,7 +2144,12 @@ namespace FocusRgb.App.ViewModels
                 ProfileResourceStatus = "Built-in effects use the LEDs assigned to the selected layout.";
                 return;
             }
-            var binding = saved.Bindings![0];
+            var binding = saved.Bindings!.FirstOrDefault();
+            if (binding is null)
+            {
+                ProfileResourceStatus = "External provider unconfigured. Enable a provider, choose an effect and save.";
+                return;
+            }
             ReplaceResourceOptions(ProfileEffectOptions, [], binding.Effect, retainCurrent: false);
             ReplaceResourceOptions(ProfileLayoutOptions, [], binding.Layout, retainCurrent: true);
             SelectProviderResources(binding.Effect, binding.Layout);
@@ -2207,9 +2228,9 @@ namespace FocusRgb.App.ViewModels
                 : MatchSaved(ProfileLayoutOptions, layout);
         }
 
-        private static ResourceReference DraftResource(
+        private static ResourceReference? DraftResource(
             ProviderResourceOptionViewModel? selected,
-            string displayName) => new()
+            string displayName) => string.IsNullOrEmpty(displayName) ? null : new()
             {
                 ResourceId = selected?.DisplayName == displayName ? selected.ResourceId : null,
                 DisplayName = displayName
@@ -2253,7 +2274,13 @@ namespace FocusRgb.App.ViewModels
                     }
                 };
             }
-            var binding = template.Bindings![0];
+            var binding = template.Bindings!.FirstOrDefault() ?? new BindingSettings
+            {
+                Id = "main",
+                Plugin = _draftProvider,
+                RenderingAuthority = "provider",
+                DeviceScope = new() { Kind = "provider-managed" }
+            };
             var savedFallback = template.Fallback!.FirstOrDefault();
             var effectName = ProfileEffect.Trim();
             var layoutName = ProfileLayout.Trim();
@@ -2284,7 +2311,7 @@ namespace FocusRgb.App.ViewModels
                 Id = id,
                 DisplayName = name,
                 BuiltIn = template.BuiltIn,
-                Bindings =
+                Bindings = template.Bindings!.Count == 0 && effectName.Length == 0 ? [] :
                 [
                     new BindingSettings
                     {
@@ -2558,11 +2585,12 @@ namespace FocusRgb.App.ViewModels
                     && SelectedProfileLayout?.ResourceId == choice.LayoutId
                     && string.Equals(SelectedMonitor?.ResourceId, choice.ScreenAmbience?.MonitorId ?? "", StringComparison.OrdinalIgnoreCase);
             }
-            var savedEffect = saved.Bindings![0].Effect!;
-            var savedLayoutResource = saved.Bindings[0].Layout;
-            var savedLayout = saved.Bindings![0].Layout?.DisplayName ?? "Current provider layout";
+            var binding = saved.Bindings!.FirstOrDefault();
+            var savedEffect = binding?.Effect;
+            var savedLayoutResource = binding?.Layout;
+            var savedLayout = binding?.Layout?.DisplayName ?? "Current provider layout";
             return ProfileName == EditingProfile.DisplayName
-                && ProfileEffect == savedEffect.DisplayName
+                && ProfileEffect == (savedEffect?.DisplayName ?? "")
                 && ResourceMatchesSaved(SelectedProfileEffect, savedEffect)
                 && ProfileLayout == savedLayout
                 && ResourceMatchesSaved(SelectedProfileLayout, savedLayoutResource)

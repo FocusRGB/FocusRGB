@@ -409,6 +409,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task TargetedProfileAndGroupEdits_UseApplySettingsAndReadableDiffs()
         {
+            await TestSupport.ExternalSettings.SeedAsync(new LocalStateStore(_directory), TestContext.Current.CancellationToken);
             var (state, commands) = await CreateAsync();
             McpApprovalRequest? approval = null;
             commands.ApprovalRequested += (_, request) => approval = request;

@@ -204,6 +204,7 @@ namespace FocusRgb.App.Tests
         public async Task ReadTools_QueryApplicationOwnedStateAcrossEveryTool()
         {
             var stateStore = new LocalStateStore(_directory);
+            await TestSupport.ExternalSettings.SeedAsync(stateStore, TestContext.Current.CancellationToken);
             var startup = await stateStore.InitializeAsync(
                 new DateTimeOffset(2026, 10, 22, 12, 0, 0, TimeSpan.Zero),
                 TestContext.Current.CancellationToken);

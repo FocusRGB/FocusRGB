@@ -660,7 +660,7 @@ namespace FocusRgb.App.Tests
             var gateway = new PluginRuntimeGateway([]);
             gateway.Attach([PluginRuntimeEntry.Ok("fake-output", client, started.Handshake!)]);
             using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault());
-            var root = JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            var root = JsonNode.Parse(SettingsJson.Serialize(TestSupport.ExternalSettings.Create()))!;
             root["profiles"]![0]!["bindings"]![0]!["plugin"] = "fake-output";
             var settings = SettingsJson.Load(root.ToJsonString()).Settings!;
 

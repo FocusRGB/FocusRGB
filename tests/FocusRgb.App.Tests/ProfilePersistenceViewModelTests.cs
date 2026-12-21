@@ -53,6 +53,13 @@ namespace FocusRgb.App.Tests
             Assert.Equal("SECOND", model.SelectedMonitor.ResourceId);
             Assert.False(model.IsProfileDirty);
 
+            model.LightingSource = model.LightingSources[0];
+            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            Assert.Null(model.SelectedProfileEffect);
+            Assert.Contains("unconfigured", model.ProfileResourceStatus);
+            await model.SaveProfileAsync(token);
+            model.LightingSource = model.LightingSources[1];
+            Assert.True(await model.SaveApplicationSettingsAsync(token));
             var reopened = await CreateAsync();
             Assert.True(reopened.IsScreenAmbience);
             Assert.Equal("second", reopened.SelectedMonitor!.ResourceId);
@@ -79,6 +86,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task SaveProfileAsync_RestoresEditedProfileAfterRestart()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
             viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
             viewModel.ProfileName = "Cinema";
@@ -126,6 +134,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task SaveProfileAsAsync_IgnoresOverlappingSave()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
             viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
             viewModel.ProfileName = "Cinema Copy";
@@ -141,6 +150,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task CancelProfile_RestoresDraftWithoutSavingOrPreviewingWhenDisabled()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
             viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "music");
             var original = viewModel.ProfileEffect;
@@ -158,6 +168,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task LivePreview_UpdatesOnlyPreviewRevisionUntilSave()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
             viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "music");
             viewModel.ProfileLivePreview = true;
@@ -175,6 +186,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task RefreshProfileResourcesAsync_SavesExactCatalogIdAndKeepsUnsupportedLayout()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var store = Store();
             var startup = await store.InitializeAsync(Start, TestContext.Current.CancellationToken);
             Assert.True(startup.IsSuccess, startup.Error?.Message);
@@ -204,6 +216,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task RefreshProfileResourcesAsync_DoesNotOverwriteSelectionMadeDuringRefresh()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var store = Store();
             var startup = await store.InitializeAsync(Start, TestContext.Current.CancellationToken);
             Assert.True(startup.IsSuccess, startup.Error?.Message);
@@ -226,6 +239,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task RefreshProfileResourcesAsync_ReportsCatalogFailureWithoutThrowing()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var store = Store();
             var startup = await store.InitializeAsync(Start, TestContext.Current.CancellationToken);
             Assert.True(startup.IsSuccess, startup.Error?.Message);
@@ -240,6 +254,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task CreatePersistent_ShowsSavedResourcesAsUnavailableWhenPluginIsAbsent()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var store = Store();
             var startup = await store.InitializeAsync(Start, TestContext.Current.CancellationToken);
             Assert.True(startup.IsSuccess, startup.Error?.Message);
@@ -254,6 +269,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task SaveProfileAsync_RejectsFallbackCycleWithConfigurationPath()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
             viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "programming");
             viewModel.ProfileFallbackKind = "profile";
@@ -272,6 +288,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task RemoveProfileAsync_RejectsMappedAndFallbackReferencedProfiles()
         {
+            await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
             viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "programming");
             await viewModel.RemoveProfileAsync(TestContext.Current.CancellationToken);

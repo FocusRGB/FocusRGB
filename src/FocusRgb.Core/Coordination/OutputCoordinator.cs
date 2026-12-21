@@ -382,7 +382,7 @@ namespace FocusRgb.Core.Coordination
             return fallbackStatus ?? Status(state, reason, desiredId, "fallback", desiredAttempt, skipped,
                 [new PendingBinding
                 {
-                    BindingId = desired.Bindings![0].Id!,
+                    BindingId = desiredAttempt.BindingResult.BindingId,
                     ReasonCode = desiredAttempt.ReasonCode!,
                     Message = desiredAttempt.Message!
                 }]);
@@ -471,7 +471,7 @@ namespace FocusRgb.Core.Coordination
             }
             if (!available)
             {
-                pending.Add(new() { BindingId = profile.Bindings![0].Id!, ReasonCode = "resource-not-found", Message = detail });
+                pending.Add(new() { BindingId = profile.Bindings!.FirstOrDefault()?.Id ?? "built-in", ReasonCode = "resource-not-found", Message = detail });
             }
             return new()
             {
@@ -491,10 +491,14 @@ namespace FocusRgb.Core.Coordination
             Dictionary<string, (string ReasonCode, string Message)> failedPlugins,
             CancellationToken cancellationToken)
         {
-            var binding = profile.Bindings![0];
+            var binding = profile.Bindings!.FirstOrDefault();
+            if (binding is null)
+            {
+                return ProfileAttempt.Fail(profile.Id!, null, "resource-not-found", "No external provider configured.");
+            }
             if (binding.RenderingAuthority == "application")
             {
-                return await ApplyNativeAsync(profile, profile.Bindings, cancellationToken).ConfigureAwait(false);
+                return await ApplyNativeAsync(profile, profile.Bindings!, cancellationToken).ConfigureAwait(false);
             }
             if (_unavailablePlugins.TryGetValue(binding.Plugin!, out var unavailable))
                 return ProfileAttempt.Fail(
@@ -869,7 +873,7 @@ namespace FocusRgb.Core.Coordination
 
             public static ProfileAttempt Fail(
                 string profileId,
-                BindingSettings binding,
+                BindingSettings? binding,
                 string code,
                 string message,
                 string outcome = "unavailable") => new()
@@ -877,8 +881,8 @@ namespace FocusRgb.Core.Coordination
                     ProfileId = profileId,
                     BindingResult = new BindingRuntimeResult
                     {
-                        BindingId = binding.Id!,
-                        PluginId = binding.Plugin!,
+                        BindingId = binding?.Id ?? "external",
+                        PluginId = binding?.Plugin ?? "",
                         Outcome = outcome,
                         ReasonCode = code,
                         Message = message
