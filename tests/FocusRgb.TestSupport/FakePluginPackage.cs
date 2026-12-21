@@ -22,6 +22,18 @@ namespace FocusRgb.TestSupport
             License = "MIT"
         };
 
+        public static PluginManifest Driver(string entryPoint = "plugin.dll", List<DriverModel>? devices = null)
+        {
+            var template = Manifest(entryPoint);
+            return new PluginManifest
+            {
+                Id = template.Id, Version = template.Version, EntryPoint = entryPoint,
+                ContractVersion = template.ContractVersion, SchemaVersion = template.SchemaVersion,
+                OperatingSystems = template.OperatingSystems, Architectures = template.Architectures,
+                Resources = [], License = template.License, Roles = ["driver"], Devices = devices ?? []
+            };
+        }
+
         public static async Task CreateAsync(
             string packagesDirectory,
             CancellationToken cancellationToken = default)

@@ -30,6 +30,10 @@ def fixture():
         method, params = request["method"], request["params"]
         response = {"jsonrpc": "2.0", "id": request["id"]}
         if method == "initialize":
+            if len(sys.argv) > 2:
+                assert params["selectedDeviceIds"] == sys.argv[2:]
+            else:
+                assert "selectedDeviceIds" not in params
             assert params["contractVersion"] == version
             response["result"] = {"pluginId": "driver-test", "pluginVersion": "1.0.0", "contractVersion": version,
                                   "capabilities": [{"id": name, "support": "supported"} for name in
@@ -82,6 +86,12 @@ class DriverTests(unittest.TestCase):
     def test_driver_round_trip_at_led_limit(self):
         for version in ("1.5", "1.6", "1.7", "1.8"):
             probe.run("driver-test", 5, [sys.executable, __file__, version], version)
+
+    def test_selected_models(self):
+        probe.run("driver-test", 5, [sys.executable, __file__, "1.8", "desk"], selected=["desk"])
+        for ids in ([], ["desk", "desk"], ["bad id"]):
+            with self.assertRaises(probe.ProtocolError):
+                probe.run("driver-test", 5, [], selected=ids)
 
     def test_preview_version_and_order(self):
         messages = []
