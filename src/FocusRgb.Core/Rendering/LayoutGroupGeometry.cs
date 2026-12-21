@@ -75,6 +75,9 @@ namespace FocusRgb.Core.Rendering
                 {
                     Placement = new(0, 0) { SamplePath = s.Placement!.SamplePath }
                 }])).ToArray();
+                var placement = strips[0].Placement!;
+                Width = 1 + size * (strips.Length == 1 ? local[0].Width * placement.ScaleX : Footprint.Width);
+                Height = 1 + size * (strips.Length == 1 ? local[0].Height * placement.ScaleY : Footprint.Height);
                 _x = local.Select(b => b.Width > 0).ToArray();
                 _y = local.Select(b => b.Height > 0).ToArray();
                 // Linear strips historically use ScaleY = 1 on the default grid.
@@ -86,6 +89,8 @@ namespace FocusRgb.Core.Rendering
 
             public bool IsOriginal(Strip[] strips) => ReferenceEquals(strips, _strips);
 
+            public double Width { get; }
+            public double Height { get; }
             public double[] X { get; }
             public double[] Y { get; }
 
@@ -101,6 +106,34 @@ namespace FocusRgb.Core.Rendering
                 return _strips.Select((s, i) => horizontal
                     ? s.Placement!.ScaleX / _natural[i] : s.Placement!.ScaleY / _naturalY[i])
                     .Where((_, i) => axes[i]).ToArray();
+            }
+
+            public double StepFactor(bool horizontal, int direction, bool locked)
+            {
+                // Scale the distance between outer LED centers, excluding the fixed cell width.
+                var span = (horizontal ? Width : Height) - 1;
+                if (span <= 0) { return 1; }
+                var target = direction > 0 ? Math.Floor(span + 1e-9) + 1 : Math.Ceiling(span - 1e-9) - 1;
+                var factor = target / span;
+                if (locked || _strips.Length == 1 || _strips.All(s => s.Placement!.Rotation == 0)) { return factor; }
+
+                // Rotated members can contribute a fixed extent on the unlocked axis.
+                // Use the measured slope again if a different LED becomes the outermost.
+                var previous = 1d;
+                var extent = horizontal ? Footprint.Width : Footprint.Height;
+                var goal = extent * factor;
+                for (var i = 0; i < 8; i++)
+                {
+                    var bounds = Measure(horizontal ? Scale(factor, 1, false) : Scale(1, factor, false));
+                    var actual = horizontal ? bounds.Width : bounds.Height;
+                    if (Math.Abs(actual - goal) < 1e-12 || Math.Abs(actual - extent) < 1e-12) { break; }
+                    var next = factor + (goal - actual) * (factor - previous) / (actual - extent);
+                    if ((next - 1) * direction <= 0) { return 1; }
+                    previous = factor;
+                    extent = actual;
+                    factor = next;
+                }
+                return factor;
             }
 
             private static double Limit(double factor, double[] ratios) => ratios.Length == 0 ? 1 :

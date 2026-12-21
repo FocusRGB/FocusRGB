@@ -202,15 +202,9 @@ namespace FocusRgb.App.ViewModels
 
         public bool CanScaleX => Spacing?.X.Length > 0;
         public bool CanScaleY => Spacing?.Y.Length > 0;
-        public string ScaleX => Percentage(Spacing?.X);
-        public string ScaleY => Percentage(Spacing?.Y);
+        public string ScaleX => Spacing is { } spacing ? $"{spacing.Width:0.##}" : "-";
+        public string ScaleY => Spacing is { } spacing ? $"{spacing.Height:0.##}" : "-";
         public bool AspectLocked { get; private set; } = true;
-
-        private static string Percentage(double[]? ratios)
-        {
-            if (ratios is not { Length: > 0 }) { return "-"; }
-            return ratios.Max() - ratios.Min() > 1e-8 ? "Mixed" : $"{ratios[0] * 100:0.##}%";
-        }
 
         public void ToggleAspect()
         {
@@ -226,17 +220,16 @@ namespace FocusRgb.App.ViewModels
             Notify();
         }
 
-        public void IncreaseX() => Step(true, 0.1);
-        public void DecreaseX() => Step(true, -0.1);
-        public void IncreaseY() => Step(false, 0.1);
-        public void DecreaseY() => Step(false, -0.1);
+        public void IncreaseX() => Step(true, 1);
+        public void DecreaseX() => Step(true, -1);
+        public void IncreaseY() => Step(false, 1);
+        public void DecreaseY() => Step(false, -1);
 
-        private void Step(bool horizontal, double delta)
+        private void Step(bool horizontal, int direction)
         {
-            if (Spacing is not { } spacing) { return; }
-            var ratios = horizontal ? spacing.X : spacing.Y;
-            if (ratios.Length == 0) { return; }
-            var factor = 1 + delta / ratios[0];
+            if (Spacing is not { } spacing || !(horizontal ? CanScaleX : CanScaleY)) { return; }
+            var factor = spacing.StepFactor(horizontal, direction, AspectLocked);
+            if (factor == 1) { return; }
             ApplyScale(spacing, horizontal || AspectLocked ? factor : 1, !horizontal || AspectLocked ? factor : 1);
         }
 

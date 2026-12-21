@@ -11,46 +11,79 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void Scale_TracksAxesAndLock_WhenResizingAndFitting()
         {
-            var panel = new Strip("panel", "z", [new("a", new(0, 0)), new("b", new(1, 1))],
-                new(0.5, 0.5, 0, 1d / 64, 1d / 64));
+            var leds = Enumerable.Range(0, 25 * 9).Select(i => new Led($"{i}", new(i % 25, i / 25))).ToArray();
+            var panel = new Strip("panel", "z", leds, new(0.25, 0.25, 0, 1d / 64, 1d / 64));
             var editor = new LayoutEditorViewModel(new(1, [new("id", "layout", [panel])]), BuiltInSelection.Default, null, _ => { });
             Assert.True(editor.AspectLocked);
-            editor.IncreaseY();
-            Assert.Equal("110%", editor.ScaleX);
-            editor.ToggleAspect();
+            Assert.Equal(("25", "9"), (editor.ScaleX, editor.ScaleY));
             editor.IncreaseX();
-            Assert.Equal("110%", editor.ScaleY);
-            editor.ToggleAspect();
-            Assert.Equal("110%", editor.ScaleX);
-            Assert.Equal("110%", editor.ScaleY);
-            editor.ToggleAspect();
-            editor.IncreaseY();
-            editor.ToggleAspect();
-            Assert.Equal("110%", editor.ScaleY);
-            editor.IncreaseX();
-            Assert.Equal("120%", editor.ScaleY);
+            Assert.Equal(("26", $"{9 + 1d / 3:0.##}"), (editor.ScaleX, editor.ScaleY));
             editor.DecreaseY();
-            Assert.Equal("110%", editor.ScaleX);
-            editor.DecreaseX();
-            Assert.Equal("100%", editor.ScaleY);
-            editor.IncreaseY();
+            Assert.Equal(("25", "9"), (editor.ScaleX, editor.ScaleY));
             editor.IncreaseX();
+            editor.IncreaseY();
+            Assert.Equal(("28", "10"), (editor.ScaleX, editor.ScaleY));
+            editor.ToggleAspect();
+            editor.IncreaseX();
+            Assert.Equal(("29", "10"), (editor.ScaleX, editor.ScaleY));
+            editor.ToggleAspect();
+            Assert.Equal(("28", "10"), (editor.ScaleX, editor.ScaleY));
+            editor.ToggleAspect();
+            editor.IncreaseY();
+            editor.ToggleAspect();
+            Assert.Equal(("28", "10"), (editor.ScaleX, editor.ScaleY));
             editor.GrowCanvas();
-            Assert.Equal("120%", editor.ScaleX);
+            Assert.Equal(("28", "10"), (editor.ScaleX, editor.ScaleY));
             editor.ShrinkCanvas();
+            Assert.Equal(("28", "10"), (editor.ScaleX, editor.ScaleY));
             editor.FitCanvas();
-            Assert.Equal("120%", editor.ScaleY);
-            Assert.Equal(1.2, LayoutGroupGeometry.Measure(editor.Draft.Strips).Width * editor.GridSize, 10);
+            Assert.Equal(("28", "10"), (editor.ScaleX, editor.ScaleY));
             editor.ResetSelected();
-            Assert.Equal("100%", editor.ScaleX);
-            Assert.Equal("100%", editor.ScaleY);
+            Assert.Equal(("25", "9"), (editor.ScaleX, editor.ScaleY));
+        }
+
+        [Fact]
+        public void Scale_SnapsToAdjacentCells_WhenStripHasFractionalSpacing()
+        {
+            var strip = new Strip("a", "z", Enumerable.Range(0, 30).Select(i => new Led($"{i}")).ToArray(),
+                new(0.25, 0.5, ScaleX: 29.25 / 64));
+            var editor = new LayoutEditorViewModel(new(1, [new("id", "layout", [strip])]), BuiltInSelection.Default, null, _ => { });
+            Assert.Equal(($"{30.25:0.##}", "1"), (editor.ScaleX, editor.ScaleY));
+            editor.IncreaseX();
+            Assert.Equal("31", editor.ScaleX);
+            editor.DecreaseX();
+            editor.DecreaseX();
+            Assert.Equal("30", editor.ScaleX);
+            editor.IncreaseX();
+            Assert.Equal("31", editor.ScaleX);
+            var saved = NativeLayoutsJson.Load(NativeLayoutsJson.Serialize(new(1, [editor.Draft])), out var errors);
+            Assert.Empty(errors);
+            var restored = new LayoutEditorViewModel(saved!, BuiltInSelection.Default, null, _ => { });
+            Assert.Equal(("31", "1"), (restored.ScaleX, restored.ScaleY));
+        }
+
+        [Fact]
+        public void Scale_StepsGroupFootprint_WhenRotatedMembersHaveFixedHorizontalExtent()
+        {
+            var a = new Strip("a", "z", [new("0", new(0, 0)), new("1", new(1, 0)), new("2", new(1, 4))],
+                new(0.25, 0.5, 90, 1d / 64, 1d / 64));
+            var b = a with { DeviceId = "b", Placement = a.Placement! with { X = 0.5 } };
+            var editor = new LayoutEditorViewModel(new(1, [new("id", "layout", [a, b])]), BuiltInSelection.Default, null, _ => { });
+            editor.Select(1, toggle: true);
+            editor.GroupSelected();
+            editor.ToggleAspect();
+            Assert.Equal("21", editor.ScaleX);
+            editor.IncreaseX();
+            Assert.Equal("22", editor.ScaleX);
+            editor.DecreaseX();
+            Assert.Equal("21", editor.ScaleX);
         }
 
         [Fact]
         public void Scale_AdjustsProportionallyAndResets_WhenGroupHasMixedSpacing()
         {
-            var a = new Strip("a", "z", [new("0"), new("1")], new(0.3, 0.5, ScaleX: 1d / 64));
-            var b = a with { DeviceId = "b", Placement = new(0.6, 0.6, ScaleX: 2d / 64) };
+            var a = new Strip("a", "z", [new("0"), new("1")], new(0.25, 0.5, ScaleX: 1d / 64));
+            var b = a with { DeviceId = "b", Placement = new(0.5, 0.625, ScaleX: 2d / 64) };
             var point = a with { DeviceId = "point", Leds = [new("0")] };
             var editor = new LayoutEditorViewModel(new(1, [new("id", "layout", [a, b, point])]), BuiltInSelection.Default, null, _ => { });
             editor.Index = 2;
@@ -60,17 +93,16 @@ namespace FocusRgb.App.Tests
             Assert.True(editor.CanScaleX);
             Assert.False(editor.CanScaleY);
             editor.Select(1, toggle: true);
+            Assert.Equal(("-", "-"), (editor.ScaleX, editor.ScaleY));
             editor.GroupSelected();
-            Assert.Equal("Mixed", editor.ScaleX);
-            Assert.Equal("100%", editor.ScaleY);
+            Assert.Equal(("19", "9"), (editor.ScaleX, editor.ScaleY));
             editor.IncreaseX();
-            Assert.Equal("110%", editor.ScaleY);
+            Assert.Equal(("20", $"{9 + 8d / 18:0.##}"), (editor.ScaleX, editor.ScaleY));
             editor.GrowCanvas();
-            Assert.Equal("110%", editor.ScaleY);
+            Assert.Equal("20", editor.ScaleX);
             editor.ShrinkCanvas();
-            Assert.Equal(2.2, editor.Draft.Strips[1].Placement!.ScaleX * 64, 10);
+            Assert.Equal(2d * 19 / 18, editor.Draft.Strips[1].Placement!.ScaleX * 64, 10);
             editor.ResetSelected();
-            Assert.Equal("100%", editor.ScaleX);
             Assert.Equal(1d / 64, editor.Draft.Strips[1].Placement!.ScaleX);
         }
 

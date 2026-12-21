@@ -4,6 +4,16 @@ namespace FocusRgb.Core.Tests
 {
     public sealed class LayoutGroupGeometryTests
     {
+        [Fact]
+        public void Spacing_UsesLocalDimensions_WhenDeviceIsRotated()
+        {
+            var panel = new Strip("panel", "z", [new("a", new(0, 0)), new("b", new(3, 2))],
+                new(0.5, 0.5, 90, 2d / 64, 3.5 / 64));
+            var spacing = new LayoutGroupGeometry.Spacing([panel], 64);
+            Assert.Equal(7, spacing.Width);
+            Assert.Equal(8, spacing.Height);
+        }
+
         [Theory]
         [InlineData(1)]
         [InlineData(2)]

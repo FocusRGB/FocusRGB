@@ -85,6 +85,9 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
+                var labels = window.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).ToArray();
+                Assert.Contains("Width", labels);
+                Assert.Contains("Height", labels);
                 var aspect = window.GetVisualDescendants().OfType<CheckBox>()
                     .Single(box => Equals(box.Content, "Lock aspect ratio"));
                 Assert.True(aspect.IsChecked);
