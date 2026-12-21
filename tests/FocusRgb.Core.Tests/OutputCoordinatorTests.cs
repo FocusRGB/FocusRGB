@@ -585,7 +585,7 @@ namespace FocusRgb.Core.Tests
         private static SettingsDocument Settings(
             params (string Profile, string Plugin, string Scope, string? Device)[] changes)
         {
-            var root = JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            var root = JsonNode.Parse(SettingsJson.Serialize(TestSupport.ExternalSettings.Create()))!;
             foreach (var change in changes)
             {
                 var profile = root["profiles"]!.AsArray().Single(item => item!["id"]!.GetValue<string>() == change.Profile)!;

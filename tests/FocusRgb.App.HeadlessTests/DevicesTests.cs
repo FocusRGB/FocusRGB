@@ -197,7 +197,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Equal("application", binding.RenderingAuthority);
                 Assert.Equal(["strip"], binding.DeviceScope!.DeviceIds);
                 Assert.Equal("starter", binding.Layout!.ResourceId);
-                Assert.Equal("warm-white", binding.Effect!.ResourceId);
+                Assert.Equal("aurora", binding.Effect!.ResourceId);
                 model.LightingSource = model.LightingSources[0];
                 Assert.True(await model.SaveApplicationSettingsAsync(token));
                 Assert.Equal("fallback", coordinator.CurrentStatus!.Effective.Source);

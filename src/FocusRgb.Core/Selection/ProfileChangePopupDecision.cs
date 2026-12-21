@@ -33,7 +33,8 @@ namespace FocusRgb.Core.Selection
             var focusName = snapshot.SelectionReason.Kind == "unmatched-default" ? $"Default ({reason})" : reason;
             var pluginId = snapshot.RuntimeStatus?.Applied?.Bindings
                 .FirstOrDefault(binding => binding.Outcome is "applied" or "unverified")?.PluginId;
-            var outputName = string.Equals(pluginId, "signalrgb", StringComparison.OrdinalIgnoreCase)
+            var outputName = settings.Application?.LightingSource == "built-in" ? "FocusRGB Built-in"
+                : string.Equals(pluginId, "signalrgb", StringComparison.OrdinalIgnoreCase)
                 ? "SignalRGB" : pluginId ?? "None";
             return $"Focus: {focusName}\nOutput: {outputName}";
         }

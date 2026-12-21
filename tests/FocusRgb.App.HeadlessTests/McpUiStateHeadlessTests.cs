@@ -43,7 +43,7 @@ namespace FocusRgb.App.HeadlessTests
                 model.DebuggingMode = true;
                 model.VerboseLogging = !model.VerboseLogging;
                 model.MappingEditor.BeginCreate();
-                model.ProfileEffect += " draft";
+                model.SelectedProfileEffect = model.ProfileEffectOptions[0];
                 var closed = dialog.ShowDialog(window);
                 var state = window.GetDiagnosticUiState(profileToastVisible: true);
                 Assert.Equal("Settings", state.SelectedTab);

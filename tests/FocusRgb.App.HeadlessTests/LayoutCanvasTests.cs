@@ -963,6 +963,7 @@ namespace FocusRgb.App.HeadlessTests
         {
             var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
             var editor = model.LayoutEditor;
+            editor.Effect = editor.Effects[0]; // Keep the frame stable while the click pumps the dispatcher.
             var monitor = editor.Current!;
             var wall = editor.Draft.Strips[1];
             var window = new MainWindow(model);

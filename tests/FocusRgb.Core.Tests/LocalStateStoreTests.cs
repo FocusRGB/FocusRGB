@@ -378,6 +378,9 @@ namespace FocusRgb.Core.Tests
 
             Assert.True(restarted.IsSuccess);
             Assert.Equal("dark", restarted.Snapshot!.Settings.Application!.Theme);
+            Assert.Equal("external", restarted.Snapshot.Settings.Application.LightingSource);
+            Assert.Empty(restarted.Snapshot.Settings.Profiles![0].Bindings!);
+            Assert.Equal("aurora", restarted.Snapshot.Settings.Profiles[0].BuiltIn!.EffectId);
             var recovery = Assert.Single(restarted.Snapshot.Recoveries);
             Assert.Equal(LocalStateStore.SettingsFileName, recovery.FileName);
         }
@@ -580,7 +583,7 @@ namespace FocusRgb.Core.Tests
             Assert.True(firstRun.IsSuccess);
             var nativeBefore = await File.ReadAllTextAsync(PathFor(LocalStateStore.NativeSetupFileName), TestContext.Current.CancellationToken);
             var settingsJson = JsonNode.Parse(SettingsJson.Serialize(firstRun.Snapshot!.Settings))!;
-            settingsJson["profiles"]![0]!["bindings"]![0]!["effect"]!["displayName"] = "Preview effect";
+            settingsJson["profiles"]![0]!["builtIn"]!["effectId"] = "sunset";
             var changedSettings = SettingsJson.Load(settingsJson.ToJsonString()).Settings!;
 
             var settingsSave = await store.SaveSettingsAsync(changedSettings, TestContext.Current.CancellationToken);

@@ -47,7 +47,10 @@ is stored in `state.json`.
 
 ## Offline rendering
 
-In settings v8, `application.lightingSource` defaults to `external`. Choosing `built-in` keeps
+Fresh installs use `built-in` on the empty `starter` layout. Assign LEDs to see output.
+Default and Programming use Aurora, Movie uses Screen Ambience and Music uses Rainbow.
+Existing v1 through v8 files without `application.lightingSource` still load as `external`.
+External profiles without a binding follow their fallback list. Choosing `built-in` keeps
 provider bindings intact. Each profile can store `builtIn.effectId` and `builtIn.layoutId`.
 Omitting `builtIn` selects `warm-white` and `starter`. A missing target layout clears the sink.
 
@@ -141,7 +144,7 @@ service, and the future local MCP adapter can call the same boundary without des
    user settings (or `default-settings.json` for a deliberate first-run seed change).
 2. Choose a plugin ID and rendering authority. Provider bindings need an effect reference;
    an unresolved resource ID is null with a display name. Omit/null layout to retain provider
-   placements. Empty bindings are valid for a profile that produces no output.
+   placements. An empty bindings array requires a valid `builtIn` selection. Otherwise supply one binding.
 3. Add an optional rule targeting that profile with executable names, eligibility, priority,
    and enabled state. Array order is the saved priority tie order.
 4. Validate the whole document. The protected `default` profile cannot be removed or replaced.

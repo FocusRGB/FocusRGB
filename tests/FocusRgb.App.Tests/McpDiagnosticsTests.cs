@@ -204,6 +204,7 @@ namespace FocusRgb.App.Tests
         {
             using var temporary = new TempDirectory(nameof(McpDiagnosticsTests));
             var store = new LocalStateStore(temporary.Path);
+            await TestSupport.ExternalSettings.SeedAsync(store, TestContext.Current.CancellationToken);
             var startup = await store.InitializeAsync(DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
             var document = JsonNode.Parse(SettingsJson.Serialize(startup.Snapshot!.Settings))!;
             foreach (var profile in document["profiles"]!.AsArray())

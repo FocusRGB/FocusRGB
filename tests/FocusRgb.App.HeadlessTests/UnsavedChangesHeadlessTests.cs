@@ -56,7 +56,7 @@ namespace FocusRgb.App.HeadlessTests
         [InlineData(true)]
         public async Task RealDialog_EnterKeepsDraftAndBlocksActionWhenSaveFails(bool close)
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(TestSupport.ExternalSettings.Create());
             var window = new MainWindow(model);
             window.Show();
             try
@@ -232,7 +232,7 @@ namespace FocusRgb.App.HeadlessTests
         [InlineData(true)]
         public void SaveFailure_BlocksTabSwitchOrCloseAndKeepsDraft(bool close)
         {
-            var model = MainWindowViewModel.CreatePreview();
+            var model = MainWindowViewModel.CreatePreview(TestSupport.ExternalSettings.Create());
             var window = new MainWindow(model);
             window.Show();
             try

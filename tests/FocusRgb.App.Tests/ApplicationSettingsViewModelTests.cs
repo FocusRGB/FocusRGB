@@ -19,7 +19,7 @@ namespace FocusRgb.App.Tests
             var (viewModel, store) = await CreateAsync();
             var statePath = Path.Combine(_directory, LocalStateStore.StateFileName);
             var stateBefore = await File.ReadAllTextAsync(statePath, TestContext.Current.CancellationToken);
-            var effectBefore = viewModel.Profiles.Single(profile => profile.Id == "default").EffectName;
+            var effectBefore = viewModel.SelectedProfileEffect!.ResourceId;
             viewModel.CloseButtonBehavior = "Exit application";
             viewModel.StartMinimized = true;
             viewModel.ApplicationTheme = "Dark";
@@ -49,7 +49,7 @@ namespace FocusRgb.App.Tests
             Assert.Equal("fast", restarted.Snapshot.Settings.Application.SwitchingSpeed);
             Assert.Equal(stateBefore, await File.ReadAllTextAsync(statePath, TestContext.Current.CancellationToken));
             Assert.Equal(effectBefore, restarted.Snapshot.Settings.Profiles!
-                .Single(profile => profile.Id == "default").Bindings![0].Effect!.DisplayName);
+                .Single(profile => profile.Id == "default").BuiltIn!.EffectId);
         }
 
         [Fact]

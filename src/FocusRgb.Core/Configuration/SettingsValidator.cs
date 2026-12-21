@@ -155,9 +155,10 @@ namespace FocusRgb.Core.Configuration
                     {
                         Error(path + ".id", "duplicate profile ID '" + profile.Id + "'");
                     }
-                    if (profile.Bindings is not { Count: 1 })
+                    if (profile.Bindings is null || profile.Bindings.Count > 1
+                        || (profile.Bindings.Count == 0 && profile.BuiltIn is null))
                     {
-                        Error(path + ".bindings", "must contain exactly one effect and layout binding");
+                        Error(path + ".bindings", "must contain one binding or be empty with a built-in selection");
                     }
                     else
                     {

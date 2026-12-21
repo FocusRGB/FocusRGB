@@ -53,7 +53,7 @@ namespace FocusRgb.App.Tests
         [Fact]
         public void CreatePreview_RejectsProfileWithoutItsEffectAndLayoutBinding()
         {
-            var settings = SettingsJson.LoadDefaults().Settings!;
+            var settings = TestSupport.ExternalSettings.Create();
             settings.Profiles!.Single(profile => profile.Id == "programming").Bindings!.Clear();
 
             Assert.Throws<ArgumentException>(() => MainWindowViewModel.CreatePreview(settings));

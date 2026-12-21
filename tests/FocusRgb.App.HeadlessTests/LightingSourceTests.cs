@@ -16,7 +16,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void LightingSource_TracksSelectedProviderWithoutChangingDraft_WhenProfileChanges()
         {
-            var settings = SettingsJson.LoadDefaults().Settings!;
+            var settings = TestSupport.ExternalSettings.Create();
             var profile = settings.Profiles![1];
             profile.Bindings![0] = new BindingSettings
             {
@@ -55,6 +55,7 @@ namespace FocusRgb.App.HeadlessTests
             using var temp = new TempDirectory(nameof(LightingSourceTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
+            await ExternalSettings.SeedAsync(store, token);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var gateway = new Gateway();
             var sink = new InMemoryFrameSink();
@@ -83,6 +84,7 @@ namespace FocusRgb.App.HeadlessTests
             using var temp = new TempDirectory(nameof(LightingSourceTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
+            await ExternalSettings.SeedAsync(store, token);
             Assert.True((await store.SaveLayoutsAsync(LegacyLayouts.Create(), token)).IsSuccess);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var gateway = new Gateway();
@@ -109,11 +111,57 @@ namespace FocusRgb.App.HeadlessTests
             Assert.Equal(["apply", "release", "deactivate"], gateway.Calls);
         }
 
+        [AvaloniaFact]
+        public async Task LightingSource_RestoresSavedScenesImmediately_WhenExternalIsConfiguredAfterFirstRun()
+        {
+            using var temp = new TempDirectory(nameof(LightingSourceTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var settings = SettingsJson.LoadDefaults().Settings!;
+            settings.Plugins!.Enabled!.AddRange(["discovery", "test-output"]);
+            Assert.True((await store.SaveSettingsAsync(settings, token)).IsSuccess);
+            var layout = LegacyLayouts.Create().Layouts[0];
+            Assert.True((await store.SaveLayoutsAsync(new(1, [layout,
+                layout with { Id = "desk", Name = "Desk", Strips = [layout.Strips[2]] }]), token)).IsSuccess);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var gateway = new Gateway();
+            var sink = new InMemoryFrameSink();
+            using var coordinator = new OutputCoordinator(gateway, startup.NativeSetup, startup.NativeLayouts, sink);
+            var model = MainWindowViewModel.CreatePersistent(startup, store, outputCoordinator: coordinator, pluginGateway: gateway);
+            model.SelectedProfileLayout = model.ProfileLayoutOptions.Single(item => item.ResourceId == "desk");
+            await model.SaveProfileAsync(token);
+            model.LightingSource = model.LightingSources[0];
+            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            Assert.Null(model.SelectedProfileEffect);
+            Assert.False(model.IsProfileDirty);
+            Assert.Equal("fallback", coordinator.CurrentStatus!.Effective.Source);
+            Assert.Equal("native-output-unavailable", Assert.Single(coordinator.CurrentStatus.Pending).ReasonCode);
+            Assert.Empty(gateway.Calls);
+            model.SelectedProfileEffect = Assert.Single(model.ProfileEffectOptions);
+            model.CancelProfile();
+            Assert.Null(model.SelectedProfileEffect);
+            model.SelectedProfileEffect = Assert.Single(model.ProfileEffectOptions);
+            Assert.Empty(gateway.Calls);
+            await model.SaveProfileAsync(token);
+            Assert.Contains("apply", gateway.Calls);
+            model.EditingProfile = model.Profiles.Single(item => item.Id == "movie");
+            Assert.Null(model.SelectedProfileEffect);
+            model.LightingSource = model.LightingSources[1];
+            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            Assert.True(model.IsScreenAmbience);
+            Assert.Equal(16, sink.Latest!.Samples.Length);
+            var saved = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!.Settings;
+            Assert.Equal(new BuiltInSelection("aurora", "desk"), saved.Profiles![0].BuiltIn);
+            Assert.Equal("test-output", Assert.Single(saved.Profiles[0].Bindings!).Plugin);
+            Assert.Empty(saved.Profiles[2].Bindings!);
+            Assert.Equal("screen-ambience", saved.Profiles[2].BuiltIn!.EffectId);
+        }
+
         private sealed class Gateway : IPluginOutputGateway
         {
             public List<string> Calls { get; } = [];
 
-            public IReadOnlyList<PluginCapability> GetCapabilities(string pluginId) =>
+            public IReadOnlyList<PluginCapability> GetCapabilities(string pluginId) => pluginId == "discovery" ? [] :
             [
                 new() { Id = "provider.effect.catalog", Support = "supported" },
                 new() { Id = "provider.effect.select", Support = "supported" }
@@ -154,6 +202,7 @@ namespace FocusRgb.App.HeadlessTests
             using var temp = new TempDirectory(nameof(LightingSourceTests));
             var token = TestContext.Current.CancellationToken;
             var store = new LocalStateStore(temp.Path);
+            await ExternalSettings.SeedAsync(store, token);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var original = JsonSerializer.Serialize(startup.Settings.Profiles!.Select(profile => profile.Bindings));
             var model = MainWindowViewModel.CreatePersistent(startup, store);

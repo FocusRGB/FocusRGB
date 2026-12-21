@@ -41,6 +41,8 @@ namespace FocusRgb.App.Tests
         public async Task Discovery_SelectsFirstGameOnRefreshAndRestart()
         {
             var (viewModel, service) = await CreateAsync();
+            Assert.True(viewModel.IsBuiltIn);
+            Assert.All(service.Current.Settings.Profiles!, profile => Assert.Empty(profile.Bindings!));
             Assert.Null(viewModel.EditingGame);
             await viewModel.RefreshGameCatalogAsync("steam", SupportedCatalog(), TestContext.Current.CancellationToken);
             Assert.Same(viewModel.Games[0], viewModel.EditingGame);
