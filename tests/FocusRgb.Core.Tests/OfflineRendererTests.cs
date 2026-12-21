@@ -6,6 +6,24 @@ namespace FocusRgb.Core.Tests
     public sealed class OfflineRendererTests
     {
         [Fact]
+        public void Scale_PreservesSamplePositions_WhenRoundTrippedThroughSchemaOne()
+        {
+            var strip = new Strip("panel", "zone", [new("0"), new("1"), new("2")],
+                new(0.5, 0.5, 30, 1d / 64, 1d / 64) { SamplePath = [new(0, 0), new(1, 0), new(1, 1)] });
+            var scaled = new LayoutGroupGeometry.Spacing([strip], 64).Scale(2, 3, false);
+            var json = NativeLayoutsJson.Serialize(new(1, [new("id", "layout", scaled)]));
+            var loaded = NativeLayoutsJson.Load(json, out var errors);
+            Assert.Empty(errors);
+            var saved = loaded!.Layouts[0].Strips[0];
+            Assert.Equal(2d / 64, saved.Placement!.ScaleX);
+            Assert.Equal(3d / 64, saved.Placement.ScaleY);
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.Equal(scaled[0].SamplePosition(i), saved.SamplePosition(i));
+            }
+        }
+
+        [Fact]
         public void Render_MapsPlacedLedsOnly_WhenScreenAmbienceUsesStackedTransformedPaths()
         {
             var strip = new Strip("device", "a", [new("0"), new("1")],
