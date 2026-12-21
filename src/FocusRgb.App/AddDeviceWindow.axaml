@@ -27,7 +27,7 @@
                   <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding Compatibility}" />
                 </StackPanel>
-                <Button Grid.Column="1" Content="Install" IsEnabled="{Binding CanInstall}"
+                <Button Grid.Column="1" Content="{Binding ActionText}" IsEnabled="{Binding CanInstall}"
                         CommandParameter="{Binding}" Click="Install_OnClick" />
               </Grid>
             </DataTemplate>

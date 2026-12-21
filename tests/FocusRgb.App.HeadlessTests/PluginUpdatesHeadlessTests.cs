@@ -78,8 +78,21 @@ namespace FocusRgb.App.HeadlessTests
                 search.Text = " AMBIENT ";
                 Assert.Single(model.AvailableDrivers);
                 Click(modal, "Install");
+                var picker = Assert.Single(modal.OwnedWindows);
+                var install = picker.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Install"));
+                Assert.False(install.IsEnabled);
+                Click(picker, "Select all");
+                var filter = picker.GetLogicalDescendants().OfType<TextBox>().Single();
+                filter.Text = "Keyboard";
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Click(picker, "Clear");
+                Assert.True(install.IsEnabled);
                 await Confirm(modal, "Install");
-                Assert.Empty(model.AvailableDrivers);
+                Assert.Equal(["desk"], Assert.Single(model.Drivers).Plugin.SelectedDeviceIds!);
+                Click(modal, "Reinstall");
+                await Confirm(modal, "Install");
+                Assert.Equal(["desk"], Assert.Single(model.Drivers).Plugin.SelectedDeviceIds!);
+                Assert.Equal("Reinstall", Assert.Single(model.AvailableDrivers).ActionText);
                 Assert.Empty(model.InstalledPlugins);
                 Assert.Equal("1.0.0", Assert.Single(model.Drivers).Version);
                 modal.Close();
@@ -102,12 +115,42 @@ namespace FocusRgb.App.HeadlessTests
             }
         }
 
+        [AvaloniaFact]
+        public async Task ConfirmInstallAsync_SelectsOnlyModel_WhenInstallingLocalDriverZip()
+        {
+            var window = new MainWindow(MainWindowViewModel.CreatePreview());
+            window.Show();
+            try
+            {
+                var approval = PluginArchiveResult.Ok(new()
+                {
+                    Id = "desk", Version = "1.0.0", Roles = ["driver"],
+                    Devices = [new() { Id = "strip", DisplayName = "Strip" }]
+                }, "hash", "manifest");
+                var choice = window.ConfirmInstallAsync(approval, "Local ZIP", "Resources: none declared",
+                    approval.Sha256, custom: true, collision: false);
+                var dialog = Assert.Single(window.OwnedWindows);
+                var confirm = dialog.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Install"));
+                Assert.True(confirm.IsEnabled);
+                confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True((await choice).Confirmed);
+                Assert.Equal(["strip"], approval.SelectedDeviceIds!);
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
         private sealed class PackageActions(MainWindowViewModel model) : IPluginPackageActions
         {
             public Task<PluginArchiveResult> InspectOfficialPluginAsync(OfficialPluginListing listing,
                 CancellationToken cancellationToken) => Task.FromResult(PluginArchiveResult.Ok(new()
                 {
-                    Id = listing.Id, Version = listing.Version, Roles = ["driver"], Resources = ["network.lan"]
+                    Id = listing.Id, Version = listing.Version, Roles = ["driver"], Resources = ["network.lan"],
+                    Devices = [new() { Id = "desk", DisplayName = "Desk" },
+                        new() { Id = "keys", DisplayName = "Keys", Type = "Keyboard" }]
                 }, "hash", "manifest"));
 
             public Task<PluginManagementResult> DownloadOfficialPluginAsync(OfficialPluginListing listing,
@@ -119,6 +162,7 @@ namespace FocusRgb.App.HeadlessTests
                 model.SetInstalledPlugins([new()
                 {
                     Id = listing.Id, DisplayName = listing.Name, Version = listing.Version, Manifest = approval.Manifest,
+                    SelectedDeviceIds = approval.SelectedDeviceIds,
                     IsOfficial = true, IsEnabled = enable
                 }]);
                 return Task.FromResult(PluginManagementResult.Ok("Installed"));
