@@ -10,6 +10,7 @@ namespace FocusRgb.App.Plugins
     public static class PluginPackage
     {
         public const string ManifestFileName = "focusrgb-plugin.json";
+        internal const string SelectionFile = "focusrgb-selection.json";
         private const string RunnerContractError = "Runner plugins require contract version 1.1 or later.";
 
         public static PluginPackageResult Load(string packagesDirectory, string pluginId)
@@ -53,9 +54,9 @@ namespace FocusRgb.App.Plugins
                 manifest = JsonSerializer.Deserialize<PluginManifest>(
                     File.ReadAllText(manifestPath), PluginJson.Options);
             }
-            catch (JsonException exception)
+            catch (JsonException)
             {
-                return PluginPackageResult.Fail("manifest-invalid", exception.Message);
+                return PluginPackageResult.Fail("manifest-invalid", "The plugin manifest contains invalid JSON or fields.");
             }
             catch (IOException exception)
             {
@@ -76,6 +77,29 @@ namespace FocusRgb.App.Plugins
             if (!SupportsCurrentPlatform(manifest!))
             {
                 return PluginPackageResult.Fail("plugin-incompatible", "The package does not support this platform.");
+            }
+
+            string[]? selection = null;
+            if (manifest!.Devices is not null)
+            {
+                try
+                {
+                    using var stream = File.OpenRead(Path.Combine(packageDirectory, SelectionFile));
+                    var ids = stream.Length <= 65536 ? JsonSerializer.Deserialize<string[]>(stream) : null;
+                    if (!ValidSelection(manifest, ids)) { throw new InvalidDataException(); }
+                    foreach (var model in manifest.Devices)
+                    {
+                        if (ids!.Contains(model.Id) && model.Files?.Any(file => !File.Exists(Path.Combine(packageDirectory, file))) == true)
+                        {
+                            throw new InvalidDataException();
+                        }
+                    }
+                    selection = ids;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+                {
+                    return PluginPackageResult.Fail("selection-invalid", "Device selection is missing or invalid. Reinstall the driver.");
+                }
             }
 
             string entryPoint;
@@ -102,7 +126,7 @@ namespace FocusRgb.App.Plugins
                 return launch is null
                     ? PluginPackageResult.Fail("plugin-absent",
                         $"The {manifest.Runtime} runtime or named FocusRGB runner was not found in the bundled runners directory or PATH.")
-                    : PluginPackageResult.Ok(manifest, launch);
+                    : PluginPackageResult.Ok(manifest, launch with { SelectedDeviceIds = selection });
             }
             if (entryPoint.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             {
@@ -111,11 +135,12 @@ namespace FocusRgb.App.Plugins
                     ? PluginPackageResult.Fail("plugin-absent", "The dotnet host could not be resolved.")
                     : PluginPackageResult.Ok(manifest, new PluginLaunchSpec
                     {
+                        SelectedDeviceIds = selection,
                         FileName = dotnet,
                         Arguments = [entryPoint]
                     });
             }
-            return PluginPackageResult.Ok(manifest, new PluginLaunchSpec { FileName = entryPoint });
+            return PluginPackageResult.Ok(manifest, new PluginLaunchSpec { FileName = entryPoint, SelectedDeviceIds = selection });
         }
 
         internal static string? ValidateManifest(PluginManifest? manifest, string? expectedId)
@@ -125,13 +150,12 @@ namespace FocusRgb.App.Plugins
                 return "Manifest ID does not match the enabled package ID.";
             if (manifest.Id == GameCatalogJson.ManualLauncher)
                 return $"Plugin ID '{GameCatalogJson.ManualLauncher}' is reserved for manual games.";
-            if (!TryExactVersion(manifest.Version)) return "Plugin version must contain three numeric parts.";
+            if (manifest.Version?.Length > 64 || !TryExactVersion(manifest.Version)
+                || manifest.Version!.Any(character => !char.IsAsciiDigit(character) && character != '.')) return "Plugin version must contain three numeric parts.";
             if (!IsContractCompatible(manifest.ContractVersion, ContractVersion.Major, ContractVersion.Minor))
                 return "Plugin contract version is incompatible.";
             if (manifest.DisplayName is { } name && (manifest.ContractVersion != "1.8"
-                || string.IsNullOrWhiteSpace(name) || name.EnumerateRunes().Count() > 128
-                || name.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is
-                    System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format)))
+                || !ValidLabel(name, 128)))
             {
                 return "Display name requires protocol 1.8 and 1 to 128 visible characters.";
             }
@@ -153,6 +177,37 @@ namespace FocusRgb.App.Plugins
                 return "Architectures must be unique supported values.";
             if (!ValidList(manifest.Roles, ["detector", "discovery", "integration", "output", "effect", "driver"]))
                 return "Roles must be unique supported values.";
+            if (manifest.Devices is { } devices)
+            {
+                if (manifest.ContractVersion != "1.8" || !manifest.Roles!.Contains("driver")
+                    || devices.Count is < 1 or > 512)
+                {
+                    return "Device selection requires a 1.8 driver with 1 to 512 models.";
+                }
+                var ids = new HashSet<string>();
+                var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ManifestFileName, manifest.EntryPoint.Replace('\\', '/'), SelectionFile,
+                    PluginConfigurationStore.SchemaFileName, PluginConfigurationStore.DefaultsFileName,
+                    PluginConfigurationStore.SettingsFileName
+                };
+                foreach (var device in devices)
+                {
+                    if (device is null || !IsId(device.Id) || !ids.Add(device.Id)
+                        || !ValidLabel(device.DisplayName, 128)
+                        || device.Type is not null && !ValidLabel(device.Type, 64))
+                    {
+                        return "Invalid or duplicate driver model.";
+                    }
+                    foreach (var file in device.Files ?? [])
+                    {
+                        if (!PluginPackageInstaller.SafePath(file) || !files.Add(file))
+                        {
+                            return "Device file paths must be safe, exclusive and not shared package files.";
+                        }
+                    }
+                }
+            }
             if (manifest.Resources is null
                 || manifest.Resources.Count != manifest.Resources.Distinct(StringComparer.Ordinal).Count()
                 || manifest.Resources.Any(resource => resource is not ("process.read" or "process.start" or "filesystem.read"
@@ -209,6 +264,17 @@ namespace FocusRgb.App.Plugins
                 && int.TryParse(parts[1], System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out minor);
         }
+
+        internal static bool ValidSelection(PluginManifest manifest, string[]? ids) =>
+            manifest.Devices is null ? ids is null
+                : ids is { Length: > 0 and <= 512 }
+                    && ids.Distinct().Count() == ids.Length
+                    && !ids.Except(manifest.Devices.Select(model => model.Id)).Any();
+
+        private static bool ValidLabel(string? text, int limit) =>
+            !string.IsNullOrWhiteSpace(text) && text.EnumerateRunes().Count() <= limit
+            && !text.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is
+                System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format);
 
         private static bool IsId(string? value) => value is { Length: >= 1 and <= 64 }
             && value[0] is >= 'a' and <= 'z' or >= '0' and <= '9'
@@ -294,8 +360,9 @@ namespace FocusRgb.App.Plugins
     }
 
     /// <summary>Contains the executable and arguments resolved from a validated package.</summary>
-    public sealed class PluginLaunchSpec
+    public sealed record PluginLaunchSpec
     {
+        public string[]? SelectedDeviceIds { get; init; }
         public required string FileName { get; init; }
         public IReadOnlyList<string> Arguments { get; init; } = [];
     }

@@ -132,6 +132,26 @@ The result contains exactly one `outcome` and an optional `reason` with string `
 | `still-running` | The external application remains open. The host asks the user to close it in a passive notification with the plugin display name and sanitized optional message. |
 | `unavailable` | The plugin could not perform deactivation. The host records a diagnostic, as for a timeout or RPC error. |
 
+### Driver model selection (1.8)
+
+A 1.8 manifest with the driver role MAY declare 1 to 512 models in `devices`.
+Each requires a unique `id` following the plugin ID rules (64 characters maximum)
+and a nonblank `displayName` (128 characters maximum). Optional `type` is a nonblank
+category of up to 64 characters. Neither label may contain Unicode control or format characters.
+
+Optional `files` lists existing exclusive ZIP files using relative slash-separated paths
+of at most 260 characters. Absolute paths, empty or dot segments, unsafe Windows names,
+duplicate ownership (case insensitive), the manifest, entry point, configuration schema,
+settings and defaults are forbidden. The root path `focusrgb-selection.json` is reserved
+for the host in every package. The host verifies the complete package before staging
+shared files and the selected models' files. Unlisted files are shared.
+
+For such manifests `initialize` parameters MUST include `selectedDeviceIds`, a nonempty
+array of distinct declared model IDs. The driver MUST reject missing or invalid selections
+and limit probing, activation and inventory to selected models. Model IDs identify supported
+models independently of physical device instances. Hosts MUST omit this parameter for all
+other packages. Changing selection requires reinstall and a new session.
+
 ### Read-only device previews (1.7)
 
 Only an `output` plugin on 1.7 or 1.8 may declare `preview.devices` in `initialize`. Support must be

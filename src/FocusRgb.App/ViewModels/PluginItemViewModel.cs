@@ -27,8 +27,10 @@ namespace FocusRgb.App.ViewModels
             ? "Compatible with this system"
             : "Incompatible with this operating system or architecture";
         public InstalledPluginItemViewModel? Installed { get; }
-        public string ActionText => Installed is null ? "Install" : Installed.HasUpdate ? Installed.UpdateText : "Installed";
-        public bool CanInstall => Listing.IsCompatible && (Installed is null || Installed.HasUpdate);
+        public string ActionText => Installed is null ? "Install" : Installed.HasUpdate ? Installed.UpdateText
+            : CanReinstall ? "Reinstall" : "Installed";
+        private bool CanReinstall => Listing.IsDriver && Installed?.Plugin.Version == Version;
+        public bool CanInstall => Listing.IsCompatible && (Installed is null || Installed.HasUpdate || CanReinstall);
         public bool IsCached { get; }
     }
 

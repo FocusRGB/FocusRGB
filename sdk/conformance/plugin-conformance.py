@@ -278,11 +278,17 @@ def probe_preview(session: Session, version: str, support: str) -> None:
     notify("preview/inventory", {"index": 0, "last": True, "data": "W10="})
 
 
-def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.8") -> None:
+def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.8",
+        selected: list[str] | None = None) -> None:
+    if selected is not None and (contract != "1.8" or not 1 <= len(selected) <= 512
+                                 or len(set(selected)) != len(selected)
+                                 or any(not re.fullmatch("[a-z0-9][a-z0-9-]{0,63}", key) for key in selected)):
+        raise ProtocolError("Invalid selectedDeviceIds")
     session = Session(command, timeout)
     try:
         initialized = session.call(1, "initialize", {
             "contractVersion": contract,
+            **({"selectedDeviceIds": selected} if selected else {}),
             "host": {"name": "FocusRGB Conformance", "version": "1.0.0"},
         })
         if require_string(initialized.get("pluginId"), "initialize.pluginId") != plugin_id:
@@ -317,6 +323,8 @@ def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.8
                 raise ProtocolError("initialize.sdk.version must use major.minor.patch")
 
         drivers = DRIVER_CAPABILITIES.intersection(support_by_id)
+        if selected and (not drivers or version != "1.8"):
+            raise ProtocolError("Selection requires a 1.8 driver")
         if drivers and version not in ("1.5", "1.6", "1.7", "1.8"):
             raise ProtocolError("driver capabilities require 1.5 or later")
         enabled = {name for name in drivers if support_by_id[name] != "unsupported"}
@@ -418,6 +426,7 @@ def run(plugin_id: str, timeout: float, command: list[str], contract: str = "1.8
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the FocusRGB plugin protocol 1.8 conformance probe.")
+    parser.add_argument("--device", action="append", help="Selected model ID (repeatable)")
     parser.add_argument("--plugin-id", required=True)
     parser.add_argument("--contract", choices=["1.5", "1.6", "1.7", "1.8"], default="1.8")
     parser.add_argument("--timeout", type=float, default=5)
@@ -427,7 +436,7 @@ def main() -> int:
     if not command:
         parser.error("a plugin command is required after --")
     try:
-        run(arguments.plugin_id, arguments.timeout, command, arguments.contract)
+        run(arguments.plugin_id, arguments.timeout, command, arguments.contract, arguments.device)
     except (OSError, ProtocolError) as exception:
         print(f"Conformance failed: {exception}", file=sys.stderr)
         return 1

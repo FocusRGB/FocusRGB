@@ -351,6 +351,13 @@ static async Task RunFakePluginAsync(
                         await Task.Delay(initializeDelayMilliseconds, cancellationToken);
                     if (driver is not null)
                     {
+                        var expected = ReadStringOption(options, "--selected");
+                        var present = parameters.TryGetProperty("selectedDeviceIds", out var selected);
+                        if (present != (expected is not null) || present && (contractVersion != "1.8"
+                            || !selected.EnumerateArray().Select(item => item.GetString()).SequenceEqual(expected!.Split(','))))
+                        {
+                            throw new InvalidDataException("Unexpected driver selection.");
+                        }
                         if (parameters.GetProperty("contractVersion").GetString() != contractVersion)
                         {
                             await WriteErrorAsync(id, -32602, "Wrong driver contract.", cancellationToken);

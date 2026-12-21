@@ -884,13 +884,13 @@ namespace FocusRgb.App
             string archivePath,
             string pluginId,
             string sha256,
-            bool enable, bool driver,
+            bool enable, bool driver, string[]? selectedDeviceIds = null,
             CancellationToken cancellationToken = default)
         {
             if (_pluginInstaller is null)
                 return PluginManagementResult.Fail("Plugin management is not ready.");
             var staged = await _pluginInstaller.StageAsync(
-                archivePath, pluginId, sha256, driver, cancellationToken);
+                archivePath, pluginId, sha256, driver, selectedDeviceIds, cancellationToken);
             if (!staged.IsSuccess)
                 return PluginManagementResult.Fail(staged.ErrorMessage ?? "The custom package could not be staged.");
             try

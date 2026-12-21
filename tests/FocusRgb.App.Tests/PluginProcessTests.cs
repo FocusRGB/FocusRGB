@@ -54,6 +54,20 @@ namespace FocusRgb.App.Tests
             Assert.Equal(accepted, started.IsSuccess);
         }
 
+        [Fact]
+        public async Task StartAsync_SendsSelectedModels_WhenDriverIsSelective()
+        {
+            var manifest = FakePluginPackage.Driver(devices: [new() { Id = "desk", DisplayName = "Desk" }]);
+            var launch = new PluginLaunchSpec
+            {
+                FileName = "dotnet", SelectedDeviceIds = ["desk"],
+                Arguments = [RepositoryPaths.FakePlugin, "--driver", manifest.Id!, "--contract-version", "1.8", "--selected", "desk"]
+            };
+            var started = await PluginProcessClient.StartAsync(launch, manifest, TestContext.Current.CancellationToken);
+            await using var client = started.Client;
+            Assert.True(started.IsSuccess, started.ErrorMessage);
+        }
+
         [Theory]
         [InlineData("output", "1.7", true)]
         [InlineData("output", "1.5", true)]

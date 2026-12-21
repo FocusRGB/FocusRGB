@@ -920,12 +920,12 @@ namespace FocusRgb.App.ViewModels
             foreach (var item in _driverCatalog)
             {
                 if ((DriverType == "All types" || DriverType.Equals(item.DeviceType, StringComparison.OrdinalIgnoreCase))
-                    && !_installedPluginInventory.Any(plugin => plugin.Id == item.Id)
+                    && !_installedPluginInventory.Any(plugin => plugin.Id == item.Id && !plugin.IsDriver)
                     && (item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                         || item.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                         || item.Description?.Contains(query, StringComparison.OrdinalIgnoreCase) == true))
                 {
-                    AvailableDrivers.Add(new(item));
+                    AvailableDrivers.Add(new(item, installed: _installedPluginInventory.FirstOrDefault(plugin => plugin.Id == item.Id)));
                 }
             }
         }

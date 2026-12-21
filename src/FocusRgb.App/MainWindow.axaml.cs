@@ -378,8 +378,8 @@ namespace FocusRgb.App
                     return;
                 }
                 var choice = await ConfirmInstallAsync(
-                    inspected.Manifest!.Id!, inspected.Manifest.Version!, item.Source,
-                    string.Join(", ", inspected.Manifest.Resources!), inspected.Sha256, custom: false, collision: false,
+                    inspected, item.Source,
+                    string.Join(", ", inspected.Manifest!.Resources!), inspected.Sha256, custom: false, collision: false,
                     enableInitially: item.Installed?.Plugin.IsEnabled ?? true, owner: owner);
                 if (!choice.Confirmed) return;
                 ViewModel.ReportPluginAction($"Downloading and verifying {item.Name}…", driver);
@@ -450,12 +450,12 @@ namespace FocusRgb.App
                 ? "Resources: none declared"
                 : $"Resources: {string.Join(", ", manifest.Resources)}";
             var choice = await ConfirmInstallAsync(
-                manifest.Id!, manifest.Version!, "Local ZIP", resources, inspected.Sha256,
+                inspected, "Local ZIP", resources, inspected.Sha256,
                 custom: true, collision, owner: owner);
             if (!choice.Confirmed) return;
             ViewModel.ReportPluginAction($"Verifying and installing {manifest.Id}…", driver);
             var result = await app.InstallCustomPluginAsync(
-                path, manifest.Id!, inspected.Sha256!, choice.Enable, driver);
+                path, manifest.Id!, inspected.Sha256!, choice.Enable, driver, inspected.SelectedDeviceIds);
             ViewModel.ReportPluginAction(result.Message, driver);
         }
 
@@ -542,9 +542,8 @@ namespace FocusRgb.App
             }
         }
 
-        private async Task<PluginInstallChoice> ConfirmInstallAsync(
-            string id,
-            string version,
+        internal async Task<PluginInstallChoice> ConfirmInstallAsync(
+            PluginArchiveResult approval,
             string source,
             string resources,
             string? sha256,
@@ -552,6 +551,8 @@ namespace FocusRgb.App
             bool collision,
             bool enableInitially = true, Window? owner = null)
         {
+            var id = approval.Manifest!.Id!;
+            var version = approval.Manifest.Version;
             var enable = new CheckBox
             {
                 Content = "Enable and start this plugin after installation",
@@ -581,8 +582,73 @@ namespace FocusRgb.App
             });
             message.Children.Add(enable);
             var dialog = CreateConfirmationWindow("Install plugin", message, "Install");
+            DriverSelectionViewModel? selection = null;
+            if (approval.Manifest.Devices is { } devices)
+            {
+                var installed = ViewModel.Drivers.FirstOrDefault(driver => driver.Plugin.Id == id)?.Plugin;
+                selection = new DriverSelectionViewModel(devices, installed?.SelectedDeviceIds);
+                message.Children.Add(CreateDevicePicker(selection, dialog.Confirm));
+            }
             var confirmed = await dialog.Window.ShowDialog<bool>(owner ?? this);
+            approval.SelectedDeviceIds = selection?.Selected.ToArray();
             return new PluginInstallChoice(confirmed, enable.IsChecked == true);
+        }
+
+        private static StackPanel CreateDevicePicker(DriverSelectionViewModel selection, Button confirm)
+        {
+            var search = new TextBox { PlaceholderText = "Search models by name, ID or type" };
+            var all = new Button { Content = "Select all" };
+            var clear = new Button { Content = "Clear" };
+            var count = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+            var list = new StackPanel();
+
+            void UpdateCount()
+            {
+                count.Text = $"{selection.Selected.Count} selected";
+                confirm.IsEnabled = selection.Selected.Count > 0;
+            }
+
+            void Refresh(bool? select = null)
+            {
+                list.Children.Clear();
+                foreach (var model in selection.Filter(search.Text?.Trim() ?? ""))
+                {
+                    if (select == true) { selection.Selected.Add(model.Id); }
+                    if (select == false) { selection.Selected.Remove(model.Id); }
+                    var box = new CheckBox
+                    {
+                        Content = new TextBlock
+                        {
+                            Text = $"{model.DisplayName} ({model.Id}) {model.Type}",
+                            TextWrapping = TextWrapping.Wrap
+                        },
+                        IsChecked = selection.Selected.Contains(model.Id)
+                    };
+                    box.IsCheckedChanged += (_, _) =>
+                    {
+                        if (box.IsChecked == true) { selection.Selected.Add(model.Id); }
+                        else { selection.Selected.Remove(model.Id); }
+                        UpdateCount();
+                    };
+                    list.Children.Add(box);
+                }
+                UpdateCount();
+            }
+
+            search.TextChanged += (_, _) => Refresh();
+            all.Click += (_, _) => Refresh(true);
+            clear.Click += (_, _) => Refresh(false);
+            Refresh();
+            return new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    search,
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { all, clear, count } },
+                    new ScrollViewer { Height = 180, Content = list }
+                }
+            };
         }
 
         private async Task<bool> ConfirmActionAsync(string title, string text)
@@ -614,15 +680,15 @@ namespace FocusRgb.App
                 SizeToContent = SizeToContent.Height,
                 MaxHeight = 620,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Content = new StackPanel { Margin = new Thickness(20), Spacing = 16, Children = { content, buttons } }
+                Content = new StackPanel { Margin = new Thickness(20), Spacing = 16, Children = { new ScrollViewer { Content = content, MaxHeight = 500 }, buttons } }
             };
             confirm.Click += (_, _) => window.Close(true);
             cancel.Click += (_, _) => window.Close(false);
-            return new ConfirmationWindow(window);
+            return new ConfirmationWindow(window, confirm);
         }
 
-        private readonly record struct PluginInstallChoice(bool Confirmed, bool Enable);
-        private sealed record ConfirmationWindow(Window Window);
+        internal readonly record struct PluginInstallChoice(bool Confirmed, bool Enable);
+        private sealed record ConfirmationWindow(Window Window, Button Confirm);
 
         public sealed class McpApprovalDecisionEventArgs(string approvalId, bool approved) : EventArgs
         {

@@ -32,11 +32,10 @@ namespace FocusRgb.App.Plugins
             if (Contains(listing)) return;
             Invalidate(listing);
             using var download = await downloader.DownloadOfficialAsync(listing, cancellationToken).ConfigureAwait(false);
-            var staged = await installer.StageOfficialAsync(listing,
-                download.ArchivePath, download.ManifestPath!, download.ChecksumsPath!, cancellationToken).ConfigureAwait(false);
-            if (!staged.IsSuccess)
-                throw new InvalidDataException(staged.ErrorMessage ?? "The release package failed verification.");
-            installer.Discard(staged.StagedPackage!);
+            var verified = await installer.StageOfficialAsync(listing,
+                download.ArchivePath, download.ManifestPath!, download.ChecksumsPath!, null, verifyOnly: true, cancellationToken).ConfigureAwait(false);
+            if (!verified.IsSuccess)
+                throw new InvalidDataException(verified.ErrorMessage ?? "The release package failed verification.");
             cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(_directory);
             var target = PackageDirectory(listing);
@@ -82,15 +81,8 @@ namespace FocusRgb.App.Plugins
                 return PluginArchiveResult.Fail("cache-missing", "Download this release before installing it.");
             }
             var staged = await installer.StageOfficialAsync(listing, cached.ArchivePath,
-                cached.ManifestPath!, cached.ChecksumsPath!, cancellationToken).ConfigureAwait(false);
-            if (staged.IsSuccess && approval is not null
-                && (!string.Equals(staged.Sha256, approval.Sha256, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(staged.ManifestSha256, approval.ManifestSha256, StringComparison.OrdinalIgnoreCase)))
-            {
-                installer.Discard(staged.StagedPackage!);
-                staged = PluginArchiveResult.Fail("release-changed", "The release changed after confirmation. Review and confirm the package again.");
-            }
-            if (!staged.IsSuccess)
+                cached.ManifestPath!, cached.ChecksumsPath!, approval, verifyOnly: false, cancellationToken).ConfigureAwait(false);
+            if (!staged.IsSuccess && staged.ErrorCode != "selection-invalid")
             {
                 Invalidate(listing);
             }

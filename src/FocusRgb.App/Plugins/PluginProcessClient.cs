@@ -115,6 +115,10 @@ namespace FocusRgb.App.Plugins
         {
             ArgumentNullException.ThrowIfNull(launch);
             ArgumentNullException.ThrowIfNull(manifest);
+            if (!PluginPackage.ValidSelection(manifest, launch.SelectedDeviceIds))
+            {
+                return PluginStartResult.Fail("selection-invalid", "Invalid device selection. Reinstall the driver.");
+            }
             var utf8 = new UTF8Encoding(false);
             var startInfo = new ProcessStartInfo
             {
@@ -151,6 +155,7 @@ namespace FocusRgb.App.Plugins
                     new InitializeParameters
                     {
                         ContractVersion = manifest.ContractVersion!,
+                        SelectedDeviceIds = launch.SelectedDeviceIds,
                         Host = new PluginHostInfo { Name = "FocusRGB", Version = "0.1.0" }
                     },
                     InitializeTimeout,

@@ -14,11 +14,15 @@ namespace FocusRgb.App.Tests
     {
         private readonly TempDirectory _temporary = new(nameof(PluginPackageCacheTests));
 
-        [Fact]
-        public async Task DownloadAsync_VerifiesAndRetainsPackageUntilSeparateInstall()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task DownloadAsync_RetainsCompleteArchive_WhenInstallingOffline(bool driver)
         {
-            var listing = Listing();
-            var manifest = JsonSerializer.Serialize(FakePluginPackage.Manifest("plugin.dll"), PluginJson.Options);
+            var listing = Listing(driver: driver);
+            var manifest = JsonSerializer.Serialize(driver ? FakePluginPackage.Driver("plugin.dll", devices:
+                [new() { Id = "one", DisplayName = "One", Files = ["one.bin"] },
+                 new() { Id = "two", DisplayName = "Two", Files = ["two.bin"] }]) : FakePluginPackage.Manifest("plugin.dll"), PluginJson.Options);
             var zip = CreateZip(manifest);
             var sums = $"{Hash(zip)}  plugin.zip\n{Hash(Encoding.UTF8.GetBytes(manifest))}  focusrgb-plugin.json\n";
             var requests = 0;
@@ -43,13 +47,31 @@ namespace FocusRgb.App.Tests
             await cache.DownloadAsync(listing, downloader, installer, TestContext.Current.CancellationToken);
 
             Assert.True(cache.Contains(listing));
-            Assert.False(Directory.Exists(Path.Combine(packages, listing.Id)));
+            Assert.False(Directory.Exists(packages));
             using var cached = new PluginPackageCache(cacheDirectory).Open(listing);
             Assert.NotNull(cached);
-            var staged = await installer.StageOfficialAsync(listing, cached.ArchivePath,
-                cached.ManifestPath!, cached.ChecksumsPath!, TestContext.Current.CancellationToken);
-            Assert.True(staged.IsSuccess, staged.ErrorMessage);
-            Assert.True(installer.Commit(staged.StagedPackage!).IsSuccess);
+            var token = TestContext.Current.CancellationToken;
+            var approval = await cache.InspectOfficialAsync(listing, downloader, token);
+            foreach (var id in new[] { "one", "two" })
+            {
+                approval.SelectedDeviceIds = driver ? [id] : null;
+                var staged = await cache.StageAsync(listing, installer, approval, token);
+                Assert.True(staged.IsSuccess, staged.ErrorMessage);
+                Assert.True(installer.Commit(staged.StagedPackage!).IsSuccess);
+                var loaded = PluginPackage.Load(packages, listing.Id);
+                Assert.True(loaded.IsSuccess, loaded.ErrorMessage);
+                Assert.Equal(approval.SelectedDeviceIds, loaded.Launch!.SelectedDeviceIds);
+                if (driver)
+                {
+                    var path = Path.Combine(packages, listing.Id);
+                    Assert.Equal(id + ".bin", Path.GetFileName(Assert.Single(Directory.GetFiles(path, "*.bin"))));
+                    var selection = Path.Combine(path, PluginPackage.SelectionFile);
+                    File.WriteAllText(selection, "[\"unknown\"]");
+                    Assert.Equal("selection-invalid", PluginPackage.Load(packages, listing.Id).ErrorCode);
+                    File.Delete(selection);
+                    Assert.Contains("Reinstall", PluginPackage.Load(packages, listing.Id).ErrorMessage);
+                }
+            }
             await cache.DownloadAsync(listing, downloader, installer, TestContext.Current.CancellationToken);
             Assert.Equal(3, requests);
         }
@@ -247,8 +269,9 @@ namespace FocusRgb.App.Tests
             Assert.False(item.HasUpdate);
         }
 
-        internal static OfficialPluginListing Listing(string version = "0.1.0", string? description = null) => new()
+        internal static OfficialPluginListing Listing(string version = "0.1.0", string? description = null, bool driver = false) => new()
         {
+            IsDriver = driver,
             Id = "fake-output", Name = "Fake", Version = version,
             Description = description,
             RepositoryUrl = "https://github.com/FocusRGB/FocusRGB-Plugin-Fake",
@@ -266,6 +289,8 @@ namespace FocusRgb.App.Tests
             {
                 using (var writer = new StreamWriter(zip.CreateEntry("focusrgb-plugin.json").Open()))
                     writer.Write(manifest);
+                zip.CreateEntry("one.bin");
+                zip.CreateEntry("two.bin");
                 using var binary = new StreamWriter(zip.CreateEntry("plugin.dll").Open());
                 binary.Write("fixture");
             }

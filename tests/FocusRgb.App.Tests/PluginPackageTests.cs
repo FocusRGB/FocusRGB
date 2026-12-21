@@ -13,6 +13,38 @@ namespace FocusRgb.App.Tests
         private string _directory => _tempDirectory.Path;
 
         [Fact]
+        public void ValidateManifest_RejectsInvalidModels_WhenDriverDeclaresDevices()
+        {
+            var devices = new List<DriverModel>();
+            var manifest = FakePluginPackage.Driver(devices: devices);
+            Assert.NotNull(PluginPackage.ValidateManifest(manifest, manifest.Id));
+            devices.Add(new() { Id = "desk", DisplayName = "Desk" });
+            Assert.Null(PluginPackage.ValidateManifest(manifest, manifest.Id));
+            foreach (var invalid in new DriverModel[]
+            {
+                new() { Id = "desk", DisplayName = "Duplicate" },
+                new() { Id = "a b", DisplayName = "Invalid" },
+                new() { Id = new string('a', 65), DisplayName = "Invalid" },
+                new() { Id = "a", DisplayName = " " },
+                new() { Id = "a", DisplayName = "Bad\u202e" },
+                new() { Id = "a", DisplayName = "Bad\n" },
+                new() { Id = "a", DisplayName = new string('a', 129) },
+                new() { Id = "a", DisplayName = "Desk", Type = new string('a', 65) }
+            })
+            {
+                devices.Add(invalid);
+                Assert.NotNull(PluginPackage.ValidateManifest(manifest, manifest.Id));
+                devices.Remove(invalid);
+            }
+            devices.AddRange(Enumerable.Range(1, 512).Select(i => new DriverModel { Id = $"a{i}", DisplayName = "Desk" }));
+            Assert.NotNull(PluginPackage.ValidateManifest(manifest, manifest.Id));
+            devices.RemoveAt(512);
+            Assert.Null(PluginPackage.ValidateManifest(manifest, manifest.Id));
+            manifest.Roles![0] = "output";
+            Assert.NotNull(PluginPackage.ValidateManifest(manifest, manifest.Id));
+        }
+
+        [Fact]
         public void Load_ReturnsLaunchSpec_WhenManifestAndEntryPointAreValid()
         {
             WritePackage(Manifest());

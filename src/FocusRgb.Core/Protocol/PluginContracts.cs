@@ -26,6 +26,12 @@ namespace FocusRgb.Core.Protocol
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed class PluginManifest
     {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<DriverModel>? Devices
+        {
+            get;
+            init => field = value ?? throw new System.Text.Json.JsonException("Devices cannot be null.");
+        }
         public int SchemaVersion { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? DisplayName
@@ -46,6 +52,25 @@ namespace FocusRgb.Core.Protocol
         public string? Source { get; init; }
     }
 
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    public sealed class DriverModel
+    {
+        public required string Id { get; init; }
+        public required string DisplayName { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Type
+        {
+            get;
+            init => field = value ?? throw new System.Text.Json.JsonException("Type cannot be null.");
+        }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string>? Files
+        {
+            get;
+            init => field = value ?? throw new System.Text.Json.JsonException("Files cannot be null.");
+        }
+    }
+
     /// <summary>Identifies the host during the version handshake.</summary>
     public sealed class PluginHostInfo
     {
@@ -57,6 +82,8 @@ namespace FocusRgb.Core.Protocol
     public sealed class InitializeParameters
     {
         public required string ContractVersion { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string[]? SelectedDeviceIds { get; init; }
         public required PluginHostInfo Host { get; init; }
     }
 
