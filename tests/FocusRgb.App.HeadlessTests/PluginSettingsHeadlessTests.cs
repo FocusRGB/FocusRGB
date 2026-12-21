@@ -10,6 +10,97 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class PluginSettingsHeadlessTests
     {
+        [Theory]
+        [InlineData("")]
+        [InlineData("http://127.0.0.1")]
+        [InlineData("http://localhost:3000")]
+        [InlineData("http://127.1:3000")]
+        [InlineData("http://127.0.0.1:0")]
+        [InlineData("http://127.0.0.1:65536")]
+        [InlineData("http://127.0.0.1:+80")]
+        [InlineData("https://127.0.0.1:80")]
+        [InlineData("http://127.0.0.1:80@example.org")]
+        [InlineData("http://user@127.0.0.1:80")]
+        [InlineData("http://127.0.0.1:80\\evil")]
+        [InlineData("http://127.0.0.1:80/ bad")]
+        [InlineData("http://127.0.0.1:80/\n")]
+        [InlineData("http://127.0.0.1:80/%xx")]
+        public void LoopbackUrl_RejectsMalformedOrExternalAddresses(string text)
+        {
+            Assert.Null(PluginSettingsWindow.LoopbackUrl(text));
+        }
+
+        [AvaloniaFact]
+        public async Task Configure_PreservesHiddenValuesAndResets_WhenLayoutIsNested()
+        {
+            using var temporary = new FocusRgb.TestSupport.TempDirectory(nameof(PluginSettingsHeadlessTests));
+            var package = Directory.CreateDirectory(Path.Combine(temporary.Path, "example"));
+            File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SchemaFileName), """
+                {"schemaVersion":1,"fields":[
+                  {"id":"on","displayName":"On","type":"boolean","default":true},
+                  {"id":"count","displayName":"Count","type":"integer","default":3},
+                  {"id":"level","displayName":"Level","type":"number","format":"slider","minimum":0,"maximum":1,"step":0.1,"default":0.1234567890123456789},
+                  {"id":"mode","displayName":"Mode","type":"integer","options":[{"value":1,"label":"A\u202eB"},{"value":2}],"default":1},
+                  {"id":"rgb","displayName":"RGB","type":"string","format":"color","default":"#abcdef","visibleWhen":{"field":"mode","notEquals":2}},
+                  {"id":"url","displayName":"Preview","type":"string","format":"loopback-url","readOnly":true,"default":"http://127.0.0.1:3000/view?q=1"},
+                  {"id":"bad","displayName":"Offline","type":"string","format":"loopback-url","readOnly":true,"default":"http://localhost:80"},
+                  {"id":"choice","displayName":"Choice","type":"string","readOnly":true,"options":[{"value":"a"}],"default":"a"},
+                  {"id":"fixed","displayName":"Fixed","type":"integer","readOnly":true,"format":"slider","minimum":0,"maximum":10,"default":2},
+                  {"id":"swatch","displayName":"Swatch","type":"string","readOnly":true,"format":"color","default":"#010203"}
+                ],"layout":[{"type":"field","id":"on"},{"type":"info","text":"H\u0001int"},{"type":"divider"},
+                  {"type":"section","title":"Group","visibleWhen":{"field":"on","equals":true},"items":[
+                    {"type":"section","title":"Sub","items":[{"type":"section","title":"Deep","items":[
+                      {"type":"field","id":"count"},{"type":"field","id":"mode"},{"type":"field","id":"rgb"},{"type":"field","id":"level"}]}]}]},
+                  {"type":"field","id":"url"},{"type":"field","id":"bad"},{"type":"field","id":"choice"},
+                  {"type":"field","id":"fixed"},{"type":"field","id":"swatch"}]}
+                """);
+            using var store = new PluginConfigurationStore(temporary.Path, temporary.Path);
+            var loaded = store.Load("example");
+            Assert.True(loaded.IsSuccess, loaded.Error);
+            var window = new PluginSettingsWindow(Plugin("example", true), loaded.Schema!, loaded.Values!);
+            var launches = new List<Uri>();
+            window.LaunchBrowser = launches.Add;
+            window.Show();
+            try
+            {
+                T Editor<T>(string id) where T : Control => window.GetLogicalDescendants().OfType<T>()
+                    .Single(item => item.Name == "PluginSetting_" + id);
+                Assert.False(Editor<ComboBox>("choice").IsEnabled);
+                Assert.False(Editor<ColorPicker>("swatch").IsEnabled);
+                Assert.False(Editor<Slider>("fixed").IsEnabled);
+                Assert.False(Editor<Button>("bad").IsEnabled);
+                Assert.True(Editor<Button>("url").IsEnabled);
+                Editor<Button>("bad").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Editor<Button>("url").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("http://127.0.0.1:3000/view?q=1", Assert.Single(launches).AbsoluteUri);
+                Assert.DoesNotContain(window.GetLogicalDescendants().OfType<TextBox>(), box => box.Text?.StartsWith("http", StringComparison.Ordinal) == true);
+                Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), block => block.Text == "Hint");
+                var picker = Editor<ColorPicker>("rgb");
+                Assert.False(picker.IsAlphaEnabled);
+                picker.Color = Avalonia.Media.Colors.Red;
+                var mode = Editor<ComboBox>("mode");
+                Assert.Equal("AB", mode.SelectedItem);
+                mode.SelectedIndex = 1;
+                Assert.False(picker.IsEffectivelyVisible);
+                Editor<CheckBox>("on").IsChecked = false;
+                Assert.False(mode.IsEffectivelyVisible);
+                Editor<TextBox>("count").Text = "invalid";
+                Assert.Null(window.CollectValues());
+                Editor<TextBox>("count").Text = "4";
+                var values = window.CollectValues()!;
+                Assert.Equal("#FF0000", values["rgb"].GetString());
+                Assert.Equal("0.1234567890123456789", values["level"].GetRawText());
+                Assert.Null(await store.SaveAsync("example", loaded.Schema!, values, TestContext.Current.CancellationToken));
+                Assert.Equal(2, store.Load("example").Values!["mode"].GetInt32());
+                window.FindControl<Button>("ResetButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True(Editor<ColorPicker>("rgb").IsEffectivelyVisible);
+                Assert.Equal("#abcdef", window.CollectValues()!["rgb"].GetString());
+                Editor<Slider>("level").Value = 0.5;
+                Assert.Equal(0.5, window.CollectValues()!["level"].GetDouble());
+            }
+            finally { window.Close(); }
+        }
+
         [AvaloniaFact]
         public void Configure_UsesInstalledPluginDisplayNameInHeaderAndTitle()
         {

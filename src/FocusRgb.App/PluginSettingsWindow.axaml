@@ -4,6 +4,9 @@
         Width="560" Height="620" MinWidth="440" MinHeight="420"
         WindowStartupLocation="CenterOwner"
         Title="Plugin settings">
+  <Window.Styles>
+    <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
+  </Window.Styles>
   <Grid RowDefinitions="Auto,*,Auto" Margin="24" RowSpacing="16">
     <StackPanel Spacing="4">
       <TextBlock Name="PluginNameText" FontSize="24" FontWeight="SemiBold" />

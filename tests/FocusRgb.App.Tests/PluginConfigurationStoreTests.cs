@@ -6,6 +6,45 @@ namespace FocusRgb.App.Tests
 {
     public sealed class PluginConfigurationStoreTests : IDisposable
     {
+        [Fact]
+        public void Load_RejectsInvalidControlsAndReferences_WhenSchemaIsExtended()
+        {
+            var package = Directory.CreateDirectory(Path.Combine(_temporaryDirectory.Path, "example"));
+            using var store = new PluginConfigurationStore(_temporaryDirectory.Path, _temporaryDirectory.Path);
+            const string reference = """{"type":"field","id":"a"}""";
+            var nested = reference;
+            for (var depth = 1; depth <= 4; depth++)
+            {
+                nested = $$"""{"type":"section","title":"Group","items":[{{nested}}]}""";
+            }
+            void Reject(string field, string layout = reference)
+            {
+                File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SchemaFileName),
+                    $$"""{"schemaVersion":1,"fields":[{"id":"a","displayName":"A",{{field}}}],"layout":[{{layout}}]}""");
+                Assert.False(store.CanConfigure("example"), field + layout);
+            }
+            const string text = """ "type":"string","default":"bad" """;
+            Reject(text + ""","options":null""");
+            Reject(text + ""","visibleWhen":null""");
+            Reject(text, nested);
+            Reject(text, "");
+            Reject(text, reference + "," + reference);
+            Reject(text, """{"type":"field","id":"missing"}""");
+            Reject(text, string.Join(",", Enumerable.Repeat("""{"type":"divider"}""", 128)) + "," + reference);
+            Reject(text, $$"""{"type":"section","visibleWhen":{"field":"a","equals":"bad"},"title":"A","items":[{{reference}}]}""");
+            Reject(text + ""","format":"color" """);
+            Reject(text + ""","format":"loopback-url" """);
+            Reject(text + ""","options":[{"value":"bad"},{"value":"bad"}]""");
+            Reject(text + ""","options":[{"value":1}]""");
+            Reject(text + ""","options":[{"value":"good"}]""");
+            Reject(text + ""","visibleWhen":{"field":"unknown","equals":1}""");
+            Reject(text + ""","visibleWhen":{"field":"a","equals":"bad"}""");
+            Reject(text + ""","visibleWhen":{"field":"b","equals":true}},{"id":"b","displayName":"B","type":"boolean","default":true,"visibleWhen":{"field":"a","equals":"bad"}""",
+                reference + """,{"type":"field","id":"b"}""");
+            Reject(""" "type":"number","default":1,"format":"slider" """);
+            Reject(""" "type":"integer","default":1,"format":"slider","minimum":0,"maximum":2,"step":0 """);
+        }
+
         [Theory]
         [InlineData("{\"port\":4567}", 4567)]
         [InlineData("{\"port\":\"invalid\"}", 3000)]

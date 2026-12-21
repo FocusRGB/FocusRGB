@@ -242,13 +242,132 @@ namespace FocusRgb.App.Plugins
                     || field.Format == "directory-list" && field.Type != "json")
                     return $"Plugin setting '{field.Id}' has an unsupported format/type combination.";
                 if (field.Minimum > field.Maximum) return $"Plugin setting '{field.Id}' has an inverted range.";
+                if (field.Minimum is double min && !double.IsFinite(min)
+                    || field.Maximum is double max && !double.IsFinite(max)
+                    || field.Format == "loopback-url" && (field.Type != "string" || !field.ReadOnly)
+                    || field.Format == "color" && field.Type != "string"
+                    || field.Format == "slider" && (field.Type is not ("integer" or "number")
+                        || field.Minimum is null || field.Maximum is null
+                        || !double.IsFinite(field.Maximum.Value - field.Minimum.Value))
+                    || field.Step is double step && (field.Format != "slider" || !double.IsFinite(step)
+                        || step <= 0 || field.Type == "integer" && !double.IsInteger(step)))
+                {
+                    return $"Invalid format or bounds for '{field.Id}'.";
+                }
+                if (field.Options is { } options)
+                {
+                    if (field.Format is not null || field.Type is not ("string" or "integer")
+                        || options.Count is < 1 or > 64 || options.Any(option => option is null))
+                    {
+                        return $"Invalid options for '{field.Id}'.";
+                    }
+                    var seen = new List<JsonElement>();
+                    foreach (var option in options)
+                    {
+                        if (option.Label?.Length > 128 || ValidateFieldValue(field, option.Value) is not null
+                            || seen.Any(previous => JsonElement.DeepEquals(previous, option.Value)))
+                        {
+                            return $"Invalid or duplicate option for '{field.Id}'.";
+                        }
+                        seen.Add(option.Value);
+                    }
+                }
                 var error = ValidateValue(field, field.Default);
                 if (error is not null) return $"Default {error}";
+            }
+            return ValidateLayout(schema);
+        }
+
+        private static string? ValidateLayout(PluginConfigurationSchema schema)
+        {
+            var fields = schema.Fields.ToDictionary(field => field.Id);
+            var dependencies = fields.Keys.ToDictionary(id => id, _ => new List<string>());
+            var placed = new HashSet<string>();
+            var count = 0;
+
+            bool ValidCondition(VisibilityCondition condition) =>
+                condition.Field is not null && fields.TryGetValue(condition.Field, out var source)
+                && source.Type != "json" && condition.HasEquals != (condition.NotEquals.ValueKind != JsonValueKind.Undefined)
+                && ValidateFieldValue(source, condition.Operand) is null;
+
+            bool Visit(List<SettingsNode> nodes, int depth, List<string> ancestors)
+            {
+                foreach (var node in nodes)
+                {
+                    if (node is null || ++count > 128
+                        || node.Type != "field" && node.Id is not null
+                        || node.Type != "info" && node.Text is not null
+                        || node.Type != "section" && (node.Title is not null || node.Items is not null
+                            || node.Description is not null || node.VisibleWhen is not null))
+                    {
+                        return false;
+                    }
+                    switch (node.Type)
+                    {
+                        case "field" when node.Id is not null && fields.ContainsKey(node.Id) && placed.Add(node.Id):
+                            dependencies[node.Id].AddRange(ancestors);
+                            break;
+                        case "info" when !string.IsNullOrWhiteSpace(node.Text) && node.Text.Length <= 512:
+                        case "divider":
+                            break;
+                        case "section" when depth < 3 && node.Items is not null
+                            && !string.IsNullOrWhiteSpace(node.Title) && node.Title.Length <= 128
+                            && node.Description is not { Length: > 512 }:
+                            if (node.VisibleWhen is { } condition && !ValidCondition(condition)
+                                || !Visit(node.Items, depth + 1, node.VisibleWhen is null ? ancestors : [.. ancestors, node.VisibleWhen.Field]))
+                            {
+                                return false;
+                            }
+                            break;
+                        default:
+                            return false;
+                    }
+                }
+                return true;
+            }
+
+            if (schema.Layout is { } layout && (!Visit(layout, 0, []) || placed.Count != fields.Count))
+            {
+                return "Invalid settings layout. Place each field once within three section levels and 128 items.";
+            }
+            foreach (var field in schema.Fields)
+            {
+                if (field.VisibleWhen is { } condition)
+                {
+                    if (!ValidCondition(condition)) { return $"Invalid visibility condition for '{field.Id}'."; }
+                    dependencies[field.Id].Add(condition.Field);
+                }
+            }
+            var visiting = new HashSet<string>();
+            var complete = new HashSet<string>();
+            bool Cyclic(string id)
+            {
+                if (complete.Contains(id)) { return false; }
+                if (!visiting.Add(id) || dependencies[id].Any(Cyclic)) { return true; }
+                visiting.Remove(id);
+                complete.Add(id);
+                return false;
+            }
+            return fields.Keys.Any(Cyclic) ? "Cyclic visibility condition." : null;
+        }
+
+        private static string? ValidateValue(PluginConfigurationField field, JsonElement value)
+        {
+            var error = ValidateFieldValue(field, value);
+            if (error is not null) { return error; }
+            if (field.Options is { } options && !options.Any(option => JsonElement.DeepEquals(option.Value, value)))
+            {
+                return $"Plugin setting '{field.Id}' must match an option.";
+            }
+            if (field.Format == "color" && value.GetString() is { } color
+                && (color.Length != 7 || color[0] != '#' || !color.Skip(1).All(char.IsAsciiHexDigit)))
+            {
+                return $"Plugin setting '{field.Id}' requires #RRGGBB.";
             }
             return null;
         }
 
-        private static string? ValidateValue(PluginConfigurationField field, JsonElement value)
+        private static string? ValidateFieldValue(PluginConfigurationField field, JsonElement value)
         {
             var validType = field.Type switch
             {
@@ -303,7 +422,46 @@ namespace FocusRgb.App.Plugins
     {
         public int SchemaVersion { get; init; }
         public string? Description { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<SettingsNode>? Layout
+        {
+            get;
+            init => field = value ?? throw new JsonException("Layout cannot be null.");
+        }
         public List<PluginConfigurationField> Fields { get; init; } = [];
+    }
+
+    public sealed class SettingsNode
+    {
+        public required string Type { get; init; }
+        public string? Id { get; init; }
+        public string? Text { get; init; }
+        public string? Title { get; init; }
+        public string? Description { get; init; }
+        public List<SettingsNode>? Items { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public VisibilityCondition? VisibleWhen
+        {
+            get;
+            init => field = value ?? throw new JsonException("VisibleWhen cannot be null.");
+        }
+    }
+
+    public sealed class VisibilityCondition
+    {
+        public required string Field { get; init; }
+        [JsonPropertyName("equals")]
+        public JsonElement EqualValue { get; init; }
+        public JsonElement NotEquals { get; init; }
+        internal bool HasEquals => EqualValue.ValueKind != JsonValueKind.Undefined;
+        internal JsonElement Operand => HasEquals ? EqualValue : NotEquals;
+        internal bool Matches(JsonElement value) => JsonElement.DeepEquals(value, Operand) == HasEquals;
+    }
+
+    public sealed class SettingOption
+    {
+        public required JsonElement Value { get; init; }
+        public string? Label { get; init; }
     }
 
     public sealed class PluginConfigurationField
@@ -316,6 +474,24 @@ namespace FocusRgb.App.Plugins
         public bool ReadOnly { get; init; }
         public required JsonElement Default { get; init; }
         public double? Minimum { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<SettingOption>? Options
+        {
+            get;
+            init => field = value ?? throw new JsonException("Options cannot be null.");
+        }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public VisibilityCondition? VisibleWhen
+        {
+            get;
+            init => field = value ?? throw new JsonException("VisibleWhen cannot be null.");
+        }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? Step
+        {
+            get;
+            init => field = value ?? throw new JsonException("Step cannot be null.");
+        }
         public double? Maximum { get; init; }
     }
 

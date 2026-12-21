@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
@@ -15,6 +17,9 @@ namespace FocusRgb.App
         private readonly Dictionary<string, Control> _editors = new(StringComparer.Ordinal);
         private PluginConfigurationSchema? _schema;
         private IReadOnlyDictionary<string, JsonElement>? _defaults;
+        internal Action<Uri> LaunchBrowser { get; set; } = uri =>
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+
         internal Func<bool, Task<IReadOnlyList<string>>> FolderPicker { get; set; }
 
         public PluginSettingsWindow()
@@ -72,10 +77,15 @@ namespace FocusRgb.App
             var panel = this.FindControl<StackPanel>("FieldsPanel")!;
             panel.Children.Clear();
             _editors.Clear();
-            foreach (var field in _schema!.Fields)
+            var fields = _schema!.Fields.ToDictionary(field => field.Id);
+            var groups = new Dictionary<string, StackPanel>();
+            var conditions = new List<(Control Target, VisibilityCondition Condition)>();
+            foreach (var field in _schema.Fields)
             {
                 var group = new StackPanel { Spacing = 4 };
-                group.Children.Add(new TextBlock { Text = SafeDisplayText(field.DisplayName), FontWeight = Avalonia.Media.FontWeight.SemiBold });
+                var label = SafeDisplayText(field.DisplayName);
+                if (string.IsNullOrWhiteSpace(label)) { label = field.Id; }
+                group.Children.Add(new TextBlock { Text = label, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
                 if (!string.IsNullOrWhiteSpace(field.Description))
                     group.Children.Add(new TextBlock { Text = SafeDisplayText(field.Description), Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
                 var value = values[field.Id];
@@ -84,6 +94,8 @@ namespace FocusRgb.App
                     value = detected;
                 var editor = CreateEditor(field, value);
                 editor.Name = $"PluginSetting_{field.Id}";
+                Avalonia.Automation.AutomationProperties.SetName(editor,
+                    field.Format == "loopback-url" ? $"Open {label}" : label);
                 if (!field.ReadOnly && field.Format == "directory")
                 {
                     var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
@@ -99,13 +111,152 @@ namespace FocusRgb.App
                 {
                     group.Children.Add(editor);
                 }
-                panel.Children.Add(group);
+                if (editor is Slider slider)
+                {
+                    var readout = new TextBlock { Text = ValueText(value) };
+                    slider.ValueChanged += (_, _) =>
+                    {
+                        slider.Tag = null;
+                        readout.Text = ValueText(ReadValue(field, slider));
+                    };
+                    group.Children.Add(readout);
+                }
+                if (field.VisibleWhen is { } condition) { conditions.Add((group, condition)); }
+                groups.Add(field.Id, group);
                 _editors.Add(field.Id, editor);
             }
+
+            void Render(StackPanel parent, List<SettingsNode> nodes)
+            {
+                foreach (var node in nodes)
+                {
+                    switch (node.Type)
+                    {
+                        case "field":
+                            parent.Children.Add(groups[node.Id!]);
+                            break;
+                        case "divider":
+                            parent.Children.Add(new Separator());
+                            break;
+                        case "info":
+                            parent.Children.Add(new TextBlock { Text = SafeDisplayText(node.Text!), TextWrapping = TextWrapping.Wrap });
+                            break;
+                        case "section":
+                            var section = new StackPanel { Spacing = 10 };
+                            section.Children.Add(new TextBlock
+                            {
+                                Text = SafeDisplayText(node.Title!), FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap
+                            });
+                            if (node.Description is { } description)
+                            {
+                                section.Children.Add(new TextBlock { Text = SafeDisplayText(description), TextWrapping = TextWrapping.Wrap, Opacity = 0.7 });
+                            }
+                            var border = new Border
+                            {
+                                Child = section, Padding = new Thickness(14, 0, 0, 0),
+                                BorderThickness = new Thickness(2, 0, 0, 0), BorderBrush = new SolidColorBrush(Colors.Gray, 0.4)
+                            };
+                            if (node.VisibleWhen is { } condition) { conditions.Add((border, condition)); }
+                            parent.Children.Add(border);
+                            Render(section, node.Items!);
+                            break;
+                    }
+                }
+            }
+
+            if (_schema.Layout is { } layout) { Render(panel, layout); }
+            else { foreach (var group in groups.Values) { panel.Children.Add(group); } }
+
+            foreach (var set in conditions.GroupBy(item => item.Condition.Field))
+            {
+                var field = fields[set.Key];
+                var editor = _editors[set.Key];
+                void Refresh()
+                {
+                    JsonElement current;
+                    try { current = field.ReadOnly ? values[field.Id] : ReadValue(field, editor); }
+                    catch (FormatException) { current = default; }
+                    foreach (var (target, condition) in set)
+                    {
+                        target.IsVisible = current.ValueKind != JsonValueKind.Undefined && condition.Matches(current);
+                    }
+                }
+                editor.PropertyChanged += (_, args) =>
+                {
+                    if (args.Property == TextBox.TextProperty || args.Property == CheckBox.IsCheckedProperty
+                        || args.Property == ComboBox.SelectedIndexProperty || args.Property == Slider.ValueProperty || args.Property == TagProperty
+                        || args.Property == ColorPicker.ColorProperty)
+                    {
+                        Refresh();
+                    }
+                };
+                Refresh();
+            }
+        }
+
+        internal static Uri? LoopbackUrl(string text)
+        {
+            const string prefix = "http://127.0.0.1:";
+            if (!text.StartsWith(prefix, StringComparison.Ordinal) || text.Contains('\\')
+                || text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                return null;
+            }
+            var authority = text.AsSpan(prefix.Length);
+            var end = authority.IndexOfAny('/', '?', '#');
+            var port = end < 0 ? authority : authority[..end];
+            return ushort.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                && number > 0 && Uri.TryCreate(text, UriKind.Absolute, out var uri)
+                && uri.IsWellFormedOriginalString() && uri.Host == "127.0.0.1" && uri.Port == number
+                && uri.UserInfo.Length == 0 ? uri : null;
         }
 
         private Control CreateEditor(PluginConfigurationField field, JsonElement value)
         {
+            if (field.Format == "loopback-url")
+            {
+                var url = value.GetString()!;
+                var open = new Button { Content = "Open", IsEnabled = LoopbackUrl(url) is not null };
+                open.Click += (_, _) =>
+                {
+                    if (LoopbackUrl(url) is not { } uri) { return; }
+                    try { LaunchBrowser(uri); }
+                    catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+                    {
+                        this.FindControl<TextBlock>("StatusText")!.Text = "Could not open the default browser.";
+                    }
+                };
+                return open;
+            }
+            if (field.Options is { } options)
+            {
+                return new ComboBox
+                {
+                    ItemsSource = options.Select(option => SafeDisplayText(option.Label ?? ValueText(option.Value))).ToArray(),
+                    SelectedIndex = options.FindIndex(option => JsonElement.DeepEquals(option.Value, value)),
+                    IsEnabled = !field.ReadOnly
+                };
+            }
+            if (field.Format == "color")
+            {
+                return new ColorPicker
+                {
+                    IsAlphaEnabled = false, Color = Color.Parse(value.GetString()!), IsEnabled = !field.ReadOnly, Tag = value
+                };
+            }
+            if (field.Format == "slider")
+            {
+                var step = field.Step ?? (field.Type == "integer" ? 1 : 0);
+                return new Slider
+                {
+                    Minimum = field.Type == "integer" ? Math.Ceiling(field.Minimum!.Value) : field.Minimum!.Value,
+                    Maximum = field.Type == "integer" ? Math.Floor(field.Maximum!.Value) : field.Maximum!.Value,
+                    Value = value.GetDouble(),
+                    IsSnapToTickEnabled = step > 0, TickFrequency = step,
+                    SmallChange = step > 0 ? step : (field.Maximum.Value - field.Minimum.Value) / 100,
+                    IsEnabled = !field.ReadOnly, Tag = value
+                };
+            }
             if (!field.ReadOnly && field.Format == "directory-list")
             {
                 var list = new FolderListEditor(value.EnumerateArray().Select(item => item.GetString()!));
@@ -182,6 +333,27 @@ namespace FocusRgb.App
 
         private static JsonElement ReadValue(PluginConfigurationField field, Control editor)
         {
+            if (editor is ComboBox combo)
+            {
+                if (combo.SelectedIndex < 0) { throw new FormatException("Select an option."); }
+                return field.Options![combo.SelectedIndex].Value;
+            }
+            if (editor is ColorPicker picker)
+            {
+                var color = picker.Color;
+                var hex = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+                if (picker.Tag is JsonElement original && hex.Equals(original.GetString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return original;
+                }
+                return JsonSerializer.SerializeToElement(hex);
+            }
+            if (editor is Slider slider)
+            {
+                if (slider.Tag is JsonElement original) { return original; }
+                return field.Type == "integer" ? JsonSerializer.SerializeToElement(long.CreateSaturating(Math.Round(slider.Value)))
+                    : JsonSerializer.SerializeToElement(slider.Value);
+            }
             if (field.Type == "boolean") return JsonSerializer.SerializeToElement(((CheckBox)editor).IsChecked == true);
             if (editor is FolderListEditor folders) return JsonSerializer.SerializeToElement(folders.Folders);
             var text = ((TextBox)editor).Text ?? string.Empty;
