@@ -162,7 +162,7 @@ namespace FocusRgb.App
                 outputCoordinator.ExternalApplicationStillRunning += (_, notice) =>
                 {
                     var message = ProfileChangePopupWindow.DeactivationMessage(
-                        PluginInventory.DisplayNameFor(notice.PluginId), notice.Reason?.Message);
+                        _viewModel?.PluginLabel(notice.PluginId) ?? PluginInventory.DisplayNameFor(notice.PluginId), notice.Reason?.Message);
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (_shutdownApproved)

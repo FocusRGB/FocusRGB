@@ -437,10 +437,13 @@ namespace FocusRgb.App.ViewModels
             }
         }
 
+        internal string PluginLabel(string id) =>
+            _installedPluginInventory.FirstOrDefault(plugin => plugin.Id == id)?.DisplayName ?? PluginInventory.DisplayNameFor(id);
+
         private void RefreshLightingSources()
         {
             var pluginId = TemplateFor(SelectedProfile.Id).Bindings?.FirstOrDefault()?.Plugin;
-            var label = string.IsNullOrWhiteSpace(pluginId) ? "External provider" : PluginInventory.DisplayNameFor(pluginId);
+            var label = string.IsNullOrWhiteSpace(pluginId) ? "External provider" : PluginLabel(pluginId);
             if (LightingSources[0] == label)
             {
                 return;
@@ -846,6 +849,7 @@ namespace FocusRgb.App.ViewModels
         public void SetInstalledPlugins(IEnumerable<InstalledPluginInfo> plugins)
         {
             _installedPluginInventory = plugins.ToArray();
+            RefreshLightingSources();
             RefreshPluginLists();
         }
 

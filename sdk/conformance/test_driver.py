@@ -1,4 +1,4 @@
-"""Hardware-free 1.5 and 1.6 driver fixture and wire checks."""
+"""Hardware-free driver fixture, manifest and wire checks."""
 import base64
 import importlib.util
 import io
@@ -66,8 +66,21 @@ def fixture():
 
 
 class DriverTests(unittest.TestCase):
+    def test_manifest_display_name_gate(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        schema = json.loads((root / "sdk/spec/plugin-manifest.schema.json").read_text())
+        manifest = json.loads((root / "tests/FocusRgb.FakePlugin/focusrgb-plugin.json").read_text())
+        rule = next(item for item in schema["allOf"] if item["if"].get("required") == ["displayName"])
+        self.assertEqual("1.8", rule["then"]["properties"]["contractVersion"]["const"])
+        self.assertNotIn("displayName", schema["required"])
+        self.assertEqual("1.8", manifest["contractVersion"])
+        prop = schema["properties"]["displayName"]
+        self.assertEqual((1, 128), (prop["minLength"], prop["maxLength"]))
+        self.assertRegex(manifest["displayName"], prop["pattern"])
+        self.assertNotRegex("   ", prop["pattern"])
+
     def test_driver_round_trip_at_led_limit(self):
-        for version in ("1.5", "1.6", "1.7"):
+        for version in ("1.5", "1.6", "1.7", "1.8"):
             probe.run("driver-test", 5, [sys.executable, __file__, version], version)
 
     def test_preview_version_and_order(self):

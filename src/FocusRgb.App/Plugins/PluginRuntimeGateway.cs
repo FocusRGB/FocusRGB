@@ -124,7 +124,7 @@ namespace FocusRgb.App.Plugins
             CancellationToken cancellationToken = default)
         {
             if (!_entries.TryGetValue(pluginId, out var entry) || !entry.IsRunning
-                || entry.Handshake is not { ContractVersion: "1.4" or "1.5" or "1.6" or "1.7" } handshake
+                || entry.Handshake is not { ContractVersion: "1.4" or "1.5" or "1.6" or "1.7" or "1.8" } handshake
                 || !handshake.Capabilities.Any(capability => capability is
                     { Id: "plugin.deactivate", Support: "supported" or "unverified" }))
             {

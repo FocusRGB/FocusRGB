@@ -71,8 +71,8 @@ namespace FocusRgb.Core.Tests
         }
 
         [Fact]
-        public void HostContractVersion_MatchesSupported17Baseline() =>
-            Assert.Equal("1.7", ContractVersion.Current);
+        public void HostContractVersion_MatchesSupported18Baseline() =>
+            Assert.Equal("1.8", ContractVersion.Current);
 
         [Theory]
         [InlineData("plugin-manifest.schema.json")]
@@ -83,7 +83,7 @@ namespace FocusRgb.Core.Tests
                 Path.Combine(RepositoryPaths.Root, "sdk", "spec", fileName)));
 
             Assert.Equal(
-                $"https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.7.0/sdk/spec/{fileName}",
+                $"https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.8.0/sdk/spec/{fileName}",
                 schema.RootElement.GetProperty("$id").GetString());
         }
 
@@ -197,15 +197,19 @@ namespace FocusRgb.Core.Tests
             Assert.Equal(["node", "python"], schema.RootElement.GetProperty("properties")
                 .GetProperty("runtime").GetProperty("enum").EnumerateArray()
                 .Select(value => value.GetString()));
-            Assert.Equal("^1\\.(?:[1-9][0-9]*)$", schema.RootElement.GetProperty("allOf")[0]
+            Assert.Equal("^1\\.(?:[1-9][0-9]*)$", schema.RootElement.GetProperty("allOf")[1]
                 .GetProperty("then").GetProperty("properties").GetProperty("contractVersion")
                 .GetProperty("pattern").GetString());
-            Assert.Equal("^1\\.(?:[3-9]|[1-9][0-9]+)$", schema.RootElement.GetProperty("allOf")[1]
+            Assert.Equal("^1\\.(?:[3-9]|[1-9][0-9]+)$", schema.RootElement.GetProperty("allOf")[2]
                 .GetProperty("then").GetProperty("properties").GetProperty("contractVersion")
                 .GetProperty("pattern").GetString());
-            Assert.Equal(["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7"], schema.RootElement.GetProperty("properties")
+            Assert.Equal(["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7", "1.8"], schema.RootElement.GetProperty("properties")
                 .GetProperty("contractVersion").GetProperty("enum").EnumerateArray()
                 .Select(value => value.GetString()));
+            var displayRule = schema.RootElement.GetProperty("allOf")[0];
+            Assert.Equal("displayName", displayRule.GetProperty("if").GetProperty("required")[0].GetString());
+            Assert.Equal(ContractVersion.Current, displayRule.GetProperty("then").GetProperty("properties")
+                .GetProperty("contractVersion").GetProperty("const").GetString());
             Assert.Equal(typeof(string), typeof(PluginManifest).GetProperty(nameof(PluginManifest.Runtime))!.PropertyType);
             Assert.Equal(
                 ["process.read", "process.start", "filesystem.read", "filesystem.write", "network.listen.loopback", "network.lan", "usb.hid"],

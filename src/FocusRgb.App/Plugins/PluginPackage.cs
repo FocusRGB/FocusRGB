@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Protocol;
@@ -127,6 +128,13 @@ namespace FocusRgb.App.Plugins
             if (!TryExactVersion(manifest.Version)) return "Plugin version must contain three numeric parts.";
             if (!IsContractCompatible(manifest.ContractVersion, ContractVersion.Major, ContractVersion.Minor))
                 return "Plugin contract version is incompatible.";
+            if (manifest.DisplayName is { } name && (manifest.ContractVersion != "1.8"
+                || string.IsNullOrWhiteSpace(name) || name.EnumerateRunes().Count() > 128
+                || name.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is
+                    System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format)))
+            {
+                return "Display name requires protocol 1.8 and 1 to 128 visible characters.";
+            }
             if (manifest.Runtime is not null && !IsContractAtLeast(manifest.ContractVersion, 1, 1))
                 return RunnerContractError;
             if (string.IsNullOrWhiteSpace(manifest.EntryPoint)) return "Entry point is required.";
@@ -154,11 +162,11 @@ namespace FocusRgb.App.Plugins
             {
                 return "Filesystem write and loopback listening require protocol 1.3 or later.";
             }
-            if (manifest.ContractVersion is not ("1.6" or "1.7") && manifest.Resources.Contains("usb.hid"))
+            if (manifest.ContractVersion is not ("1.6" or "1.7" or "1.8") && manifest.Resources.Contains("usb.hid"))
             {
                 return "USB HID access requires protocol 1.6.";
             }
-            if (manifest.ContractVersion is not ("1.5" or "1.6" or "1.7")
+            if (manifest.ContractVersion is not ("1.5" or "1.6" or "1.7" or "1.8")
                 && (manifest.Roles!.Contains("driver") || manifest.Resources.Contains("network.lan")))
             {
                 return "Drivers and LAN access require protocol 1.5 or later.";

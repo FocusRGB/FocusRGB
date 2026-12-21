@@ -241,7 +241,7 @@ static async Task RunFakePluginAsync(
     var tasks = new ConcurrentBag<Task>();
     var driver = ReadStringOption(options, "--driver");
     var previewSupport = ReadStringOption(options, "--preview-support")
-        ?? (driver is null && contractVersion == "1.7" ? "supported" : "absent");
+        ?? (driver is null && contractVersion is "1.7" or "1.8" ? "supported" : "absent");
     using var inventory = new MemoryStream();
     var nextPart = 0;
     var physicalId = ReadStringOption(options, "--physical-id") ?? "mac:001122aabbcc";
@@ -250,7 +250,7 @@ static async Task RunFakePluginAsync(
     var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     long lastSequence = 0;
     var deactivateSupport = ReadStringOption(options, "--deactivate-support")
-        ?? (contractVersion is "1.4" or "1.5" or "1.6" or "1.7" ? "supported" : "absent");
+        ?? (contractVersion is "1.4" or "1.5" or "1.6" or "1.7" or "1.8" ? "supported" : "absent");
     JsonElement? currentEffect = null;
     JsonElement? currentLayout = null;
 
@@ -391,7 +391,7 @@ static async Task RunFakePluginAsync(
                         {
                             new { deviceId = options.Contains("--private-id") ? physicalId : "strip", physicalId,
                                 displayName = options.Contains("--private-id") ? "Desk 00:11:22:aa:bb:cc" : "Desk", online = !refresh,
-                                zones = contractVersion is "1.6" or "1.7"
+                                zones = contractVersion is "1.6" or "1.7" or "1.8"
                                     ? new object[] { new { zoneId = "main", ledCount = 1,
                                         leds = new[] { new { id = "a", x = 0.25, y = 0.75, label = "A" } } },
                                         new { zoneId = "aux", ledCount = 1 } }
@@ -409,7 +409,7 @@ static async Task RunFakePluginAsync(
                 case "driver/frame" when driver is not null:
                     var sequence = parameters.GetProperty("sequence").GetInt64();
                     var devices = parameters.GetProperty("devices").EnumerateArray().ToArray();
-                    var panel = contractVersion is "1.6" or "1.7" && devices.Length == 1
+                    var panel = contractVersion is "1.6" or "1.7" or "1.8" && devices.Length == 1
                         && devices[0].GetProperty("deviceId").GetString() == "strip";
                     if (sequence <= lastSequence || devices.Length != 1
                         || devices[0].GetProperty("zones").GetArrayLength() != (panel ? 2 : 1)
@@ -590,7 +590,7 @@ static async Task RunFakePluginAsync(
 internal static class Protocol
 {
     public static readonly string[] DriverCapabilities = ["driver.devices", "driver.frames", "driver.status"];
-    public const string ContractVersion = "1.7";
+    public const string ContractVersion = "1.8";
     public const string Initialize = "initialize";
     public const string StatusGet = "status/get";
     public const string CatalogList = "catalog/list";

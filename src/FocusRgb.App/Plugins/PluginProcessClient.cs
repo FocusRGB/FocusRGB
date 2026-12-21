@@ -188,22 +188,22 @@ namespace FocusRgb.App.Plugins
         {
             var capabilities = handshake.Capabilities;
             if (!PluginPackage.AllowsWriteAndLoopback(manifest.Resources, handshake.ContractVersion)) { return false; }
-            if (handshake.ContractVersion is not ("1.5" or "1.6" or "1.7") && (manifest.Roles?.Contains("driver") == true
+            if (handshake.ContractVersion is not ("1.5" or "1.6" or "1.7" or "1.8") && (manifest.Roles?.Contains("driver") == true
                 || manifest.Resources?.Contains("network.lan") == true)) { return false; }
-            if (manifest.Resources?.Contains("usb.hid") == true && handshake.ContractVersion is not ("1.6" or "1.7")) { return false; }
+            if (manifest.Resources?.Contains("usb.hid") == true && handshake.ContractVersion is not ("1.6" or "1.7" or "1.8")) { return false; }
             if (capabilities.Any(item => item is null)
                 || capabilities.DistinctBy(item => item.Id).Count() != capabilities.Count)
             {
                 return false;
             }
             if (capabilities.Any(item => item.Id == "preview.devices" &&
-                (handshake.ContractVersion != "1.7" || manifest.Roles?.Contains("output") != true
+                (handshake.ContractVersion is not ("1.7" or "1.8") || manifest.Roles?.Contains("output") != true
                     || item.Support is not ("supported" or "unverified" or "unsupported"))))
             {
                 return false;
             }
             var driver = capabilities.Where(item => item.Id is "driver.devices" or "driver.frames" or "driver.status").ToArray();
-            return driver.Length == 0 || (handshake.ContractVersion is ("1.5" or "1.6" or "1.7")
+            return driver.Length == 0 || (handshake.ContractVersion is ("1.5" or "1.6" or "1.7" or "1.8")
                 && manifest.Roles?.Any(role => role is "driver" or "output") == true
                 && driver.All(item => item.Support is "supported" or "unsupported" or "unverified")
                 && (driver.All(item => item.Support == "unsupported")
