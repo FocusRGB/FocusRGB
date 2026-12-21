@@ -44,16 +44,29 @@ namespace FocusRgb.App.HeadlessTests
                 var initial = Enumerable.Range(0, leds.Length).Select(Cell).ToArray();
                 var start = canvas.TranslatePoint(canvas.LedBounds(matrix, 7).Center, window)!.Value;
                 window.MouseDown(start, MouseButton.Left);
-                foreach (var (x, y) in new[] { (0.25, 0.375), (0.625, 0.75), (3.25, -2.75), (-4.125, 5.25), (0, 0) })
+                foreach (var (x, y) in new[] { (0.25, 0.375), (0.625, 0.75), (3.25, -2.75), (-4.125, 5.25) })
                 {
-                    window.MouseMove(start + new Vector(x, y) * canvas.Cell, RawInputModifiers.LeftMouseButton);
-                    Assert.Equal(new Vector(Math.Round(x), Math.Round(y)), Cell(0) - initial[0]);
-                    for (var i = 1; i < leds.Length; i++)
+                    var delta = new Vector(x, y) * canvas.Cell;
+                    window.MouseMove(start + delta, RawInputModifiers.LeftMouseButton);
+                    Assert.Equal(matrix.Placement, editor.Current!.Placement);
+                    var drawing = new DrawingGroup();
+                    using (var context = drawing.Open())
                     {
-                        Assert.Equal(initial[i] - initial[0], Cell(i) - Cell(0));
+                        canvas.Render(context);
                     }
+                    var device = Assert.Single(drawing.Children.OfType<DrawingGroup>(), g => g.Transform is not null);
+                    Assert.Equal(Matrix.CreateTranslation(delta), device.Transform!.Value);
+                    var rendered = device.Children.OfType<GeometryDrawing>()
+                        .Where(d => d.Pen?.Thickness == 1.35).Select(d => d.Geometry!.Bounds);
+                    Assert.Equal(Enumerable.Range(0, leds.Length)
+                        .Select(i => canvas.LedBounds(matrix, i)), rendered);
                 }
-                window.MouseUp(start, MouseButton.Left);
+                window.MouseUp(start + new Vector(3.75, -2.25) * canvas.Cell, MouseButton.Left);
+                Assert.Equal(new Vector(4, -2), Cell(0) - initial[0]);
+                for (var i = 1; i < leds.Length; i++)
+                {
+                    Assert.Equal(initial[i] - initial[0], Cell(i) - Cell(0));
+                }
             }
             finally
             {
