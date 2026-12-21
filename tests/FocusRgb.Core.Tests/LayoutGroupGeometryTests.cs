@@ -4,6 +4,19 @@ namespace FocusRgb.Core.Tests
 {
     public sealed class LayoutGroupGeometryTests
     {
+        [Theory]
+        [InlineData(3, 2)]
+        [InlineData(2, 3)]
+        public void Scale_UsesSmallerNaturalRatio_WhenRelocking(double x, double y)
+        {
+            var panel = new Strip("panel", "z", [new("a", new(0, 0)), new("b", new(1, 1))],
+                new(0.5, 0.5, 0, x / 64, y / 64));
+            var result = new LayoutGroupGeometry.Spacing([panel], 64).Scale(1, 1, false, relock: true);
+            Assert.Equal(2d / 64, result[0].Placement!.ScaleX);
+            Assert.Equal(2d / 64, result[0].Placement!.ScaleY);
+            Assert.Equal(LayoutGroupGeometry.Measure([panel]).Center, LayoutGroupGeometry.Measure(result).Center);
+        }
+
         [Fact]
         public void Scale_UsesCanvasCentersAndLocalSpacing_WhenMembersAreRotated()
         {

@@ -128,8 +128,9 @@ namespace FocusRgb.Core.Rendering
                     var sy = reset ? _naturalY[i] : p.ScaleY * y;
                     if (relock && _x[i] && _y[i])
                     {
-                        var ratio = sx / _natural[i];
+                        var ratio = Math.Min(sx / _natural[i], sy / _naturalY[i]);
                         if (ratio < 1 - 1e-10 || ratio > 4 + 1e-10) { return _strips; }
+                        sx = ratio * _natural[i];
                         sy = ratio * _naturalY[i];
                     }
                     var scaled = strip with { Placement = p with { ScaleX = sx, ScaleY = sy } };

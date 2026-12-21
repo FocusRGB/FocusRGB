@@ -237,7 +237,7 @@ namespace FocusRgb.App.ViewModels
             var ratios = horizontal ? spacing.X : spacing.Y;
             if (ratios.Length == 0) { return; }
             var factor = 1 + delta / ratios[0];
-            ApplyScale(spacing, horizontal || AspectLocked ? factor : 1, horizontal ? 1 : factor);
+            ApplyScale(spacing, horizontal || AspectLocked ? factor : 1, !horizontal || AspectLocked ? factor : 1);
         }
 
         internal bool ApplyScale(LayoutGroupGeometry.Spacing spacing, double x, double y, bool relock = false)

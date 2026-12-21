@@ -23,6 +23,8 @@ namespace FocusRgb.App
         private static readonly Pen FramePen = new(Brush.Parse("#99A0AEC0"));
         private static readonly Pen Shadow = new(Brush.Parse("#CD080F1A"), 2.5);
         private static readonly Pen Outline = new(Brush.Parse("#BBDCE6F2"), 0.85);
+        private const double DevicePadding = 6;
+        private const double GroupPadding = 11;
         private static readonly Pen GroupOutline = new(Brush.Parse("#D0658BAF"), 1.5);
         private static readonly Pen ActiveGroupOutline = new(Brushes.DeepSkyBlue, 2);
         private readonly Dictionary<LayoutGroup, Rect> _groupBounds = [];
@@ -49,7 +51,8 @@ namespace FocusRgb.App
             var bounds = new Rect(Origin.X + CanvasGrid.Pixel(b.Left, GridSize) * Cell,
                 Origin.Y + CanvasGrid.Pixel(b.Top, GridSize) * Cell,
                 (CanvasGrid.Pixel(b.Right, GridSize) - CanvasGrid.Pixel(b.Left, GridSize) + 1) * Cell,
-                (CanvasGrid.Pixel(b.Bottom, GridSize) - CanvasGrid.Pixel(b.Top, GridSize) + 1) * Cell).Inflate(9);
+                (CanvasGrid.Pixel(b.Bottom, GridSize) - CanvasGrid.Pixel(b.Top, GridSize) + 1) * Cell).Inflate(
+                    _editor.ActiveGroup is null ? DevicePadding : GroupPadding);
             for (var x = -1; x <= 1; x++)
             {
                 for (var y = -1; y <= 1; y++)
@@ -240,6 +243,8 @@ namespace FocusRgb.App
                         context.DrawRectangle(null, StartMarker, rect.Inflate(3));
                     }
                 }
+                var border = bounds.Inflate(DevicePadding);
+                context.DrawRectangle(null, selected ? ActiveGroupOutline : GroupOutline, border, 4, 4);
                 if (editor.GroupOf(index) is { } group)
                 {
                     _groupBounds[group] = _groupBounds.TryGetValue(group, out var previous)
@@ -252,7 +257,7 @@ namespace FocusRgb.App
             }
             foreach (var (group, bounds) in _groupBounds)
             {
-                var outline = bounds.Inflate(5);
+                var outline = bounds.Inflate(GroupPadding);
                 if (outline.Intersects(new Rect(Bounds.Size)))
                 {
                     var active = group == editor.ActiveGroup;

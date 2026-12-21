@@ -402,8 +402,8 @@
                     <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding ScaleY}" />
                     <Button Grid.Column="3" Content="+" Command="{Binding IncreaseY}" />
                   </Grid>
-                  <ToggleButton Content="Lock aspect ratio" IsChecked="{Binding AspectLocked, Mode=OneWay}"
-                                Command="{Binding ToggleAspect}" />
+                  <CheckBox Content="Lock aspect ratio" IsChecked="{Binding AspectLocked, Mode=OneWay}"
+                            Command="{Binding ToggleAspect}" />
                 </StackPanel>
               </StackPanel>
             </ScrollViewer>

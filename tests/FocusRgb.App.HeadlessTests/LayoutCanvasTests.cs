@@ -16,6 +16,36 @@ namespace FocusRgb.App.HeadlessTests
     public sealed class LayoutCanvasTests
     {
         [AvaloniaFact]
+        public void AspectLock_UpdatesBothStates_WhenCheckBoxIsClicked()
+        {
+            var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
+            var window = new MainWindow(model) { Height = 1300 };
+            window.Show();
+            try
+            {
+                var tabs = window.FindControl<TabControl>("MainTabs")!;
+                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
+                window.UpdateLayout();
+                var aspect = window.GetVisualDescendants().OfType<CheckBox>()
+                    .Single(box => Equals(box.Content, "Lock aspect ratio"));
+                Assert.True(aspect.IsChecked);
+                foreach (var expected in new[] { false, true })
+                {
+                    var point = aspect.TranslatePoint(new Point(10, 12), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                    Assert.Equal(expected, model.LayoutEditor.AspectLocked);
+                    Assert.Equal(expected, aspect.IsChecked);
+                }
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void Handles_ChangeSpacingAndKeepCellSize_WhenDraggedFromSelectionEdge()
         {
             var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
@@ -29,6 +59,7 @@ namespace FocusRgb.App.HeadlessTests
                 var handle = canvas.Handles().Single(h => h.Radius.X > 0 && h.Radius.Y == 0);
                 var start = canvas.TranslatePoint(handle.Box.Center, window)!.Value;
                 var before = canvas.LedBounds(editor.Current!, 29);
+                Assert.Equal(before.Right + 6, handle.Box.Center.X, 8);
                 window.MouseDown(start, MouseButton.Left);
                 window.MouseMove(start + new Vector(50, 0), RawInputModifiers.LeftMouseButton);
                 window.MouseMove(start + new Vector(25, 0), RawInputModifiers.LeftMouseButton);
@@ -515,7 +546,10 @@ namespace FocusRgb.App.HeadlessTests
                     canvas.Render(context);
                 }
                 var expected = canvas.LedBounds(original[1], 0).Union(canvas.LedBounds(original[1], 59))
-                    .Union(canvas.LedBounds(original[0], 0)).Inflate(5);
+                    .Union(canvas.LedBounds(original[0], 0)).Inflate(11);
+                Assert.Contains(canvas.Handles(), h => h.Box.Center == expected.TopLeft);
+                var device = canvas.LedBounds(original[1], 0).Union(canvas.LedBounds(original[1], 59)).Inflate(6);
+                Assert.Contains(drawing.Children.OfType<GeometryDrawing>(), d => d.Geometry?.Bounds == device);
                 Assert.Contains(drawing.Children.OfType<GeometryDrawing>(), d =>
                     d.Geometry?.Bounds == expected && d.Pen?.Thickness == 2);
                 var start = Led(1);
@@ -874,6 +908,14 @@ namespace FocusRgb.App.HeadlessTests
                 var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
                 var hide = window.FindControl<CheckBox>("HideStrip")!;
                 var enable = window.FindControl<CheckBox>("EnableStrip")!;
+                var drawing = new DrawingGroup();
+                using (var context = drawing.Open())
+                {
+                    canvas.Render(context);
+                }
+                var border = canvas.LedBounds(wall, 0).Union(canvas.LedBounds(wall, 59)).Inflate(6);
+                Assert.Contains(drawing.Children.OfType<GeometryDrawing>(), d =>
+                    d.Geometry?.Bounds == border && d.Pen is not null);
                 var visible = OutlineCount();
                 var frame = editor.Frame!;
                 Click(hide);
