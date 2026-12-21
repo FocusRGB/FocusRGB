@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.7.0/sdk/spec/plugin-protocol.schema.json",
+  "$id": "https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-v1.8.0/sdk/spec/plugin-protocol.schema.json",
   "title": "FocusRGB newline JSON-RPC message",
   "oneOf": [
     { "$ref": "#/$defs/requests" },
@@ -230,16 +230,16 @@
     "pluginHostInfo": { "type": "object", "additionalProperties": false, "required": ["name", "version"], "properties": { "name": { "type": "string" }, "version": { "type": "string" } } },
     "initializeParameters": {
       "type": "object", "additionalProperties": false, "required": ["contractVersion", "host"],
-      "properties": { "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7"] }, "host": { "$ref": "#/$defs/pluginHostInfo" } }
+      "properties": { "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7", "1.8"] }, "host": { "$ref": "#/$defs/pluginHostInfo" } }
     },
     "initializeResult": {
       "allOf": [{
         "if": { "properties": { "capabilities": { "contains": { "properties": { "id": { "const": "preview.devices" } } } } } },
-        "then": { "properties": { "contractVersion": { "const": "1.7" } } }
+        "then": { "properties": { "contractVersion": { "enum": ["1.7", "1.8"] } } }
       }],
       "if": { "properties": { "capabilities": { "contains": { "$ref": "#/$defs/driverCapability" } } } },
       "then": {
-        "properties": { "contractVersion": { "enum": ["1.5", "1.6", "1.7"] } },
+        "properties": { "contractVersion": { "enum": ["1.5", "1.6", "1.7", "1.8"] } },
         "if": { "properties": { "capabilities": { "contains": {
           "properties": {
             "id": { "enum": ["driver.frames", "driver.status"] },
@@ -255,7 +255,7 @@
       },
       "type": "object", "additionalProperties": false, "required": ["pluginId", "pluginVersion", "contractVersion", "capabilities"],
       "properties": {
-        "pluginId": { "type": "string" }, "pluginVersion": { "type": "string" }, "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7"] },
+        "pluginId": { "type": "string" }, "pluginVersion": { "type": "string" }, "contractVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2", "1.4", "1.5", "1.6", "1.7", "1.8"] },
         "capabilities": { "type": "array", "items": { "$ref": "#/$defs/pluginCapability" } },
         "sdk": { "$ref": "#/$defs/pluginSdkInfo" }
       }

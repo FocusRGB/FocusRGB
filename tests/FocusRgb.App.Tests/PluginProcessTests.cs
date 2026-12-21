@@ -39,6 +39,7 @@ namespace FocusRgb.App.Tests
         }
 
         [Theory]
+        [InlineData("output", "1.8", "supported", true)]
         [InlineData("output", "1.7", "supported", true)]
         [InlineData("output", "1.7", "unsupported", true)]
         [InlineData("output", "1.7", "unknown", false)]

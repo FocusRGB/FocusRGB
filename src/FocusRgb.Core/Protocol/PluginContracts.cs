@@ -27,6 +27,12 @@ namespace FocusRgb.Core.Protocol
     public sealed class PluginManifest
     {
         public int SchemaVersion { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? DisplayName
+        {
+            get;
+            init => field = value ?? throw new System.Text.Json.JsonException("Display name cannot be null.");
+        }
         public string? Id { get; init; }
         public string? Version { get; init; }
         public string? ContractVersion { get; init; }

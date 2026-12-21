@@ -27,7 +27,10 @@ namespace FocusRgb.App.Tests
                 _temporaryDirectory.Path, TestContext.Current.CancellationToken);
             var inventory = new PluginInventory(_temporaryDirectory.Path);
 
+            var path = Path.Combine(_temporaryDirectory.Path, "fake-output", PluginPackage.ManifestFileName);
+            File.WriteAllText(path, File.ReadAllText(path).Insert(1, "\"displayName\":\"Studio\","));
             var custom = Assert.Single(inventory.List(["fake-output"], []));
+            Assert.Equal("Studio", custom.DisplayName);
             Assert.False(custom.IsOfficial);
             Assert.True(custom.IsEnabled);
 

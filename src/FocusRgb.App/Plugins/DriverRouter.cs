@@ -59,7 +59,7 @@ namespace FocusRgb.App.Plugins
                 }
                 return;
             }
-            var session = new Session(entry.PluginId, client, Supports("driver.frames"), entry.Handshake!.ContractVersion is "1.6" or "1.7");
+            var session = new Session(entry.PluginId, client, Supports("driver.frames"), entry.Handshake!.ContractVersion is "1.6" or "1.7" or "1.8");
             lock (_gate)
             {
                 if (_sessions.TryGetValue(entry.PluginId, out var previous))

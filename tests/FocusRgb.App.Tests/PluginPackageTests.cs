@@ -25,6 +25,22 @@ namespace FocusRgb.App.Tests
         }
 
         [Theory]
+        [InlineData("1.7", "Name", false)]
+        [InlineData("1.8", null, false)]
+        [InlineData("1.8", "  ", false)]
+        [InlineData("1.8", "A\nB", false)]
+        [InlineData("1.8", "A\u202eB", false)]
+        [InlineData("1.8", "Name", true)]
+        public void Load_ValidatesDisplayName_WhenPresent(string version, string? name, bool valid)
+        {
+            var directory = WritePackage(Manifest() with { ContractVersion = version });
+            var path = Path.Combine(directory, PluginPackage.ManifestFileName);
+            File.WriteAllText(path, File.ReadAllText(path).Insert(1, $"\"displayName\":{JsonSerializer.Serialize(name)},"));
+            Assert.Equal(valid, PluginPackage.Load(_directory, "fake-output").IsSuccess);
+        }
+
+        [Theory]
+        [InlineData("1.8", true, true, true)]
         [InlineData("1.4", true, false, false)]
         [InlineData("1.4", false, true, false)]
         [InlineData("1.7", true, true, true)]

@@ -1,6 +1,6 @@
-# FocusRGB plugin protocol 1.7 and optional package settings extension
+# FocusRGB plugin protocol 1.8 and optional package settings extension
 
-Hosts accept 1.0, 1.1, 1.2, 1.4, 1.5, 1.6 and 1.7. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
+Hosts accept 1.0, 1.1, 1.2, 1.4, 1.5, 1.6, 1.7 and 1.8. Protocol 1.3 is withdrawn and must be rejected. The package settings extension below is host-only.
 
 This document is the normative, language-neutral contract between the FocusRGB host and a
 plugin process. The JSON schemas beside this document are normative machine-readable
@@ -113,7 +113,7 @@ physical writer may safely acquire a device.
 
 ### `plugin/deactivate`
 
-Parameters are empty. Any plugin negotiating 1.4, 1.5, 1.6 or 1.7 can declare `plugin.deactivate` with
+Parameters are empty. Any plugin negotiating 1.4, 1.5, 1.6, 1.7 or 1.8 can declare `plugin.deactivate` with
 `supported` or `unverified` support. Otherwise the host skips the request. The plugin
 controls its own deactivation sequence and remains available for future requests.
 
@@ -134,7 +134,7 @@ The result contains exactly one `outcome` and an optional `reason` with string `
 
 ### Read-only device previews (1.7)
 
-Only an `output` plugin on 1.7 may declare `preview.devices` in `initialize`. Support must be
+Only an `output` plugin on 1.7 or 1.8 may declare `preview.devices` in `initialize`. Support must be
 `supported`, `unverified` or `unsupported`. The first two enable these host-to-plugin notifications
 (no ID or response). They grant no control or rendering authority. The host excludes the
 recipient itself. A preview must never register mirrored devices as its own.
@@ -312,6 +312,12 @@ or later. `entryPoint` remains a package-relative module path.
 Node runner entry points end in `.js`, `.mjs`, or `.cjs`; Python runner entry points end in `.py`.
 Direct executable packages omit `runtime`, including the no-SDK Python conformance example.
 
+Only manifests declaring contract 1.8 may include `displayName`. It must be a nonblank string
+of 1 to 128 Unicode scalar values without control (Cc) or format (Cf) characters. The host
+uses this name for display, including preview inventory. Without it, the host uses the
+built-in Steam or SignalRGB label when available and otherwise the package ID. Routing and
+persistence always use `id`.
+
 For official discovery, a plugin repository uses the `focusrgb-plugin` topic and publishes one
 stable GitHub release containing exactly one package ZIP, the identical root
 `focusrgb-plugin.json`, and `SHA256SUMS` entries for both assets. The standalone manifest lets the
@@ -338,6 +344,7 @@ Contract versions are `major.minor`; package versions are semantic `major.minor.
 - Contract 1.2 adds the optional `game.catalog` capability and `game` catalog item metadata.
 - Contract 1.4 adds optional `plugin.deactivate` support across plugin roles.
 - Contract 1.5 adds optional LED driver operations and LAN access declarations.
+- Contract 1.8 adds the optional manifest display name.
 - Contract 1.7 adds read-only device previews.
 - Contract 1.6 adds optional zone geometry, USB HID access declarations and the expiry exception.
 - Patch releases change implementation or documentation without changing the wire contract.
@@ -346,7 +353,7 @@ Contract versions are `major.minor`; package versions are semantic `major.minor.
 - Unknown optional capabilities are ignored. Required behavior is invoked only after capability
   negotiation, leaving room for game events and native frame output in later 1.x versions.
 
-Schema `$id`s target `spec-v1.7.0`. Every released schema must resolve to its protocol release tag, using
+Schema `$id`s target `spec-v1.8.0`. Every released schema must resolve to its protocol release tag, using
 `https://raw.githubusercontent.com/FocusRGB/FocusRGB/spec-vX.Y.Z/sdk/spec/<schema-name>`.
 
 ## Optional package settings host extension
@@ -377,9 +384,53 @@ declares:
   array containing only strings. This is an optional host UI hint: hosts may ignore unknown or
   missing formats and use the normal editor for the declared type. Values remain plain strings
   or JSON string arrays, with the same type and size validation. Known formats with incompatible
-  types are rejected. This schema-v1 host extension adds no RPC surface; the contract stays 1.7
-  and requires no new spec tag;
+  types are rejected. Folder formats require no RPC changes;
 - optional `minimum` and `maximum`: inclusive numeric bounds, with minimum no greater than maximum.
+
+### Extended Configure controls (schema version 1)
+
+These optional additions require a desktop host supporting protocol 1.8 or later. They do
+not change RPC or require a new package contract. Earlier hosts can reject unknown properties
+or show ordinary editors instead. Omit `layout` to show all fields in declaration order.
+
+An optional `layout` array contains up to 128 nodes total across all levels. Reference every
+field exactly once. A section can contain sections down to three levels, counting the outer
+section as level one. Section titles have a 128-character limit. Optional descriptions and
+info text have a 512-character limit. For example, with fields `enabled` and `brightness`:
+
+```json
+[
+  { "type": "field", "id": "enabled" },
+  { "type": "divider" },
+  { "type": "section", "title": "Light", "description": "Output settings",
+    "visibleWhen": { "field": "enabled", "equals": true },
+    "items": [
+      { "type": "info", "text": "Choose a level." },
+      { "type": "field", "id": "brightness" }
+    ] }
+]
+```
+
+Fields and sections may specify `visibleWhen` with a declared scalar field ID and exactly
+one of `equals` or `notEquals`. Provide a value matching the referenced field type.
+Self-references and cycles, including through enclosing sections, are invalid. Hidden
+editors retain their values. Save validates and writes every writable field, even when
+hidden. Reset restores effective defaults and reevaluates visibility.
+
+- A string or integer field without a format may supply `options`, an array of 1 to 64
+  objects such as `{"value":2,"label":"High"}`. Values must be distinct and match the
+  field type and bounds. The optional label is limited to 128 characters and defaults to
+  the value as text. Defaults and saved values must match an option.
+- `format: "slider"` requires an integer or number field with finite minimum and maximum.
+  Optional `step` must be positive and finite. Integers use whole steps (default 1).
+  Numbers are continuous by default. Opening the editor preserves exact stored values.
+- `format: "color"` requires a string with a hash and six RGB hex digits (`#RRGGBB`).
+  The picker has no alpha channel. Read-only pickers, sliders and dropdowns are disabled.
+- `format: "loopback-url"` requires a read-only string. Only an Open button is shown.
+  It launches the default browser after a click and a second URL check. The URL must be
+  well formed with literal `http://127.0.0.1:`, a decimal port from 1 to 65535, and
+  optional path, query and fragment. Credentials, whitespace, controls and backslashes
+  are forbidden. Empty or malformed URLs disable the button and leave other fields usable.
 
 Schemas are limited to 256 KiB. String values are limited to 4096 characters and each serialized
 value to 8192 characters. The host removes control and Unicode format characters from rendered

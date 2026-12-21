@@ -20,7 +20,8 @@ namespace FocusRgb.App.Tests
 
         private async Task<PluginProcessClient> StartAsync(string id, params string[] args)
         {
-            var version = args.Contains("1.7") ? "1.7" : args.Contains("1.6") ? "1.6" : "1.5";
+            var index = Array.IndexOf(args, "--contract-version");
+            var version = index >= 0 ? args[index + 1] : "1.5";
             var launch = new PluginLaunchSpec
             {
                 FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--driver", id, .. args]
@@ -36,14 +37,14 @@ namespace FocusRgb.App.Tests
             return client;
         }
 
-        private static InstalledPluginInfo Installed(string id, bool enabled = true) => new()
+        private static InstalledPluginInfo Installed(string id, bool enabled = true, string? name = null) => new()
         {
-            Id = id, DisplayName = id, IsEnabled = enabled,
+            Id = id, DisplayName = name ?? id, IsEnabled = enabled,
             Manifest = new PluginManifest { Roles = ["driver"] }
         };
 
         private Task<PluginProcessClient> PreviewAsync() =>
-            StartAsync("viewer", "--preview-support", "unverified", "--contract-version", "1.7",
+            StartAsync("viewer", "--preview-support", "unverified", "--contract-version", "1.8",
                 "--physical-id", "fake:viewer-strip");
 
         private bool Received(string text) => _logs.Any(line =>
@@ -52,9 +53,10 @@ namespace FocusRgb.App.Tests
         [Fact]
         public async Task Inventory_ReplacesPrivateSnapshot_WhenDriversChange()
         {
-            _gateway.UpdateInstalledPlugins([Installed("viewer"), Installed("a", false)]);
+            _gateway.UpdateInstalledPlugins([Installed("viewer"), Installed("a", false, "Studio")]);
             await using var preview = await PreviewAsync();
             await WaitAsync(() => Received("\"status\":\"disabled\",\"devices\":[]"));
+            Assert.True(Received("\"driverId\":\"a\",\"displayName\":\"Studio\""));
             await using var driver = await StartAsync("a", "--private-id", "--notify-driver", "--connect-second-on-status");
             await WaitAsync(() => _gateway.GetDevices("a")?[0].Online == true);
             _gateway.UpdateInstalledPlugins([Installed("viewer"), Installed("a")]);
@@ -107,7 +109,7 @@ namespace FocusRgb.App.Tests
             var started = await PluginProcessClient.StartAsync(new PluginLaunchSpec
             {
                 FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--preview-delay-ms", "1200"]
-            }, new PluginManifest { Id = "fake-output", ContractVersion = "1.7", Roles = ["output"] }, Token);
+            }, new PluginManifest { Id = "fake-output", ContractVersion = ContractVersion.Current, Roles = ["output"] }, Token);
             await using var preview = started.Client!;
             preview.LogReceived += (_, line) => _logs.Enqueue("viewer " + line);
             _gateway.Attach([PluginRuntimeEntry.Ok("fake-output", preview, started.Handshake!)]);
