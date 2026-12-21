@@ -37,6 +37,32 @@ namespace FocusRgb.App
         private LayoutEditorViewModel? _editor;
         private Point? _drag;
         private bool _panning;
+        private (LayoutGroupGeometry.Spacing Start, Vector Radius, LayoutGroupGeometry.Spacing Current)? _resize;
+
+        internal IEnumerable<(Rect Box, Vector Radius)> Handles()
+        {
+            if (_editor?.Spacing is not { } spacing || spacing.X.Length + spacing.Y.Length == 0)
+            {
+                yield break;
+            }
+            var b = spacing.Footprint;
+            var bounds = new Rect(Origin.X + CanvasGrid.Pixel(b.Left, GridSize) * Cell,
+                Origin.Y + CanvasGrid.Pixel(b.Top, GridSize) * Cell,
+                (CanvasGrid.Pixel(b.Right, GridSize) - CanvasGrid.Pixel(b.Left, GridSize) + 1) * Cell,
+                (CanvasGrid.Pixel(b.Bottom, GridSize) - CanvasGrid.Pixel(b.Top, GridSize) + 1) * Cell).Inflate(9);
+            for (var x = -1; x <= 1; x++)
+            {
+                for (var y = -1; y <= 1; y++)
+                {
+                    if (x == 0 && y == 0) { continue; }
+                    var center = bounds.Center + new Vector(x * bounds.Width / 2, y * bounds.Height / 2);
+                    var radius = new Vector(x * Math.Max(Cell, b.Width * Unit / 2),
+                        y * Math.Max(Cell, b.Height * Unit / 2));
+                    yield return (new Rect(center.X - 4, center.Y - 4, 8, 8), radius);
+                }
+            }
+        }
+
         private Point? _anchor;
         private Rect? _marquee;
         private static readonly IBrush MarqueeFill = Brush.Parse("#403894FF");
@@ -234,6 +260,10 @@ namespace FocusRgb.App
                     DrawLabel(context, editor.DisplayName(group), outline, active, cache: false);
                 }
             }
+            foreach (var handle in Handles())
+            {
+                context.DrawRectangle(null, ActiveGroupOutline, handle.Box);
+            }
             if (_marquee is { } area)
             {
                 context.DrawRectangle(MarqueeFill, StartMarker, area);
@@ -349,7 +379,18 @@ namespace FocusRgb.App
             {
                 return;
             }
-            if (hit >= 0)
+            if (!_panning && !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                foreach (var handle in Handles())
+                {
+                    if (handle.Box.Contains(point))
+                    {
+                        _resize = (editor.Spacing!, handle.Radius, editor.Spacing!);
+                        break;
+                    }
+                }
+            }
+            if (_resize is null && hit >= 0)
             {
                 var toggle = e.KeyModifiers.HasFlag(KeyModifiers.Control);
                 editor.Select(hit, toggle);
@@ -359,7 +400,7 @@ namespace FocusRgb.App
                     return;
                 }
             }
-            else if (!_panning)
+            else if (!_panning && _resize is null)
             {
                 _anchor = point;
             }
@@ -409,6 +450,23 @@ namespace FocusRgb.App
             {
                 var point = e.GetPosition(this);
                 var delta = point - start;
+                if (_resize is { } drag)
+                {
+                    if (editor.Spacing == drag.Current)
+                    {
+                        var r = drag.Radius;
+                        var x = r.X == 0 ? 1 : 1 + delta.X / r.X;
+                        var y = r.Y == 0 ? 1 : 1 + delta.Y / r.Y;
+                        if (editor.AspectLocked || drag.Start.X.Length == 0 || drag.Start.Y.Length == 0)
+                        {
+                            x = y = 1 + (delta.X * r.X + delta.Y * r.Y) / (r.X * r.X + r.Y * r.Y);
+                        }
+                        editor.ApplyScale(drag.Start, x, y);
+                        _resize = (drag.Start, r, editor.Spacing!);
+                    }
+                    e.Handled = true;
+                    return;
+                }
                 if (_anchor is { } anchor)
                 {
                     _marquee = new Rect(anchor, point).Normalize();
@@ -443,6 +501,7 @@ namespace FocusRgb.App
                 }
                 _anchor = null;
                 _marquee = null;
+                _resize = null;
                 _drag = null;
                 e.Pointer.Capture(null);
                 InvalidateVisual();
@@ -452,6 +511,7 @@ namespace FocusRgb.App
 
         protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
         {
+            _resize = null;
             _drag = null;
             _anchor = null;
             _marquee = null;

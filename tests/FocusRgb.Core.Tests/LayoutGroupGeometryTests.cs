@@ -4,6 +4,45 @@ namespace FocusRgb.Core.Tests
 {
     public sealed class LayoutGroupGeometryTests
     {
+        [Fact]
+        public void Scale_UsesCanvasCentersAndLocalSpacing_WhenMembersAreRotated()
+        {
+            var pair = Pair();
+            var scaled = new LayoutGroupGeometry.Spacing(pair, 4).Scale(1.25, 1, false);
+            var first = LayoutGroupGeometry.Measure([scaled[0]]);
+            var second = LayoutGroupGeometry.Measure([scaled[1]]);
+            Assert.Equal(0.3125, second.Center.X - first.Center.X, 10);
+            Assert.Equal(0.625, second.Center.Y, 10);
+            Assert.Equal(0.3125, second.Height, 10);
+            Assert.Equal(90, scaled[1].Placement!.Rotation);
+        }
+
+        [Theory]
+        [InlineData(0.5, 0.1, 0.5)]
+        [InlineData(0.5, 2, 1)]
+        [InlineData(2, 0.1, 1)]
+        [InlineData(2, 5, 4)]
+        public void Scale_ClampsWithoutShrinkingLegacyLayouts_WhenOutsideRange(double scale, double factor, double expected)
+        {
+            var strip = Pair()[0] with { Placement = new(0.4, 0.5, ScaleX: scale / 64) };
+            var result = new LayoutGroupGeometry.Spacing([strip], 64).Scale(factor, 1, true);
+            Assert.Equal(expected, result[0].Placement!.ScaleX * 64);
+            Assert.Equal(LayoutGroupGeometry.Measure([strip]).Center.X, LayoutGroupGeometry.Measure(result).Center.X, 10);
+        }
+
+        [Fact]
+        public void Scale_AllowsOnlyContraction_WhenAlreadyOversized()
+        {
+            var strip = new Strip("long", "a", Enumerable.Range(0, 600).Select(i => new Led($"led-{i}")).ToArray(),
+                new(-0.5, 0.5, ScaleX: 1198d / 512));
+            var spacing = new LayoutGroupGeometry.Spacing([strip], 512);
+            Assert.Equal(strip, spacing.Scale(2, 2, true)[0]);
+            Assert.Equal(599d / 512, spacing.Scale(0.1, 0.1, true)[0].Placement!.ScaleX);
+            var nearEdge = Pair()[0] with { Placement = new(0.01, 0.5, ScaleX: 1d / 64) };
+            var limited = new LayoutGroupGeometry.Spacing([nearEdge], 64).Scale(4, 4, true);
+            Assert.Equal(0, LayoutGroupGeometry.Measure(limited).Left, 10);
+        }
+
         private static Strip[] Pair() =>
         [
             new("a", "z", [new("0"), new("1")], new(0.125, 0.25, ScaleX: 0.25)),

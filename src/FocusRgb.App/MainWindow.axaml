@@ -390,6 +390,20 @@
                     <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding Rotation}" />
                     <Button Grid.Column="3" x:Name="RotateRight" Content="+" Command="{Binding RotateRight}" />
                   </Grid>
+                  <Grid ColumnDefinitions="*,Auto,62,Auto" ColumnSpacing="3" IsEnabled="{Binding CanScaleX}">
+                    <TextBlock VerticalAlignment="Center" Text="Scale X" />
+                    <Button Grid.Column="1" Content="&#x2212;" Command="{Binding DecreaseX}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding ScaleX}" />
+                    <Button Grid.Column="3" Content="+" Command="{Binding IncreaseX}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto,62,Auto" ColumnSpacing="3" IsEnabled="{Binding CanScaleY}">
+                    <TextBlock VerticalAlignment="Center" Text="Scale Y" />
+                    <Button Grid.Column="1" Content="&#x2212;" Command="{Binding DecreaseY}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Center" Text="{Binding ScaleY}" />
+                    <Button Grid.Column="3" Content="+" Command="{Binding IncreaseY}" />
+                  </Grid>
+                  <ToggleButton Content="Lock aspect ratio" IsChecked="{Binding AspectLocked, Mode=OneWay}"
+                                Command="{Binding ToggleAspect}" />
                 </StackPanel>
               </StackPanel>
             </ScrollViewer>

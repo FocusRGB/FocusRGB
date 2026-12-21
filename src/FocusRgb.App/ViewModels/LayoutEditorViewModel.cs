@@ -194,6 +194,67 @@ namespace FocusRgb.App.ViewModels
             ? $"{CanvasGrid.Pixel(p.X, GridSize):0}, {CanvasGrid.Pixel(p.Y, GridSize):0}" : "";
         public string Rotation => $"{ActiveGroup?.Rotation ?? Current?.Placement?.Rotation:0.##}°";
 
+        private LayoutGroupGeometry.Spacing? _spacing;
+        internal LayoutGroupGeometry.Spacing? Spacing => CanTransform && CanEdit && !Multiple
+            ? _spacing ??= new(ActiveGroup is { } group
+                ? Indices(group).Select(i => Draft.Strips[i]).ToArray() : [Current!], GridSize)
+            : null;
+
+        public bool CanScaleX => Spacing?.X.Length > 0;
+        public bool CanScaleY => Spacing?.Y.Length > 0;
+        public string ScaleX => Percentage(Spacing?.X);
+        public string ScaleY => Percentage(Spacing?.Y);
+        public bool AspectLocked { get; private set; } = true;
+
+        private static string Percentage(double[]? ratios)
+        {
+            if (ratios is not { Length: > 0 }) { return "-"; }
+            return ratios.Max() - ratios.Min() > 1e-8 ? "Mixed" : $"{ratios[0] * 100:0.##}%";
+        }
+
+        public void ToggleAspect()
+        {
+            if (Spacing is not { } spacing) { return; }
+            if (AspectLocked)
+            {
+                AspectLocked = false;
+            }
+            else
+            {
+                AspectLocked = ApplyScale(spacing, 1, 1, relock: true);
+            }
+            Notify();
+        }
+
+        public void IncreaseX() => Step(true, 0.1);
+        public void DecreaseX() => Step(true, -0.1);
+        public void IncreaseY() => Step(false, 0.1);
+        public void DecreaseY() => Step(false, -0.1);
+
+        private void Step(bool horizontal, double delta)
+        {
+            if (Spacing is not { } spacing) { return; }
+            var ratios = horizontal ? spacing.X : spacing.Y;
+            if (ratios.Length == 0) { return; }
+            var factor = 1 + delta / ratios[0];
+            ApplyScale(spacing, horizontal || AspectLocked ? factor : 1, horizontal ? 1 : factor);
+        }
+
+        internal bool ApplyScale(LayoutGroupGeometry.Spacing spacing, double x, double y, bool relock = false)
+        {
+            var updated = spacing.Scale(x, y, AspectLocked, relock);
+            if (relock && spacing.IsOriginal(updated)) { return false; }
+            if (ActiveGroup is { } group)
+            {
+                EditGroup(group, _ => updated, group.Rotation);
+            }
+            else
+            {
+                Replace(updated[0]);
+            }
+            return true;
+        }
+
         public NativeLayout? Selected
         {
             get => _original;
@@ -500,6 +561,7 @@ namespace FocusRgb.App.ViewModels
 
         private void Notify()
         {
+            _spacing = null;
             foreach (var device in PlacedDevices)
             {
                 device.Highlight(IsSelected(device.Index));
@@ -577,37 +639,19 @@ namespace FocusRgb.App.ViewModels
         private Placement Centered(Strip strip)
         {
             var count = strip.Leds.Length;
-            if (strip.Leds[0].Position is not null)
+            var scale = LayoutGroupGeometry.NaturalScale(strip, GridSize);
+            if (strip.Leds[0].Position is not null || strip.Placement?.SamplePath is { Length: > 0 })
             {
-                var bounds = LayoutGroupGeometry.Measure([strip with { Placement = new(0, 0) }]);
-                var span = Math.Max(bounds.Width, bounds.Height);
-                var fit = span > 0 ? (GridSize - 1d) / GridSize / span : 1;
-                if (!double.IsFinite(fit)) { fit = 1; }
-                static double MinimumStep(IEnumerable<double> coordinates)
+                var placement = new Placement(0, 0, ScaleX: scale, ScaleY: scale)
                 {
-                    var values = coordinates.Distinct().Order().ToArray();
-                    var step = double.PositiveInfinity;
-                    for (var i = 1; i < values.Length; i++)
-                    {
-                        var delta = values[i] - values[i - 1];
-                        if (delta > 1e-9) { step = Math.Min(step, delta); }
-                    }
-                    return step;
-                }
-
-                var points = strip.Leds.Select(led => led.Position).OfType<Point2D>();
-                var minStep = Math.Min(MinimumStep(points.Select(p => p.X)), MinimumStep(points.Select(p => p.Y)));
-                // Remove subtraction noise before the canvas floors LED positions to cells.
-                var naturalScale = double.IsFinite(minStep) ? Math.Round(1d / minStep, 12) / GridSize : fit;
-                var cellScale = Math.Min(naturalScale, fit);
-                return new(0.5 - bounds.Center.X * cellScale, 0.5 - bounds.Center.Y * cellScale,
-                    ScaleX: cellScale, ScaleY: cellScale);
+                    SamplePath = strip.Placement?.SamplePath
+                };
+                var center = LayoutGroupGeometry.Measure([strip with { Placement = placement }]).Center;
+                return placement with { X = 0.5 - center.X, Y = 0.5 - center.Y };
             }
 
-            // Single LEDs sample at local X = 0.5. Keep that offset within the origin cell and scale positive.
-            var scale = (count == 1 ? 0.5 : count - 1d) / GridSize;
             return new Placement(CanvasGrid.Center(Math.Max(0, (GridSize - count) / 2), GridSize),
-                CanvasGrid.Center(GridSize / 2, GridSize), ScaleX: scale);
+                CanvasGrid.Center(GridSize / 2, GridSize), ScaleX: scale, ScaleY: (double)CanvasGrid.Size / GridSize);
         }
 
         public void ShrinkCanvas() => ResizeCanvas(GridSize - 8);
@@ -733,7 +777,8 @@ namespace FocusRgb.App.ViewModels
         {
             if (ActiveGroup is { } group)
             {
-                EditGroup(group, strips => LayoutGroupGeometry.Reset(strips, group.Rotation), 0);
+                EditGroup(group, strips => LayoutGroupGeometry.Reset(
+                    new LayoutGroupGeometry.Spacing(strips, GridSize).Scale(1, 1, false, reset: true), group.Rotation), 0);
             }
             else if (Current is { Placement: not null } strip)
             {

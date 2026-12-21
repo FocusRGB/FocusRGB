@@ -16,6 +16,49 @@ namespace FocusRgb.App.HeadlessTests
     public sealed class LayoutCanvasTests
     {
         [AvaloniaFact]
+        public void Handles_ChangeSpacingAndKeepCellSize_WhenDraggedFromSelectionEdge()
+        {
+            var editor = MainWindowViewModel.CreatePreview(LegacyLayouts.Create()).LayoutEditor;
+            var canvas = new LayoutCanvas { DataContext = editor };
+            var window = new Window { Content = canvas, Width = 600, Height = 600 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                Assert.Equal(8, canvas.Handles().Count());
+                var handle = canvas.Handles().Single(h => h.Radius.X > 0 && h.Radius.Y == 0);
+                var start = canvas.TranslatePoint(handle.Box.Center, window)!.Value;
+                var before = canvas.LedBounds(editor.Current!, 29);
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(start + new Vector(50, 0), RawInputModifiers.LeftMouseButton);
+                window.MouseMove(start + new Vector(25, 0), RawInputModifiers.LeftMouseButton);
+                window.MouseUp(start + new Vector(25, 0), MouseButton.Left);
+                var after = canvas.LedBounds(editor.Current!, 29);
+                Assert.InRange(after.X - before.X, 25 - canvas.Cell, 25 + canvas.Cell);
+                Assert.Equal(new Size(canvas.Cell, canvas.Cell), after.Size);
+
+                editor.Select(2, toggle: true);
+                editor.GroupSelected();
+                editor.ToggleAspect();
+                var corner = canvas.Handles().Single(h => h.Radius.X > 0 && h.Radius.Y > 0);
+                start = canvas.TranslatePoint(corner.Box.Center, window)!.Value;
+                var end = start + new Vector(15, 20);
+                var group = LayoutGroupGeometry.Measure(editor.Draft.Strips.Where((_, i) => i != 1));
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(end, MouseButton.Left);
+                var moved = LayoutGroupGeometry.Measure(editor.Draft.Strips.Where((_, i) => i != 1));
+                Assert.True(moved.Width > group.Width);
+                Assert.True(moved.Height > group.Height);
+                Assert.Equal(group.Center.Y, moved.Center.Y, 10);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void FitCanvas_KeepsDefaultSize_WhenStartingWithNoDevices()
         {
             var model = MainWindowViewModel.CreatePreview();
