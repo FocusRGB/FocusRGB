@@ -41,9 +41,9 @@ namespace FocusRgb.App
         private Vector _moveOffset;
         private readonly Dictionary<Strip, Rect[]> _moveRects = [];
         private bool _panning;
-        private (LayoutGroupGeometry.Spacing Start, Vector Radius, LayoutGroupGeometry.Spacing Current)? _resize;
+        private (LayoutGroupGeometry.Spacing Start, Vector Span, Point2D Pivot, LayoutGroupGeometry.Spacing Current)? _resize;
 
-        internal IEnumerable<(Rect Box, Vector Radius)> Handles()
+        internal IEnumerable<(Rect Box, Vector Span, Point2D Pivot)> Handles()
         {
             if (_editor?.Spacing is not { } spacing || spacing.X.Length + spacing.Y.Length == 0)
             {
@@ -61,9 +61,11 @@ namespace FocusRgb.App
                 {
                     if (x == 0 && y == 0) { continue; }
                     var center = bounds.Center + new Vector(x * bounds.Width / 2, y * bounds.Height / 2);
-                    var radius = new Vector(x * Math.Max(Cell, b.Width * Unit / 2),
-                        y * Math.Max(Cell, b.Height * Unit / 2));
-                    yield return (new Rect(center.X - 4, center.Y - 4, 8, 8), radius);
+                    var pivot = new Point2D(x > 0 ? b.Left : x < 0 ? b.Right : b.Center.X,
+                        y > 0 ? b.Top : y < 0 ? b.Bottom : b.Center.Y);
+                    var span = new Vector(x * Math.Max(Cell, b.Width * Unit),
+                        y * Math.Max(Cell, b.Height * Unit));
+                    yield return (new Rect(center.X - 4, center.Y - 4, 8, 8), span, pivot);
                 }
             }
         }
@@ -401,7 +403,7 @@ namespace FocusRgb.App
                 {
                     if (handle.Box.Contains(point))
                     {
-                        _resize = (editor.Spacing!, handle.Radius, editor.Spacing!);
+                        _resize = (editor.Spacing!, handle.Span, handle.Pivot, editor.Spacing!);
                         break;
                     }
                 }
@@ -475,15 +477,15 @@ namespace FocusRgb.App
                 {
                     if (editor.Spacing == drag.Current)
                     {
-                        var r = drag.Radius;
+                        var r = drag.Span;
                         var x = r.X == 0 ? 1 : 1 + delta.X / r.X;
                         var y = r.Y == 0 ? 1 : 1 + delta.Y / r.Y;
                         if (editor.AspectLocked || drag.Start.X.Length == 0 || drag.Start.Y.Length == 0)
                         {
                             x = y = 1 + (delta.X * r.X + delta.Y * r.Y) / (r.X * r.X + r.Y * r.Y);
                         }
-                        editor.ApplyScale(drag.Start, x, y);
-                        _resize = (drag.Start, r, editor.Spacing!);
+                        editor.ApplyScale(drag.Start, x, y, pivot: drag.Pivot);
+                        _resize = drag with { Current = editor.Spacing! };
                     }
                     e.Handled = true;
                     return;

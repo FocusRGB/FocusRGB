@@ -5,6 +5,20 @@ namespace FocusRgb.Core.Tests
     public sealed class LayoutGroupGeometryTests
     {
         [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void Scale_KeepsOppositeSideFixed_WhenDraggingRightEdgeOrBottomRightCorner(double y)
+        {
+            var panel = new Strip("panel", "z", [new("a", new(0, 0)), new("b", new(1, 1))],
+                new(0.5, 0.5, 0, 1d / 64, 1d / 64));
+            var spacing = new LayoutGroupGeometry.Spacing([panel], 64);
+            var b = spacing.Footprint;
+            var scaled = spacing.Scale(2, y, false, pivot: new(b.Left, y == 1 ? b.Center.Y : b.Top));
+            Assert.Equal(new LayoutGroupGeometry.Bounds(b.Left, b.Top, b.Left + 2 * b.Width, b.Top + y * b.Height),
+                LayoutGroupGeometry.Measure(scaled));
+        }
+
+        [Theory]
         [InlineData(3, 2)]
         [InlineData(2, 3)]
         public void Scale_UsesSmallerNaturalRatio_WhenRelocking(double x, double y)

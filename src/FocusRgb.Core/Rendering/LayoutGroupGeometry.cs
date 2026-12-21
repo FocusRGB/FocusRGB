@@ -106,7 +106,8 @@ namespace FocusRgb.Core.Rendering
             private static double Limit(double factor, double[] ratios) => ratios.Length == 0 ? 1 :
                 Math.Clamp(factor, Math.Min(1, 1 / ratios.Min()), Math.Max(1, 4 / ratios.Max()));
 
-            public Strip[] Scale(double x, double y, bool locked, bool relock = false, bool reset = false)
+            public Strip[] Scale(double x, double y, bool locked, bool relock = false, bool reset = false,
+                Point2D? pivot = null)
             {
                 if (locked)
                 {
@@ -117,7 +118,7 @@ namespace FocusRgb.Core.Rendering
                     x = Limit(x, X);
                     y = Limit(y, Y);
                 }
-                var pivot = Footprint.Center;
+                var anchor = pivot ?? Footprint.Center;
                 var result = new Strip[_strips.Length];
                 var fraction = 1d;
                 for (var i = 0; i < result.Length; i++)
@@ -135,8 +136,8 @@ namespace FocusRgb.Core.Rendering
                     }
                     var scaled = strip with { Placement = p with { ScaleX = sx, ScaleY = sy } };
                     var center = Measure([scaled]).Center;
-                    var dx = (_centers[i].X - pivot.X) * (x - 1) + (_centers[i].X - center.X);
-                    var dy = (_centers[i].Y - pivot.Y) * (y - 1) + (_centers[i].Y - center.Y);
+                    var dx = (_centers[i].X - anchor.X) * (x - 1) + (_centers[i].X - center.X);
+                    var dy = (_centers[i].Y - anchor.Y) * (y - 1) + (_centers[i].Y - center.Y);
                     result[i] = scaled with { Placement = scaled.Placement! with { X = p.X + dx, Y = p.Y + dy } };
                     if (reset) { continue; }
                     for (var j = 0; j < strip.Leds.Length; j++)

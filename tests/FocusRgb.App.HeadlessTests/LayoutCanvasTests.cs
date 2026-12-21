@@ -115,14 +115,16 @@ namespace FocusRgb.App.HeadlessTests
             {
                 window.UpdateLayout();
                 Assert.Equal(8, canvas.Handles().Count());
-                var handle = canvas.Handles().Single(h => h.Radius.X > 0 && h.Radius.Y == 0);
+                var handle = canvas.Handles().Single(h => h.Span.X > 0 && h.Span.Y == 0);
                 var start = canvas.TranslatePoint(handle.Box.Center, window)!.Value;
+                var left = editor.Spacing!.Footprint.Left;
                 var before = canvas.LedBounds(editor.Current!, 29);
                 Assert.Equal(before.Right + 6, handle.Box.Center.X, 8);
                 window.MouseDown(start, MouseButton.Left);
                 window.MouseMove(start + new Vector(50, 0), RawInputModifiers.LeftMouseButton);
                 window.MouseMove(start + new Vector(25, 0), RawInputModifiers.LeftMouseButton);
                 window.MouseUp(start + new Vector(25, 0), MouseButton.Left);
+                Assert.Equal(left, editor.Spacing!.Footprint.Left, 10);
                 var after = canvas.LedBounds(editor.Current!, 29);
                 Assert.InRange(after.X - before.X, 25 - canvas.Cell, 25 + canvas.Cell);
                 Assert.Equal(new Size(canvas.Cell, canvas.Cell), after.Size);
@@ -130,7 +132,7 @@ namespace FocusRgb.App.HeadlessTests
                 editor.Select(2, toggle: true);
                 editor.GroupSelected();
                 editor.ToggleAspect();
-                var corner = canvas.Handles().Single(h => h.Radius.X > 0 && h.Radius.Y > 0);
+                var corner = canvas.Handles().Single(h => h.Span.X > 0 && h.Span.Y > 0);
                 start = canvas.TranslatePoint(corner.Box.Center, window)!.Value;
                 var end = start + new Vector(15, 20);
                 var group = LayoutGroupGeometry.Measure(editor.Draft.Strips.Where((_, i) => i != 1));
@@ -140,7 +142,10 @@ namespace FocusRgb.App.HeadlessTests
                 var moved = LayoutGroupGeometry.Measure(editor.Draft.Strips.Where((_, i) => i != 1));
                 Assert.True(moved.Width > group.Width);
                 Assert.True(moved.Height > group.Height);
-                Assert.Equal(group.Center.Y, moved.Center.Y, 10);
+                Assert.Equal(group.Left, moved.Left, 10);
+                Assert.Equal(group.Top, moved.Top, 10);
+                Assert.Equal(15, (moved.Right - group.Right) * canvas.Cell * editor.GridSize, 8);
+                Assert.Equal(20, (moved.Bottom - group.Bottom) * canvas.Cell * editor.GridSize, 8);
             }
             finally
             {

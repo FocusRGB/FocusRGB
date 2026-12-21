@@ -240,9 +240,10 @@ namespace FocusRgb.App.ViewModels
             ApplyScale(spacing, horizontal || AspectLocked ? factor : 1, !horizontal || AspectLocked ? factor : 1);
         }
 
-        internal bool ApplyScale(LayoutGroupGeometry.Spacing spacing, double x, double y, bool relock = false)
+        internal bool ApplyScale(LayoutGroupGeometry.Spacing spacing, double x, double y, bool relock = false,
+            Point2D? pivot = null)
         {
-            var updated = spacing.Scale(x, y, AspectLocked, relock);
+            var updated = spacing.Scale(x, y, AspectLocked, relock, pivot: pivot);
             if (relock && spacing.IsOriginal(updated)) { return false; }
             if (ActiveGroup is { } group)
             {
