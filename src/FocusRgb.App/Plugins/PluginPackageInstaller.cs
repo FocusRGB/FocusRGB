@@ -13,7 +13,8 @@ namespace FocusRgb.App.Plugins
         private const long MaximumReleaseMetadataBytes = 1024 * 1024;
         private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
         {
-            "CON", "PRN", "AUX", "NUL",
+            "CONIN$", "CONOUT$", "COM\u00b9", "COM\u00b2", "COM\u00b3",
+            "LPT\u00b9", "LPT\u00b2", "LPT\u00b3", "CON", "PRN", "AUX", "NUL",
             "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
             "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
         };
@@ -37,28 +38,41 @@ namespace FocusRgb.App.Plugins
             string archivePath,
             string expectedPluginId,
             string expectedSha256,
-            bool driver = false, CancellationToken cancellationToken = default)
+            bool driver = false, CancellationToken cancellationToken = default) =>
+            StageAsync(archivePath, expectedPluginId, expectedSha256, driver, null, cancellationToken);
+
+        public Task<PluginArchiveResult> StageAsync(
+            string archivePath, string expectedPluginId, string expectedSha256, bool driver,
+            string[]? selectedDeviceIds, CancellationToken cancellationToken)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(expectedPluginId);
             ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
             return ReadArchiveAsync(
-                archivePath, expectedPluginId, expectedSha256, true, driver, cancellationToken);
+                archivePath, expectedPluginId, expectedSha256, true, driver, cancellationToken, selectedDeviceIds);
         }
 
-        public async Task<PluginArchiveResult> StageOfficialAsync(
+        public Task<PluginArchiveResult> StageOfficialAsync(
             OfficialPluginListing listing,
             string archivePath,
             string manifestPath,
             string checksumsPath,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            StageOfficialAsync(listing, archivePath, manifestPath, checksumsPath, null, false, cancellationToken);
+
+        internal async Task<PluginArchiveResult> StageOfficialAsync(
+            OfficialPluginListing listing, string archivePath, string manifestPath, string checksumsPath,
+            PluginArchiveResult? approval, bool verifyOnly, CancellationToken cancellationToken)
         {
             var inspected = await InspectOfficialManifestAsync(listing, manifestPath, checksumsPath, cancellationToken).ConfigureAwait(false);
             if (!inspected.IsSuccess) return inspected;
-            var staged = await StageAsync(archivePath, listing.Id, inspected.Sha256!, listing.IsDriver, cancellationToken).ConfigureAwait(false);
-            if (!staged.IsSuccess) return staged;
-            if (staged.ManifestSha256!.Equals(inspected.ManifestSha256, StringComparison.OrdinalIgnoreCase)) return staged;
-            DeleteStagingWithoutThrowing(staged.StagedPackage!.Directory);
-            return PluginArchiveResult.Fail("listing-mismatch", "The zip manifest does not match the verified release manifest.");
+            if (approval is not null
+                && (!string.Equals(inspected.Sha256, approval.Sha256, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(inspected.ManifestSha256, approval.ManifestSha256, StringComparison.OrdinalIgnoreCase)))
+            {
+                return PluginArchiveResult.Fail("release-changed", "The release changed after confirmation. Review and confirm the package again.");
+            }
+            return await ReadArchiveAsync(archivePath, listing.Id, inspected.Sha256, !verifyOnly,
+                listing.IsDriver, cancellationToken, approval?.SelectedDeviceIds, inspected.ManifestSha256).ConfigureAwait(false);
         }
 
         public static async Task<PluginArchiveResult> InspectOfficialManifestAsync(
@@ -127,7 +141,8 @@ namespace FocusRgb.App.Plugins
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
                 or InvalidDataException or JsonException or NotSupportedException)
             {
-                return PluginArchiveResult.Fail("release-invalid", exception.Message);
+                return PluginArchiveResult.Fail("release-invalid", exception is JsonException
+                    ? "The release manifest contains invalid JSON or fields." : exception.Message);
             }
         }
 
@@ -253,7 +268,7 @@ namespace FocusRgb.App.Plugins
             string? expectedSha256,
             bool extract,
             bool driver,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, string[]? selectedDeviceIds = null, string? manifestHash = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(archivePath);
             string? stagedDirectory = null;
@@ -282,14 +297,31 @@ namespace FocusRgb.App.Plugins
                 {
                     return PluginArchiveResult.Fail("role-conflict", "This ID is already installed with a different role.");
                 }
+                if (manifestHash is not null && validatedManifest.Sha256 != manifestHash)
+                {
+                    return PluginArchiveResult.Fail("listing-mismatch", "The zip manifest does not match the verified release manifest.");
+                }
                 if (!extract)
                     return PluginArchiveResult.Ok(
                         validatedManifest.Manifest, hash, validatedManifest.Sha256);
 
+                var manifest = validatedManifest.Manifest;
+                var selection = selectedDeviceIds?.ToArray();
+                if (!PluginPackage.ValidSelection(manifest, selection))
+                {
+                    return PluginArchiveResult.Fail("selection-invalid", "Select at least one valid device model.");
+                }
+                var excluded = (manifest.Devices ?? []).Where(model => !selection!.Contains(model.Id))
+                    .SelectMany(model => model.Files ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 stagedDirectory = Path.Combine(
                     _stagingDirectory, $"{validatedManifest.Manifest.Id}-{Guid.NewGuid():N}");
                 Directory.CreateDirectory(stagedDirectory);
-                await ExtractAsync(archive, stagedDirectory, cancellationToken).ConfigureAwait(false);
+                await ExtractAsync(archive, stagedDirectory, excluded, cancellationToken).ConfigureAwait(false);
+                if (selection is not null)
+                {
+                    await File.WriteAllBytesAsync(Path.Combine(stagedDirectory, PluginPackage.SelectionFile),
+                        JsonSerializer.SerializeToUtf8Bytes(selection), cancellationToken).ConfigureAwait(false);
+                }
                 var loaded = PluginPackage.LoadDirectory(stagedDirectory, validatedManifest.Manifest.Id!);
                 if (!loaded.IsSuccess)
                     throw new InvalidDataException(loaded.ErrorMessage);
@@ -305,7 +337,8 @@ namespace FocusRgb.App.Plugins
                 or InvalidDataException or JsonException or NotSupportedException)
             {
                 DeleteStagingWithoutThrowing(stagedDirectory);
-                return PluginArchiveResult.Fail("package-invalid", exception.Message);
+                return PluginArchiveResult.Fail("package-invalid", exception is JsonException
+                    ? "The plugin manifest contains invalid JSON or fields." : exception.Message);
             }
         }
 
@@ -317,6 +350,7 @@ namespace FocusRgb.App.Plugins
             if (archive.Entries.Count > MaximumEntryCount)
                 throw new InvalidDataException($"Plugin packages may contain at most {MaximumEntryCount} entries.");
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             long expandedBytes = 0;
             ZipArchiveEntry? manifestEntry = null;
             foreach (var entry in archive.Entries)
@@ -324,7 +358,9 @@ namespace FocusRgb.App.Plugins
                 ValidateEntry(entry);
                 var normalized = entry.FullName.Replace('\\', '/').TrimEnd('/');
                 if (normalized.Length > 0 && !paths.Add(normalized))
-                    throw new InvalidDataException($"The package contains the duplicate path '{entry.FullName}'.");
+                    throw new InvalidDataException("The package contains a duplicate path.");
+                if (normalized.Length == entry.FullName.Length) { files.Add(normalized); }
+                else if (entry.Length != 0) { throw new InvalidDataException("Invalid package directory."); }
                 if (entry.Length > MaximumExpandedBytes - expandedBytes)
                     throw new InvalidDataException("The expanded plugin package exceeds the size limit.");
                 expandedBytes += entry.Length;
@@ -335,11 +371,40 @@ namespace FocusRgb.App.Plugins
                 throw new InvalidDataException($"The package root must contain {PluginPackage.ManifestFileName}.");
             var manifestBytes = await ReadEntryAsync(
                 manifestEntry, MaximumReleaseMetadataBytes, cancellationToken).ConfigureAwait(false);
+            if (manifestBytes.Length != manifestEntry.Length) { throw new InvalidDataException("Incomplete manifest."); }
             var manifest = JsonSerializer.Deserialize<PluginManifest>(manifestBytes, PluginJson.Options);
             var error = PluginPackage.ValidateManifest(manifest, expectedPluginId ?? manifest?.Id);
             if (error is not null) throw new InvalidDataException(error);
             if (!PluginPackage.SupportsCurrentPlatform(manifest!))
                 throw new InvalidDataException("The package does not support this platform.");
+            var entryPoint = manifest!.EntryPoint!.Replace('\\', '/');
+            if (!SafePath(entryPoint) || !files.Contains(entryPoint)
+                || (manifest.Devices ?? []).SelectMany(model => model.Files ?? []).Any(file => !files.Contains(file)))
+            {
+                throw new InvalidDataException("Missing package entry point or declared device file.");
+            }
+            foreach (var path in paths)
+            {
+                for (var i = path.IndexOf('/'); i >= 0; i = path.IndexOf('/', i + 1))
+                {
+                    if (files.Contains(path[..i])) { throw new InvalidDataException("Conflicting package paths."); }
+                }
+            }
+            // Check even excluded payloads without writing a temporary copy of the package.
+            var buffer = new byte[81920];
+            foreach (var entry in archive.Entries)
+            {
+                if (entry == manifestEntry) { continue; }
+                await using var input = entry.Open();
+                var remaining = entry.Length;
+                int read;
+                while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    remaining -= read;
+                    if (remaining < 0) { throw new InvalidDataException("Package entry exceeds its declared size."); }
+                }
+                if (remaining != 0) { throw new InvalidDataException("Incomplete package entry."); }
+            }
             var hash = Convert.ToHexString(SHA256.HashData(manifestBytes)).ToLowerInvariant();
             return new ValidatedManifest(manifest!, hash);
         }
@@ -365,12 +430,14 @@ namespace FocusRgb.App.Plugins
         private static async Task ExtractAsync(
             ZipArchive archive,
             string destination,
+            HashSet<string> excluded,
             CancellationToken cancellationToken)
         {
             var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
             long copiedBytes = 0;
             foreach (var entry in archive.Entries)
             {
+                if (excluded.Contains(entry.FullName.Replace('\\', '/'))) { continue; }
                 var relativePath = entry.FullName.Replace('/', Path.DirectorySeparatorChar)
                     .Replace('\\', Path.DirectorySeparatorChar);
                 var path = Path.GetFullPath(Path.Combine(destination, relativePath));
@@ -400,18 +467,20 @@ namespace FocusRgb.App.Plugins
         private static void ValidateEntry(ZipArchiveEntry entry)
         {
             var path = entry.FullName.Replace('\\', '/');
-            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (string.IsNullOrWhiteSpace(path) || path.StartsWith('/') || path.Contains(':')
-                || Path.IsPathRooted(entry.FullName)
-                || segments.Contains("..", StringComparer.Ordinal)
-                || segments.Any(IsUnsafeWindowsSegment))
+            if (!SafePath(path.EndsWith('/') ? path[..^1] : path))
             {
-                throw new InvalidDataException($"The package path '{entry.FullName}' is unsafe.");
+                throw new InvalidDataException("The package contains an unsafe or reserved path.");
             }
             var unixType = (entry.ExternalAttributes >> 16) & 0xF000;
             if (unixType == 0xA000 || (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException($"The package entry '{entry.FullName}' is a link or reparse point.");
+                throw new InvalidDataException("The package contains a link or reparse point.");
         }
+
+        internal static bool SafePath(string? path) =>
+            path is { Length: > 0 and <= 260 } && !path.Contains('\\')
+            && !path.Split('/')[0].Equals(PluginPackage.SelectionFile, StringComparison.OrdinalIgnoreCase)
+            && !path.Split('/').Any(segment => segment.Length == 0
+                || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || IsUnsafeWindowsSegment(segment));
 
         private static bool IsUnsafeWindowsSegment(string segment)
         {
@@ -503,6 +572,7 @@ namespace FocusRgb.App.Plugins
         public bool IsSuccess => Manifest is not null;
         public PluginManifest? Manifest { get; private init; }
         public string? Sha256 { get; private init; }
+        public string[]? SelectedDeviceIds { get; set; }
         public string? ManifestSha256 { get; private init; }
         public StagedPluginPackage? StagedPackage { get; private init; }
         public string? ErrorCode { get; private init; }

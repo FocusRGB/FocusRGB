@@ -138,7 +138,7 @@ namespace FocusRgb.App.Tests
 
             Assert.False(result.IsSuccess);
             Assert.Equal("listing-mismatch", result.ErrorCode);
-            Assert.Empty(Directory.GetDirectories(Path.Combine(PackagesDirectory, ".staging")));
+            Assert.False(Directory.Exists(PackagesDirectory));
         }
 
         [Fact]
@@ -153,10 +153,12 @@ namespace FocusRgb.App.Tests
 
             Assert.False(result.IsSuccess);
             Assert.Equal("listing-mismatch", result.ErrorCode);
-            Assert.Empty(Directory.GetDirectories(Path.Combine(PackagesDirectory, ".staging")));
+            Assert.False(Directory.Exists(PackagesDirectory));
         }
 
         [Theory]
+        [InlineData("FocusRGB-Selection.json")]
+        [InlineData("focusrgb-selection.json/bad")]
         [InlineData("../outside.txt")]
         [InlineData("/absolute.txt")]
         [InlineData("plugin.exe:payload")]
@@ -335,16 +337,62 @@ namespace FocusRgb.App.Tests
             Assert.Contains("consent", result.ErrorMessage, StringComparison.Ordinal);
         }
 
+        [Fact]
+        public async Task StageAsync_PreservesSelection_WhenLocalReinstallIsInvalidOrDiscarded()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var manifest = FakePluginPackage.Driver("plugin.exe", devices:
+                [new() { Id = "one", DisplayName = "One", Files = ["one.bin"] },
+                 new() { Id = "two", DisplayName = "Two" }]);
+            var archive = CreatePackage(extraEntry: "one.bin", manifest: JsonSerializer.Serialize(manifest, PluginJson.Options));
+            var installer = new PluginPackageInstaller(PackagesDirectory);
+            var first = await installer.StageAsync(archive, "fake-output", Sha256(archive), true, ["one"], token);
+            Assert.True(first.IsSuccess, first.ErrorMessage);
+            Assert.True(installer.Commit(first.StagedPackage!).IsSuccess);
+            foreach (var selection in new string[]?[] { null, [], ["one", "one"], ["unknown"] })
+            {
+                var invalid = await installer.StageAsync(archive, "fake-output", Sha256(archive), true, selection, token);
+                Assert.Equal("selection-invalid", invalid.ErrorCode);
+            }
+            var next = await installer.StageAsync(archive, "fake-output", Sha256(archive), true, ["two"], token);
+            Assert.True(next.IsSuccess, next.ErrorMessage);
+            Assert.False(File.Exists(Path.Combine(next.StagedPackage!.Directory, "one.bin")));
+            installer.Discard(next.StagedPackage);
+            Assert.Equal(["one"], PluginPackage.Load(PackagesDirectory, "fake-output").Launch!.SelectedDeviceIds!);
+            Assert.True(File.Exists(Path.Combine(PackagesDirectory, "fake-output", "one.bin")));
+        }
+
+        [Theory]
+        [InlineData("plugin.exe")]
+        [InlineData("missing")]
+        [InlineData("../bad")]
+        [InlineData("CON.txt")]
+        [InlineData("focusrgb-plugin.json")]
+        [InlineData("ONE.bin")]
+        [InlineData("focusrgb-selection.json")]
+        public async Task InspectAsync_RejectsPackage_WhenModelFileIsInvalid(string file)
+        {
+            var manifest = FakePluginPackage.Driver("plugin.exe", devices:
+                [new() { Id = "one", DisplayName = "One", Files = ["one.bin"] },
+                 new() { Id = "two", DisplayName = "Two", Files = [file] }]);
+            var archive = CreatePackage(extraEntry: "one.bin", manifest: JsonSerializer.Serialize(manifest, PluginJson.Options));
+            var installer = new PluginPackageInstaller(PackagesDirectory);
+            var result = await installer.InspectAsync(archive, driver: true, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.False(result.IsSuccess);
+            Assert.False(Directory.Exists(PackagesDirectory));
+        }
+
         private string CreatePackage(
             string? extraEntry = null,
             bool symbolicLink = false,
             int additionalEntries = 0,
+            string? manifest = null,
             string version = "1.0.0",
             IReadOnlyList<string>? resources = null, bool driver = false)
         {
             var path = Path.Combine(_temporaryDirectory.Path, $"package-{Guid.NewGuid():N}.zip");
             using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
-            WriteEntry(archive, PluginPackage.ManifestFileName, ManifestJson(version, resources, driver));
+            WriteEntry(archive, PluginPackage.ManifestFileName, manifest ?? ManifestJson(version, resources, driver));
             WriteEntry(archive, "plugin.exe", "plugin");
             if (extraEntry is not null) WriteEntry(archive, extraEntry, "unsafe");
             for (var index = 0; index < additionalEntries; index++)

@@ -87,6 +87,7 @@ namespace FocusRgb.App.Plugins
                 DisplayName = DisplayNameFor(pluginId, manifest),
                 Version = manifest?.Version,
                 Manifest = manifest,
+                SelectedDeviceIds = package.Launch?.SelectedDeviceIds,
                 HasConfiguration = PluginConfigurationStore.TryReadSchema(
                     Path.Combine(_packagesDirectory, pluginId, PluginConfigurationStore.SchemaFileName),
                     out _, out _),
@@ -119,6 +120,7 @@ namespace FocusRgb.App.Plugins
         public required string Id { get; init; }
         public required string DisplayName { get; init; }
         public string? Version { get; init; }
+        public string[]? SelectedDeviceIds { get; init; }
         public PluginManifest? Manifest { get; init; }
         public string? RuntimeError { get; init; }
         public bool IsDriver => Manifest?.Roles?.Contains("driver") == true;
