@@ -431,11 +431,42 @@ info text have a 512-character limit. For example, with fields `enabled` and `br
 ]
 ```
 
-Fields and sections may specify `visibleWhen` with a declared scalar field ID and exactly
+Fields, sections and device views may specify `visibleWhen` with a declared scalar field ID and exactly
 one of `equals` or `notEquals`. Provide a value matching the referenced field type.
 Self-references and cycles, including through enclosing sections, are invalid. Hidden
 editors retain their values. Save validates and writes every writable field, even when
 hidden. Reset restores effective defaults and reevaluates visibility.
+
+A read-only `device-view` layout node has no field ID or saved value. For example:
+
+```json
+{ "type": "device-view", "title": "Keys", "description": "Click a key to pin its details.",
+  "selectedDevice": "desk-1", "visibleWhen": { "field": "layout", "equals": "iso" },
+  "image": "models/iso.webp", "inset": { "x": 0.05, "y": 0.1, "width": 0.9, "height": 0.8 },
+  "ledsFile": "models/iso.json" }
+```
+
+All properties except `type` are optional. Title and description limits are 128 and 512
+characters. On a section or device view, `selectedDevice` requires a matching installed
+model selection (1 to 64 lowercase ASCII letters, digits or hyphens, starting with a
+letter or digit). Without a match the host hides the whole subtree. Hidden views load
+no assets. Changing a controlling field switches variants before Save and clears inspection.
+
+Use slash-separated package-relative file paths without traversal or links. Images may be
+PNG, JPEG or WebP up to 5 MiB, 4096 pixels per side and 16,000,000 pixels total.
+The optional inset defines the LED rectangle within the fitted image or empty canvas.
+Use finite normalized coordinates from the top left, with positive width and height
+and the entire rectangle inside the unit square.
+
+The map is a JSON object up to 1 MiB, for example
+`{"zones":[{"zoneId":"keys","leds":[{"id":"a","x":0.2,"y":0.5,"label":"A"}]}]}`.
+Use the driver zone and LED rules above, with counts derived from arrays and at most
+4,096 LEDs per device. Hover to inspect label, ID, zone and zero-based physical index
+in device order across zones. Click to pin. Without a map the host uses the inventory
+snapshot from when settings opened, offering a selector for multiple devices and
+showing at most the first 4,096 mapped LEDs. A missing or invalid declared map never
+uses inventory instead. Visible views share limits of 32,000,000 image pixels and
+8 MiB of map files per window. Asset errors appear locally and do not prevent Save.
 
 - A string or integer field without a format may supply `options`, an array of 1 to 64
   objects such as `{"value":2,"label":"High"}`. Values must be distinct and match the

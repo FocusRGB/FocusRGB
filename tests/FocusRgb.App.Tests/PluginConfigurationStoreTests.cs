@@ -26,6 +26,20 @@ namespace FocusRgb.App.Tests
             const string text = """ "type":"string","default":"bad" """;
             Reject(text + ""","options":null""");
             Reject(text + ""","visibleWhen":null""");
+            foreach (var invalid in new[]
+            {
+                """ "selectedDevice":"bad.id" """, """ "selectedDevice":"-bad" """, """ "selectedDevice":null """,
+                """ "visibleWhen":{"field":"missing","equals":true} """,
+                """ "inset":{"x":0.2,"y":0,"width":0.9,"height":1} """,
+                """ "inset":{"x":0,"y":0,"width":1,"height":0} """,
+                """ "inset":{"x":0,"width":1,"height":1} """,
+                $"\"title\":\"{new string('a', 129)}\"", $"\"description\":\"{new string('a', 513)}\"",
+                $"\"selectedDevice\":\"{new string('a', 65)}\""
+            })
+            {
+                Reject(text, $$"""{{reference}},{"type":"device-view",{{invalid}}}""");
+            }
+            Reject(text, $$"""{"type":"section","title":"A","selectedDevice":"BAD","items":[{{reference}}]}""");
             Reject(text, nested);
             Reject(text, "");
             Reject(text, reference + "," + reference);

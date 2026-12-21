@@ -19,7 +19,8 @@ namespace FocusRgb.App.HeadlessTests
 
         public static AppBuilder BuildAvaloniaApp() => AppBuilder
             .Configure<TestApplication>()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions());
+            .UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 
         private sealed class TestApplication : Application
         {

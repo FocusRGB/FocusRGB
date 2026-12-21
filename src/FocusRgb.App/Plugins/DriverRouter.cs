@@ -160,11 +160,11 @@ namespace FocusRgb.App.Plugins
             InventoryChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        internal static bool Valid(DriverDevice[] devices, bool geometry = true)
-        {
-            static bool Id(string? id) => id is { Length: > 0 and <= 64 }
-                && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or ':' or '-');
+        private static bool Id(string? id) => id is { Length: > 0 and <= 64 }
+            && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or ':' or '-');
 
+        internal static bool ValidZones(DriverZone[] zones, bool geometry)
+        {
             bool ValidZone(DriverZone zone)
             {
                 if (zone is null || !Id(zone.ZoneId) || zone.LedCount is < 1 or > 65536) { return false; }
@@ -176,6 +176,14 @@ namespace FocusRgb.App.Plugins
                     && led.X is >= 0 and <= 1 && led.Y is >= 0 and <= 1);
             }
 
+            return zones is { Length: > 0 and <= 64 }
+                && zones.All(ValidZone)
+                && zones.DistinctBy(zone => zone.ZoneId).Count() == zones.Length
+                && zones.Sum(zone => zone.LedCount) <= 65536;
+        }
+
+        internal static bool Valid(DriverDevice[] devices, bool geometry = true)
+        {
             var ids = new HashSet<string>();
             var physical = new HashSet<string>();
             return devices.Length <= 64 && devices.All(device => device is not null
@@ -183,10 +191,7 @@ namespace FocusRgb.App.Plugins
                 && device.DisplayName is { Length: > 0 and <= 128 }
                 && device.PhysicalId is { Length: <= 128 } && physical.Add(device.PhysicalId)
                 && Regex.IsMatch(device.PhysicalId, @"\A(?:mac:[0-9a-f]{12}|(?!mac:)[a-z][a-z0-9-]*:[a-z0-9._-]+)\z")
-                && device.Zones is { Length: > 0 and <= 64 }
-                && device.Zones.All(ValidZone)
-                && device.Zones.DistinctBy(zone => zone.ZoneId).Count() == device.Zones.Length
-                && device.Zones.Sum(zone => zone.LedCount) <= 65536);
+                && ValidZones(device.Zones, geometry));
         }
 
         public void Approve(string id)
