@@ -11,7 +11,8 @@ namespace FocusRgb.Core.Rendering
 
         public const int Minimum = 16;
         public const int Maximum = 512;
-        public static double Pixel(double coordinate, int size = Size) => Math.Floor(coordinate * size);
+        // Whole-cell translations can land just below a boundary on grids such as 72 x 72.
+        public static double Pixel(double coordinate, int size = Size) => Math.Floor(coordinate * size + 1e-10);
         public static double Center(double pixel, int size = Size) => (pixel + 0.5) / size;
         public static Point2D Snap(Point2D point, int size = Size) =>
             new(Center(Pixel(point.X, size), size), Center(Pixel(point.Y, size), size));

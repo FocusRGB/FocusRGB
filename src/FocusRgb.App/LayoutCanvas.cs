@@ -38,6 +38,7 @@ namespace FocusRgb.App
         internal bool IsAnimationTimerRunning => _timer.IsEnabled;
         private LayoutEditorViewModel? _editor;
         private Point? _drag;
+        private Vector _movedCells;
         private bool _panning;
         private (LayoutGroupGeometry.Spacing Start, Vector Radius, LayoutGroupGeometry.Spacing Current)? _resize;
 
@@ -411,6 +412,7 @@ namespace FocusRgb.App
             }
             ToolTip.SetTip(this, null);
             _drag = point;
+            _movedCells = default;
             e.Pointer.Capture(this);
             e.Handled = true;
         }
@@ -483,7 +485,16 @@ namespace FocusRgb.App
                 }
                 else
                 {
-                    editor.Transform(delta.X / Unit, delta.Y / Unit);
+                    // Keep the press point fixed so sub-cell movement carries across events.
+                    var cells = new Vector(Math.Round(delta.X / Cell), Math.Round(delta.Y / Cell));
+                    if (cells != _movedCells)
+                    {
+                        var step = cells - _movedCells;
+                        editor.Transform(step.X / GridSize, step.Y / GridSize);
+                        _movedCells = cells;
+                    }
+                    e.Handled = true;
+                    return;
                 }
                 _drag = point;
                 e.Handled = true;

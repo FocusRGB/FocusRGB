@@ -16,6 +16,52 @@ namespace FocusRgb.App.HeadlessTests
     public sealed class LayoutCanvasTests
     {
         [AvaloniaFact]
+        public void Canvas_PreservesLedOffsets_WhenDraggingFractionallyScaledMatrix()
+        {
+            const int size = 72;
+            var layouts = LegacyLayouts.Create();
+            var leds = Enumerable.Range(0, 15).Select(i =>
+                new Led($"led-{i}", new Point2D(i % 5, i / 5))).ToArray();
+            var matrix = layouts.Layouts[0].Strips[0] with
+            {
+                Leds = leds,
+                Placement = new Placement(30d / size, 30d / size, ScaleX: 1.7738 / size, ScaleY: 1.7218 / size)
+            };
+            layouts.Layouts[0] = layouts.Layouts[0] with { GridSize = size, Strips = [matrix] };
+            var editor = MainWindowViewModel.CreatePreview(layouts).LayoutEditor;
+            var canvas = new LayoutCanvas { DataContext = editor };
+            var window = new Window { Content = canvas, Width = 600, Height = 600 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                Point Cell(int i)
+                {
+                    var p = editor.Current!.SamplePosition(i);
+                    return new(CanvasGrid.Pixel(p.X, size), CanvasGrid.Pixel(p.Y, size));
+                }
+
+                var initial = Enumerable.Range(0, leds.Length).Select(Cell).ToArray();
+                var start = canvas.TranslatePoint(canvas.LedBounds(matrix, 7).Center, window)!.Value;
+                window.MouseDown(start, MouseButton.Left);
+                foreach (var (x, y) in new[] { (0.25, 0.375), (0.625, 0.75), (3.25, -2.75), (-4.125, 5.25), (0, 0) })
+                {
+                    window.MouseMove(start + new Vector(x, y) * canvas.Cell, RawInputModifiers.LeftMouseButton);
+                    Assert.Equal(new Vector(Math.Round(x), Math.Round(y)), Cell(0) - initial[0]);
+                    for (var i = 1; i < leds.Length; i++)
+                    {
+                        Assert.Equal(initial[i] - initial[0], Cell(i) - Cell(0));
+                    }
+                }
+                window.MouseUp(start, MouseButton.Left);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void AspectLock_UpdatesBothStates_WhenCheckBoxIsClicked()
         {
             var model = MainWindowViewModel.CreatePreview(LegacyLayouts.Create());
