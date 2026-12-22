@@ -479,7 +479,7 @@ namespace FocusRgb.App
                     return;
                 }
                 var window = new PluginSettingsWindow(
-                    item.Plugin, loaded.Schema!, loaded.Values!, loaded.Notices, loaded.DefaultValues);
+                    item.Plugin, loaded.Schema!, loaded.Values!, loaded.Notices, loaded.DefaultValues, item.Devices);
                 var values = await window.ShowDialog<IReadOnlyDictionary<string, System.Text.Json.JsonElement>?>(this);
                 if (values is null) return;
                 var result = await app.SavePluginConfigurationAsync(item.Id, loaded.Schema!, values);

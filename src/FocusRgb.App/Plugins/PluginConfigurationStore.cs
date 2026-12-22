@@ -45,6 +45,7 @@ namespace FocusRgb.App.Plugins
                 return PluginConfigurationLoadResult.Fail(error!);
             try
             {
+                schema!.PackageDirectory = PackageDirectory(pluginId);
                 var path = SettingsPath(pluginId);
                 var notices = new List<string>();
                 var defaults = LoadDefaults(pluginId, schema!, notices);
@@ -297,8 +298,12 @@ namespace FocusRgb.App.Plugins
                     if (node is null || ++count > 128
                         || node.Type != "field" && node.Id is not null
                         || node.Type != "info" && node.Text is not null
-                        || node.Type != "section" && (node.Title is not null || node.Items is not null
-                            || node.Description is not null || node.VisibleWhen is not null))
+                        || node.Type != "section" && node.Items is not null
+                        || node.Type != "device-view" && (node.Image is not null || node.LedsFile is not null || node.Inset is not null)
+                        || node.Type is not ("section" or "device-view") && (node.Title is not null
+                            || node.Description is not null || node.VisibleWhen is not null || node.SelectedDevice is not null)
+                        || node.SelectedDevice is not null && !PluginPackage.IsId(node.SelectedDevice)
+                        || node.VisibleWhen is { } condition && !ValidCondition(condition))
                     {
                         return false;
                     }
@@ -308,13 +313,14 @@ namespace FocusRgb.App.Plugins
                             dependencies[node.Id].AddRange(ancestors);
                             break;
                         case "info" when !string.IsNullOrWhiteSpace(node.Text) && node.Text.Length <= 512:
+                        case "device-view" when node.Title is not { Length: > 128 }
+                            && node.Description is not { Length: > 512 } && node.Inset is not { Valid: false }:
                         case "divider":
                             break;
                         case "section" when depth < 3 && node.Items is not null
                             && !string.IsNullOrWhiteSpace(node.Title) && node.Title.Length <= 128
                             && node.Description is not { Length: > 512 }:
-                            if (node.VisibleWhen is { } condition && !ValidCondition(condition)
-                                || !Visit(node.Items, depth + 1, node.VisibleWhen is null ? ancestors : [.. ancestors, node.VisibleWhen.Field]))
+                            if (!Visit(node.Items, depth + 1, node.VisibleWhen is null ? ancestors : [.. ancestors, node.VisibleWhen.Field]))
                             {
                                 return false;
                             }
@@ -428,7 +434,18 @@ namespace FocusRgb.App.Plugins
             get;
             init => field = value ?? throw new JsonException("Layout cannot be null.");
         }
+        internal string? PackageDirectory { get; set; }
         public List<PluginConfigurationField> Fields { get; init; } = [];
+    }
+
+    public sealed class DeviceInset
+    {
+        public required double X { get; init; }
+        public required double Y { get; init; }
+        public required double Width { get; init; }
+        public required double Height { get; init; }
+        internal bool Valid => X >= 0 && Y >= 0 && Width is > 0 and <= 1 && Height is > 0 and <= 1
+            && X + Width <= 1 && Y + Height <= 1;
     }
 
     public sealed class SettingsNode
@@ -438,6 +455,30 @@ namespace FocusRgb.App.Plugins
         public string? Text { get; init; }
         public string? Title { get; init; }
         public string? Description { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? SelectedDevice
+        {
+            get;
+            init => field = value ?? throw new JsonException("SelectedDevice cannot be null.");
+        }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Image
+        {
+            get;
+            init => field = value ?? throw new JsonException("Image cannot be null.");
+        }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? LedsFile
+        {
+            get;
+            init => field = value ?? throw new JsonException("LedsFile cannot be null.");
+        }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DeviceInset? Inset
+        {
+            get;
+            init => field = value ?? throw new JsonException("Inset cannot be null.");
+        }
         public List<SettingsNode>? Items { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public VisibilityCondition? VisibleWhen

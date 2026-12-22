@@ -276,7 +276,7 @@ namespace FocusRgb.App.Plugins
             && !text.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is
                 System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format);
 
-        private static bool IsId(string? value) => value is { Length: >= 1 and <= 64 }
+        internal static bool IsId(string? value) => value is { Length: >= 1 and <= 64 }
             && value[0] is >= 'a' and <= 'z' or >= '0' and <= '9'
             && value.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
 

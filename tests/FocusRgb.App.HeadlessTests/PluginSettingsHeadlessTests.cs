@@ -1,5 +1,10 @@
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using FocusRgb.Core.Protocol;
+using SkiaSharp;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.Interactivity;
@@ -10,6 +15,117 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class PluginSettingsHeadlessTests
     {
+        [AvaloniaFact]
+        public void Image_DecodesEachPackageFormat_WithSkiaBackend()
+        {
+            using var temp = new FocusRgb.TestSupport.TempDirectory(nameof(PluginSettingsHeadlessTests));
+            using var bitmap = new SKBitmap(32, 16);
+            foreach (var format in new[] { SKEncodedImageFormat.Webp, SKEncodedImageFormat.Jpeg, SKEncodedImageFormat.Png })
+            {
+                using var data = bitmap.Encode(format, 95);
+                File.WriteAllBytes(Path.Combine(temp.Path, "asset"), data.ToArray());
+                using var image = DeviceViewAssets.Image(temp.Path, "asset", 512);
+                Assert.Equal(new PixelSize(32, 16), image.PixelSize);
+                Assert.Throws<InvalidDataException>(() => DeviceViewAssets.Image(temp.Path, "asset", 511));
+            }
+        }
+
+        [AvaloniaFact]
+        public void Configure_SwitchesAndResetsInspection_WhenVariantChangesBeforeSave()
+        {
+            using var temp = new FocusRgb.TestSupport.TempDirectory(nameof(PluginSettingsHeadlessTests));
+            var package = Directory.CreateDirectory(Path.Combine(temp.Path, "example"));
+            using var bitmap = new SKBitmap(32, 32);
+            using var data = bitmap.Encode(SKEncodedImageFormat.Webp, 95);
+            File.WriteAllBytes(Path.Combine(package.FullName, "model.webp"), data.ToArray());
+            File.WriteAllText(Path.Combine(package.FullName, "map.json"), """
+                {"zones":[{"zoneId":"keys","leds":[{"id":"a","label":"A\u202eB","x":0.5,"y":0.5}]}]}
+                """);
+            File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SchemaFileName), """
+                {"schemaVersion":1,"fields":[
+                  {"id":"mode","displayName":"Mode","type":"integer","options":[{"value":1},{"value":2}],"default":1},
+                  {"id":"hidden","displayName":"Hidden","type":"integer","default":7}],
+                 "layout":[{"type":"field","id":"mode"},
+                  {"type":"section","title":"Other","selectedDevice":"other","items":[
+                    {"type":"field","id":"hidden"},{"type":"device-view","image":"missing"}]},
+                  {"type":"device-view","selectedDevice":"other","ledsFile":"missing"},
+                  {"type":"device-view","selectedDevice":"desk","visibleWhen":{"field":"mode","equals":1},
+                   "image":"model.webp","inset":{"x":0,"y":0,"width":0.5,"height":1},"ledsFile":"map.json"},
+                  {"type":"device-view","visibleWhen":{"field":"mode","equals":2},"ledsFile":"missing","image":"missing"}]}
+                """);
+            using var store = new PluginConfigurationStore(temp.Path, temp.Path);
+            var loaded = store.Load("example");
+            Assert.True(loaded.IsSuccess, loaded.Error);
+            var plugin = new InstalledPluginInfo { Id = "example", DisplayName = "Example", SelectedDeviceIds = ["desk"] };
+            var window = new PluginSettingsWindow(plugin, loaded.Schema!, loaded.Values!, devices: Inventory());
+            PluginSettingsWindow.LedSurface Surface() => Assert.Single(window.GetLogicalDescendants().OfType<PluginSettingsWindow.LedSurface>());
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var view = Surface();
+                Point Key() => view.TranslatePoint(new Point(view.Bounds.Width / 2 - 55, 110), window)!.Value;
+                window.MouseMove(Key());
+                Assert.Contains("AB", view.Readout.Text);
+                window.Width = 750;
+                window.UpdateLayout();
+                window.MouseMove(new Point(1, 1));
+                Assert.Empty(view.Readout.Text!);
+                var point = Key();
+                window.MouseMove(point);
+                Assert.Equal("AB  ID a  Zone keys  Index 0", view.Readout.Text);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                window.MouseMove(new Point(1, 1));
+                Assert.Contains("AB", view.Readout.Text);
+                var mode = Assert.Single(window.GetLogicalDescendants().OfType<ComboBox>());
+                mode.SelectedIndex = 1;
+                Assert.Contains("LED map unavailable", Surface().Readout.Text);
+                Assert.Contains(window.GetLogicalDescendants().OfType<TextBlock>(), block => block.Text?.Contains("Device image unavailable") == true);
+                var values = window.CollectValues()!;
+                Assert.Equal(2, values["mode"].GetInt32());
+                Assert.Equal(7, values["hidden"].GetInt32());
+                mode.SelectedIndex = 0;
+                Assert.Empty(Surface().Readout.Text!);
+                mode.SelectedIndex = 1;
+                window.FindControl<Button>("ResetButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Empty(Surface().Readout.Text!);
+                Assert.Equal(1, window.CollectValues()!["mode"].GetInt32());
+            }
+            finally { window.Close(); }
+        }
+
+        private static DriverDevice[] Inventory() =>
+        [
+            new("one", "1", "First", true, [new DriverZone("zone", 1, [new DriverLed("key", 0.5, 0.5)])]),
+            new("two", "2", "Second", true, [])
+        ];
+
+        [AvaloniaFact]
+        public void Configure_UsesSnapshotOnlyWithoutFile_WhenDriverHasMultipleDevicesOrIsStopped()
+        {
+            foreach (var devices in new[] { Inventory(), Array.Empty<DriverDevice>() })
+            {
+                var schema = new PluginConfigurationSchema
+                {
+                    Layout = [new() { Type = "device-view" }, new() { Type = "device-view", SelectedDevice = "other" }]
+                };
+                var window = new PluginSettingsWindow(Plugin("example", true), schema, new Dictionary<string, JsonElement>(), devices: devices);
+                window.Show();
+                try
+                {
+                    var view = Assert.Single(window.GetLogicalDescendants().OfType<PluginSettingsWindow.LedSurface>());
+                    if (devices.Length > 0)
+                    {
+                        Assert.Empty(view.Readout.Text!);
+                        Assert.Single(window.GetLogicalDescendants().OfType<ComboBox>()).SelectedIndex = 1;
+                    }
+                    Assert.Contains("No 2D LEDs", view.Readout.Text);
+                }
+                finally { window.Close(); }
+            }
+        }
+
         [Theory]
         [InlineData("")]
         [InlineData("http://127.0.0.1")]

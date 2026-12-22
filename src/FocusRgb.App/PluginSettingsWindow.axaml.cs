@@ -4,6 +4,9 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.LogicalTree;
+using FocusRgb.Core.Protocol;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
@@ -15,6 +18,9 @@ namespace FocusRgb.App
     {
         private static JsonSerializerOptions IndentedJson { get; } = new() { WriteIndented = true };
         private readonly Dictionary<string, Control> _editors = new(StringComparer.Ordinal);
+        private readonly List<DevicePreview> _previews = [];
+        private readonly string[] _selection = [];
+        private readonly IReadOnlyList<DriverDevice> _devices = [];
         private PluginConfigurationSchema? _schema;
         private IReadOnlyDictionary<string, JsonElement>? _defaults;
         internal Action<Uri> LaunchBrowser { get; set; } = uri =>
@@ -33,12 +39,16 @@ namespace FocusRgb.App
             PluginConfigurationSchema schema,
             IReadOnlyDictionary<string, JsonElement> values,
             IReadOnlyList<string>? notices = null,
-            IReadOnlyDictionary<string, JsonElement>? defaults = null) : this()
+            IReadOnlyDictionary<string, JsonElement>? defaults = null,
+            IReadOnlyList<DriverDevice>? devices = null) : this()
         {
             ArgumentNullException.ThrowIfNull(plugin);
             ArgumentNullException.ThrowIfNull(schema);
             ArgumentNullException.ThrowIfNull(values);
             _schema = schema;
+            _selection = plugin.SelectedDeviceIds ?? [];
+            _devices = devices ?? [];
+            Closed += (_, _) => ClearPreviews();
             _defaults = defaults ?? PluginConfigurationStore.Defaults(schema);
             Title = $"{SafeDisplayText(plugin.DisplayName)} settings";
             this.FindControl<TextBlock>("PluginNameText")!.Text = SafeDisplayText(plugin.DisplayName);
@@ -75,6 +85,7 @@ namespace FocusRgb.App
         private void Populate(IReadOnlyDictionary<string, JsonElement> values)
         {
             var panel = this.FindControl<StackPanel>("FieldsPanel")!;
+            ClearPreviews();
             panel.Children.Clear();
             _editors.Clear();
             var fields = _schema!.Fields.ToDictionary(field => field.Id);
@@ -130,6 +141,7 @@ namespace FocusRgb.App
             {
                 foreach (var node in nodes)
                 {
+                    if (node.SelectedDevice is { } model && !_selection.Contains(model)) { continue; }
                     switch (node.Type)
                     {
                         case "field":
@@ -140,6 +152,12 @@ namespace FocusRgb.App
                             break;
                         case "info":
                             parent.Children.Add(new TextBlock { Text = SafeDisplayText(node.Text!), TextWrapping = TextWrapping.Wrap });
+                            break;
+                        case "device-view":
+                            var preview = new DevicePreview(node);
+                            if (node.VisibleWhen is { } when) { conditions.Add((preview, when)); }
+                            _previews.Add(preview);
+                            parent.Children.Add(preview);
                             break;
                         case "section":
                             var section = new StackPanel { Spacing = 10 };
@@ -167,6 +185,7 @@ namespace FocusRgb.App
             if (_schema.Layout is { } layout) { Render(panel, layout); }
             else { foreach (var group in groups.Values) { panel.Children.Add(group); } }
 
+            var initializing = true;
             foreach (var set in conditions.GroupBy(item => item.Condition.Field))
             {
                 var field = fields[set.Key];
@@ -180,6 +199,7 @@ namespace FocusRgb.App
                     {
                         target.IsVisible = current.ValueKind != JsonValueKind.Undefined && condition.Matches(current);
                     }
+                    if (!initializing) { RefreshPreviews(); }
                 }
                 editor.PropertyChanged += (_, args) =>
                 {
@@ -191,6 +211,191 @@ namespace FocusRgb.App
                     }
                 };
                 Refresh();
+            }
+            initializing = false;
+            RefreshPreviews();
+        }
+
+        private void ClearPreviews()
+        {
+            foreach (var preview in _previews) { preview.UnloadAssets(); }
+            _previews.Clear();
+        }
+
+        private void RefreshPreviews()
+        {
+            var visible = _previews.Where(view => view.IsVisible
+                && view.GetLogicalAncestors().OfType<Control>().TakeWhile(parent => parent != this).All(parent => parent.IsVisible)).ToList();
+            foreach (var view in _previews.Except(visible)) { view.UnloadAssets(); }
+            var pixels = 2 * DeviceViewAssets.MaxPixels - visible.Sum(view => view.Pixels);
+            var bytes = 8 * 1024 * 1024 - visible.Sum(view => view.MapBytes);
+            foreach (var view in visible.Where(view => !view.AssetsLoaded))
+            {
+                view.LoadAssets(_schema!.PackageDirectory!, _devices, pixels, bytes);
+                bytes -= view.MapBytes;
+                pixels -= view.Pixels;
+            }
+        }
+
+        private sealed class DevicePreview(SettingsNode node) : StackPanel
+        {
+            private Bitmap? _image;
+            internal bool AssetsLoaded { get; private set; }
+            internal int MapBytes { get; private set; }
+            internal int Pixels => _image is null ? 0 : _image.PixelSize.Width * _image.PixelSize.Height;
+
+            internal void UnloadAssets()
+            {
+                Children.Clear();
+                _image?.Dispose();
+                _image = null;
+                MapBytes = 0;
+                AssetsLoaded = false;
+            }
+
+            private TextBlock Note(string text)
+            {
+                var block = new TextBlock { Text = SafeDisplayText(text), TextWrapping = TextWrapping.Wrap };
+                Children.Add(block);
+                return block;
+            }
+
+            internal void LoadAssets(string directory, IReadOnlyList<DriverDevice> devices, int pixels, int bytes)
+            {
+                AssetsLoaded = true;
+                Spacing = 6;
+                if (node.Title is { } title) { Note(title).FontWeight = FontWeight.SemiBold; }
+                if (node.Description is { } description) { Note(description); }
+                if (node.Image is { } image)
+                {
+                    try { _image = DeviceViewAssets.Image(directory, image, pixels); }
+                    catch (Exception) { Note("Device image unavailable or exceeds the image limits."); }
+                }
+                var readout = Note("");
+                var surface = new LedSurface(_image, node.Inset, readout) { Height = 220 };
+                Children.Insert(Children.IndexOf(readout), surface);
+                if (node.LedsFile is { } file)
+                {
+                    try
+                    {
+                        surface.ShowZones(DeviceViewAssets.Zones(directory, file, bytes, out var size));
+                        MapBytes = size;
+                    }
+                    catch (Exception)
+                    {
+                        surface.IsVisible = _image is not null;
+                        readout.Text = "LED map unavailable or invalid.";
+                    }
+                }
+                else if (devices.Count > 1)
+                {
+                    var selector = new ComboBox
+                    {
+                        ItemsSource = devices.Select(device => SafeDisplayText(device.DisplayName)).ToArray(),
+                        SelectedIndex = 0
+                    };
+                    Children.Insert(Children.IndexOf(surface), selector);
+                    selector.SelectionChanged += (_, _) =>
+                    {
+                        if (selector.SelectedIndex >= 0) { surface.ShowZones(devices[selector.SelectedIndex].Zones); }
+                    };
+                    surface.ShowZones(devices[0].Zones);
+                }
+                else
+                {
+                    surface.ShowZones(devices.Count == 0 ? [] : devices[0].Zones);
+                }
+            }
+        }
+
+        internal sealed class LedSurface(Bitmap? image, DeviceInset? inset, TextBlock readout) : Control
+        {
+            private readonly List<(DriverLed Led, string Zone, int Index)> _points = [];
+            private static readonly Pen Outline = new(Brushes.Black, 1.5);
+            private string? _pinned;
+            internal TextBlock Readout { get; } = readout;
+
+            internal void ShowZones(DriverZone[] zones)
+            {
+                _points.Clear();
+                _pinned = null;
+                var index = 0;
+                foreach (var zone in zones)
+                {
+                    foreach (var led in zone.Leds ?? [])
+                    {
+                        if (_points.Count == DeviceViewAssets.MaxLeds) { break; }
+                        _points.Add((led, zone.ZoneId, index++));
+                    }
+                    if (zone.Leds is null) { index += zone.LedCount; }
+                }
+                IsVisible = image is not null || _points.Count > 0;
+                Readout.Text = _points.Count == 0 ? "No 2D LEDs available. Check that the driver is running." : "";
+                InvalidateVisual();
+            }
+
+            private Rect Fit()
+            {
+                var area = new Rect(Bounds.Size);
+                if (image is null) { return area; }
+                var scale = Math.Min(area.Width / image.Size.Width, area.Height / image.Size.Height);
+                return area.CenterRect(new Rect(image.Size * scale));
+            }
+
+            private Rect Map()
+            {
+                var area = Fit();
+                return inset is null ? area : new Rect(area.X + inset.X * area.Width, area.Y + inset.Y * area.Height,
+                    inset.Width * area.Width, inset.Height * area.Height);
+            }
+
+            private static Point Position(Rect area, DriverLed led) =>
+                new(area.X + area.Width * led.X, area.Y + area.Height * led.Y);
+
+            public override void Render(DrawingContext context)
+            {
+                context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
+                if (image is not null) { context.DrawImage(image, Fit()); }
+                var area = Map();
+                foreach (var point in _points)
+                {
+                    context.DrawEllipse(Brushes.DeepSkyBlue, Outline, Position(area, point.Led), 4, 4);
+                }
+            }
+
+            private string? Inspect(Point cursor)
+            {
+                var area = Map();
+                double nearest = 9;
+                var hit = -1;
+                for (var i = 0; i < _points.Count; i++)
+                {
+                    var distance = ((Vector)(Position(area, _points[i].Led) - cursor)).Length;
+                    if (distance > nearest) { continue; }
+                    nearest = distance;
+                    hit = i;
+                }
+                if (hit < 0) { return null; }
+                var (led, zone, index) = _points[hit];
+                return SafeDisplayText($"{led.Label}  ID {led.Id}  Zone {zone}  Index {index}");
+            }
+
+            protected override void OnPointerMoved(Avalonia.Input.PointerEventArgs e)
+            {
+                base.OnPointerMoved(e);
+                if (_points.Count > 0) { Readout.Text = _pinned ?? Inspect(e.GetPosition(this)) ?? ""; }
+            }
+
+            protected override void OnPointerExited(Avalonia.Input.PointerEventArgs e)
+            {
+                base.OnPointerExited(e);
+                if (_points.Count > 0) { Readout.Text = _pinned ?? ""; }
+            }
+
+            protected override void OnPointerPressed(Avalonia.Input.PointerPressedEventArgs e)
+            {
+                base.OnPointerPressed(e);
+                if (_points.Count > 0) { Readout.Text = (_pinned = Inspect(e.GetPosition(this))) ?? ""; }
             }
         }
 
