@@ -39,7 +39,8 @@ namespace FocusRgb.App.HeadlessTests
             using var data = bitmap.Encode(SKEncodedImageFormat.Webp, 95);
             File.WriteAllBytes(Path.Combine(package.FullName, "model.webp"), data.ToArray());
             File.WriteAllText(Path.Combine(package.FullName, "map.json"), """
-                {"zones":[{"zoneId":"keys","leds":[{"id":"a","label":"A\u202eB","x":0.5,"y":0.5}]}]}
+                {"zones":[{"zoneId":"keys","leds":[{"id":"a","label":"A\u202eB","x":0.5,"y":0.5},
+                  {"id":"b","label":"Second","x":1,"y":0.5}]}]}
                 """);
             File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SchemaFileName), """
                 {"schemaVersion":1,"fields":[
@@ -76,6 +77,8 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Equal("AB  ID a  Zone keys  Index 0", view.Readout.Text);
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
+                window.MouseMove(point + new Vector(55, 0));
+                Assert.Contains("Second", view.Readout.Text);
                 window.MouseMove(new Point(1, 1));
                 Assert.Contains("AB", view.Readout.Text);
                 var mode = Assert.Single(window.GetLogicalDescendants().OfType<ComboBox>());
@@ -91,6 +94,57 @@ namespace FocusRgb.App.HeadlessTests
                 window.FindControl<Button>("ResetButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Empty(Surface().Readout.Text!);
                 Assert.Equal(1, window.CollectValues()!["mode"].GetInt32());
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public void LedSurface_PreviewsAnotherLedAndRestoresPin_WhenPointerMovesOrExits()
+        {
+            var view = new PluginSettingsWindow.LedSurface(null, null, new TextBlock());
+            view.ShowZones([new DriverZone("keys", 2, [new DriverLed("a", 0, 0), new DriverLed("b", 1, 0)])]);
+            var window = new Window { Width = 400, Height = 300, Content = new StackPanel { Children = { view } } };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var first = new Point(8, view.Bounds.Height / 2);
+                var second = new Point(view.Bounds.Width - 8, first.Y);
+                var empty = new Point(view.Bounds.Width / 2, first.Y);
+                window.MouseMove(first);
+                window.MouseDown(first, MouseButton.Left);
+                window.MouseUp(first, MouseButton.Left);
+                Assert.Contains("ID a", view.Readout.Text);
+                window.MouseMove(second);
+                Assert.Contains("ID b", view.Readout.Text);
+                window.MouseMove(empty);
+                Assert.Contains("ID a", view.Readout.Text);
+                window.MouseMove(second);
+                window.MouseMove(new Point(1, 290));
+                Assert.Contains("ID a", view.Readout.Text);
+                window.MouseDown(empty, MouseButton.Left);
+                window.MouseUp(empty, MouseButton.Left);
+                Assert.Empty(view.Readout.Text!);
+                Assert.Equal(96, view.Bounds.Height);
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public void LedSurface_FitsBothCornersInsidePadding_WhenMapHasNoImage()
+        {
+            var view = new PluginSettingsWindow.LedSurface(null, null, new TextBlock());
+            view.ShowZones([new DriverZone("keys", 2, [new DriverLed("a", 0, 0), new DriverLed("b", 1, 1)])]);
+            var window = new Window { Width = 400, Height = 220, Content = view };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var offset = (view.Bounds.Width - view.Bounds.Height) / 2;
+                window.MouseMove(new Point(offset + 8, 8));
+                Assert.Contains("ID a", view.Readout.Text);
+                window.MouseMove(new Point(view.Bounds.Width - offset - 8, view.Bounds.Height - 8));
+                Assert.Contains("ID b", view.Readout.Text);
             }
             finally { window.Close(); }
         }
