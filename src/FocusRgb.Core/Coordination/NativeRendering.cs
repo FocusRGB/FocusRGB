@@ -11,13 +11,14 @@ namespace FocusRgb.Core.Coordination
         internal bool IsRunning => _clock is not null;
         internal void Clear() => sink.Clear();
 
-        internal NativeScene? Scene(ProfileSettings profile, BindingSettings? binding)
+        internal NativeScene? Scene(ProfileSettings profile, BindingSettings? binding, bool testDevicesEnabled)
         {
             var selection = profile.BuiltIn ?? BuiltInSelection.Default;
             var layout = Layouts.Layouts.FirstOrDefault(item => item.Id == (binding?.Layout?.ResourceId ?? selection.LayoutId));
             var effect = OfflineRenderer.Effects.FirstOrDefault(item => item.Id == (binding?.Effect?.ResourceId ?? selection.EffectId));
-            return layout is not null && effect is not null && layout.Strips.Any(strip => OfflineRenderer.Includes(strip, effect))
-                ? new NativeScene(profile.Id!, layout, effect, binding) : null;
+            return layout is not null && effect is not null
+                && layout.Strips.Any(strip => OfflineRenderer.Includes(strip, effect, testDevicesEnabled))
+                ? new NativeScene(profile.Id!, layout, effect, binding, testDevicesEnabled) : null;
         }
 
         internal void Start(NativeScene[] scenes, ProfileSettings profile, TimeSpan framePeriod)
@@ -51,25 +52,21 @@ namespace FocusRgb.Core.Coordination
             }
         }
 
-        internal (bool Available, string Detail) RenderOffline(ProfileSettings profile)
+        internal string RenderOffline(NativeScene? scene)
         {
-            var choice = profile.BuiltIn ?? BuiltInSelection.Default;
-            var layout = Layouts.Layouts.FirstOrDefault(item => item.Id == choice.LayoutId);
-            var preset = OfflineRenderer.Effects.FirstOrDefault(item => item.Id == choice.EffectId);
-            var available = layout is not null && preset is not null && layout.Strips.Any(strip => OfflineRenderer.Includes(strip, preset));
-            var detail = available
+            var detail = scene is not null
                 ? "Rendered offline (no active device driver)."
                 : "No frame rendered. Choose an available effect and a layout with assigned LEDs in Profiles.";
             if (_clock is not null && output?.HasDrivers == true) { detail = "Rendering built-in lighting."; }
-            if (available)
+            if (scene is not null)
             {
-                OfflineRenderer.Render(profile.Id!, layout!, preset!, sink);
+                OfflineRenderer.Render(scene.Profile, scene.Layout, scene.Effect, sink, testDevicesEnabled: scene.TestDevicesEnabled);
             }
             else
             {
                 sink.Clear();
             }
-            return (available, detail);
+            return detail;
         }
     }
 }

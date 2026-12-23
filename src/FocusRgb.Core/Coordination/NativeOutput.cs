@@ -17,12 +17,13 @@ namespace FocusRgb.Core.Coordination
         void Approve(string pluginId);
     }
 
-    internal sealed record NativeScene(string Profile, NativeLayout Layout, Preset Effect, BindingSettings? Binding)
+    internal sealed record NativeScene(string Profile, NativeLayout Layout, Preset Effect, BindingSettings? Binding,
+        bool TestDevicesEnabled)
     {
         public NativeFrame Render(double phase, ScreenImage? screen)
         {
             var sink = new InMemoryFrameSink();
-            OfflineRenderer.Render(Profile, Layout, Effect, sink, phase: phase, screen: screen);
+            OfflineRenderer.Render(Profile, Layout, Effect, sink, phase: phase, screen: screen, testDevicesEnabled: TestDevicesEnabled);
             return new NativeFrame(sink.Latest!, Binding);
         }
     }

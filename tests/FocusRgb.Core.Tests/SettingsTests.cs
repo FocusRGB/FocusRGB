@@ -6,6 +6,23 @@ namespace FocusRgb.Core.Tests
     /// <summary>Checks configuration boundaries before later slices persist or apply lighting.</summary>
     public sealed class SettingsTests
     {
+        [Theory]
+        [InlineData(1)]
+        [InlineData(7)]
+        [InlineData(8)]
+        public void Load_DefaultsTestDevicesOnAndPreservesOptOut_WhenMigratingOrReloading(int version)
+        {
+            var json = JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            json["schemaVersion"] = version;
+            var application = json["application"]!.AsObject();
+            application.Remove("testDevicesEnabled");
+            Assert.True(SettingsJson.Load(json.ToJsonString()).Settings!.Application!.TestDevicesEnabled);
+            application["testDevicesEnabled"] = false;
+            var saved = SettingsJson.Load(json.ToJsonString()).Settings!;
+            Assert.Equal(8, saved.SchemaVersion);
+            Assert.False(SettingsJson.Load(SettingsJson.Serialize(saved)).Settings!.Application!.TestDevicesEnabled);
+        }
+
         private static readonly string[] ProfileIds = ["default", "programming", "movie", "music"];
         private static readonly string[] EffectIds = ["aurora", "aurora", "screen-ambience", "rainbow"];
         private static readonly string[] RuleOrder = ["programming", "movie", "music"];
