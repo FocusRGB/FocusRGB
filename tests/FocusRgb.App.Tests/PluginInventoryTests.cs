@@ -1,5 +1,5 @@
-using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.TestSupport;
 
 namespace FocusRgb.App.Tests

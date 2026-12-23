@@ -1,10 +1,10 @@
-using FocusRgb.App.Views;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Persistence;
 using FocusRgb.TestSupport;
 

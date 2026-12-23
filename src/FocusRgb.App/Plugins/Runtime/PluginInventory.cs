@@ -1,5 +1,5 @@
-using FocusRgb.App.Plugins.Packages;
 using System.Text.Json;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.Plugins.Runtime

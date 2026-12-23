@@ -1,6 +1,6 @@
-using FocusRgb.App.Plugins.Runtime;
 using System.Text.Json;
 using Avalonia.Media.Imaging;
+using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.Core.Protocol;
 using SkiaSharp;
 

@@ -1,17 +1,11 @@
-using FocusRgb.App.Plugins.Packages;
-using static FocusRgb.App.Views.Dialogs.PluginSettings.SettingsForm;
-using System.Globalization;
-using System.Text;
-using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.LogicalTree;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.Core.Protocol;
-using Avalonia.Interactivity;
-using Avalonia.Markup.Xaml;
-using Avalonia.Platform.Storage;
+using static FocusRgb.App.Views.Dialogs.PluginSettings.SettingsForm;
 
 namespace FocusRgb.App.Views.Dialogs.PluginSettings
 {

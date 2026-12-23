@@ -1,8 +1,8 @@
-using FocusRgb.App.Views.Dialogs;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
+using FocusRgb.App.Views.Dialogs;
 using FocusRgb.Core.Configuration;
 
 namespace FocusRgb.App.HeadlessTests

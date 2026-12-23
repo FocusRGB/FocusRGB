@@ -1,4 +1,3 @@
-using FocusRgb.App.Views;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -7,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Platform.Windows;
 

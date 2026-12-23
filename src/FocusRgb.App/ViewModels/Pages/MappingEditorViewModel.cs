@@ -1,7 +1,7 @@
-using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using FocusRgb.App.ViewModels.Items;
 using FocusRgb.Core.Configuration;
 
 namespace FocusRgb.App.ViewModels.Pages
@@ -120,17 +120,6 @@ namespace FocusRgb.App.ViewModels.Pages
                 rule.Id!, rule.ApplicationGroup, rule.Match?.Game?.Launcher, rule.Match?.Game?.Id,
                 profiles.Single(item => item.Id == rule.Profile).Id, rule.Eligibility!)).ToList();
             return new MappingEditorViewModel(profiles, groups, targets, snapshots, rules);
-        }
-
-        public ApplicationGroupViewModel AddApplicationGroup()
-        {
-            var number = ApplicationGroups.Count + 1;
-            var id = $"application-group-{number}";
-            while (ApplicationGroups.Any(group => group.Id == id)) id = $"application-group-{++number}";
-            var group = new ApplicationGroupViewModel(id, $"Application Group {number}", []);
-            ApplicationGroups.Add(group);
-            AddApplicationGroupTarget(group);
-            return group;
         }
 
         public void AddApplicationGroupTarget(ApplicationGroupViewModel group)
@@ -402,7 +391,6 @@ namespace FocusRgb.App.ViewModels.Pages
 
         public void MoveBefore(MappingEditorItemViewModel item, MappingEditorItemViewModel target) => MoveRelative(item, target, false);
         public void MoveAfter(MappingEditorItemViewModel item, MappingEditorItemViewModel target) => MoveRelative(item, target, true);
-        public void MoveSelected(int offset) { if (SelectedMapping is not null) Move(SelectedMapping, offset); }
         public void MoveToTop(MappingEditorItemViewModel item) => Move(item, -Mappings.IndexOf(item));
         public void MoveToBottom(MappingEditorItemViewModel item) => Move(item, Mappings.Count - 1 - Mappings.IndexOf(item));
 

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Protocol;

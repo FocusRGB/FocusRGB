@@ -1,8 +1,6 @@
 using System.Security;
 using System.Text;
-using System.Text.Json;
 using FocusRgb.Core.Configuration;
-using FocusRgb.Core.Selection;
 
 using static FocusRgb.Core.Persistence.LocalStateStore;
 

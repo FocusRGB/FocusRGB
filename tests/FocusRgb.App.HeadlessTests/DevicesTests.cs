@@ -1,12 +1,12 @@
-using FocusRgb.App.Plugins.Runtime;
-using FocusRgb.App.Plugins.Packages;
-using FocusRgb.App.Views;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Persistence;

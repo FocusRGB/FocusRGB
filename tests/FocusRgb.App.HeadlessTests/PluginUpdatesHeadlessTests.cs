@@ -1,14 +1,14 @@
-using FocusRgb.App.Plugins.Runtime;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.ViewModels;
 using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.Views;
 using FocusRgb.App.Views.Dialogs;
-using Avalonia.Controls;
-using Avalonia.Headless.XUnit;
-using Avalonia.LogicalTree;
-using Avalonia.Interactivity;
-using Avalonia.Threading;
-using FocusRgb.App.ViewModels;
 
 namespace FocusRgb.App.HeadlessTests
 {

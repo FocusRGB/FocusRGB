@@ -1,8 +1,3 @@
-using FocusRgb.App.Plugins.Runtime;
-using FocusRgb.App.Views;
-using FocusRgb.App.Hosting;
-using FocusRgb.App.Views.Dialogs;
-using System.Collections.Concurrent;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -11,12 +6,15 @@ using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using FocusRgb.App.Diagnostics;
+using FocusRgb.App.Hosting;
 using FocusRgb.App.Mcp;
+using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
+using FocusRgb.App.Views.Dialogs;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Persistence;
-using FocusRgb.Core.Protocol;
 using FocusRgb.LocalMcp;
 using FocusRgb.Platform.Windows;
 

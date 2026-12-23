@@ -1,10 +1,10 @@
-using FocusRgb.App.ViewModels.Items;
-using FocusRgb.App.Views;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Configuration;
 
 namespace FocusRgb.App.HeadlessTests

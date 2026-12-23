@@ -1,9 +1,9 @@
-using FocusRgb.App.Views;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.HeadlessTests
 {

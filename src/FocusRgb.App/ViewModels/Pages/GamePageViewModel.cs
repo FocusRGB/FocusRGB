@@ -1,15 +1,8 @@
-using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using FocusRgb.App.Diagnostics;
-using FocusRgb.Core.Commands;
+using FocusRgb.App.ViewModels.Items;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
-using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Protocol;
-using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Selection;
 
 namespace FocusRgb.App.ViewModels.Pages
 {
@@ -122,13 +115,13 @@ namespace FocusRgb.App.ViewModels.Pages
             if (!CanEditGame || !_shell.BeginSettingsSave()) return;
             try
             {
-                var name = MainWindowViewModel.RequiredName(GameName, "Manual game");
-                var id = EditingGame?.Id ?? MainWindowViewModel.UniqueId(
+                var name = RequiredName(GameName, "Manual game");
+                var id = EditingGame?.Id ?? UniqueId(
                     name,
-                    _shell._gameCatalog.Games!
+                    _shell.GameCatalog.Games!
                         .Where(game => game.Launcher == GameCatalogJson.ManualLauncher)
                         .Select(game => game.Id!));
-                var existing = _shell._gameCatalog.Games!.FirstOrDefault(game =>
+                var existing = _shell.GameCatalog.Games!.FirstOrDefault(game =>
                     game.Launcher == GameCatalogJson.ManualLauncher && game.Id == id);
                 var saved = new GameCatalogEntry
                 {
@@ -141,12 +134,12 @@ namespace FocusRgb.App.ViewModels.Pages
                 };
                 var candidate = new GameCatalogDocument
                 {
-                    SchemaVersion = _shell._gameCatalog.SchemaVersion,
+                    SchemaVersion = _shell.GameCatalog.SchemaVersion,
                     Games = existing is null
-                        ? [.. _shell._gameCatalog.Games!, saved]
-                        : _shell._gameCatalog.Games!.Select(game =>
+                        ? [.. _shell.GameCatalog.Games!, saved]
+                        : _shell.GameCatalog.Games!.Select(game =>
                             game.Launcher == GameCatalogJson.ManualLauncher && game.Id == id ? saved : game).ToList(),
-                    AdditionalProperties = _shell._gameCatalog.AdditionalProperties
+                    AdditionalProperties = _shell.GameCatalog.AdditionalProperties
                 };
                 var error = await _shell.SaveGameCatalogCandidateAsync(candidate, cancellationToken);
                 if (error is not null)
@@ -176,7 +169,7 @@ namespace FocusRgb.App.ViewModels.Pages
                     GameEditorStatus = "Select at least one main executable to match.";
                     return;
                 }
-                var candidate = GameCatalogJson.Load(GameCatalogJson.Serialize(_shell._gameCatalog)).Catalog!;
+                var candidate = GameCatalogJson.Load(GameCatalogJson.Serialize(_shell.GameCatalog)).Catalog!;
                 var games = candidate.Games!;
                 var existing = games.FirstOrDefault(game => game.Launcher == editing.Launcher && game.Id == editing.Id);
                 if (existing is null)
@@ -226,10 +219,10 @@ namespace FocusRgb.App.ViewModels.Pages
                 var removed = EditingGame.DisplayName;
                 var candidate = new GameCatalogDocument
                 {
-                    SchemaVersion = _shell._gameCatalog.SchemaVersion,
-                    Games = _shell._gameCatalog.Games!.Where(game =>
+                    SchemaVersion = _shell.GameCatalog.SchemaVersion,
+                    Games = _shell.GameCatalog.Games!.Where(game =>
                         game.Launcher != launcher || game.Id != id).ToList(),
-                    AdditionalProperties = _shell._gameCatalog.AdditionalProperties
+                    AdditionalProperties = _shell.GameCatalog.AdditionalProperties
                 };
                 var error = await _shell.SaveGameCatalogCandidateAsync(candidate, cancellationToken);
                 if (error is not null)
@@ -252,10 +245,10 @@ namespace FocusRgb.App.ViewModels.Pages
             PluginGatewayResult<PluginCatalogResult> result,
             CancellationToken cancellationToken = default)
         {
-            if (_shell._applicationState is null || launcher == GameCatalogJson.ManualLauncher) return;
+            if (_shell.ApplicationState is null || launcher == GameCatalogJson.ManualLauncher) return;
             for (var attempt = 0; attempt < 2; attempt++)
             {
-                var current = _shell._applicationState.Current;
+                var current = _shell.ApplicationState.Current;
                 var launcherGames = current.GameCatalog.Games!
                     .Where(game => game.Launcher == launcher)
                     .ToList();
@@ -338,7 +331,7 @@ namespace FocusRgb.App.ViewModels.Pages
                     AdditionalProperties = current.GameCatalog.AdditionalProperties
                 };
                 if (GameCatalogJson.HasSameContent(candidate, current.GameCatalog)) return;
-                var saved = await _shell._applicationState.ApplyGameCatalogAsync(
+                var saved = await _shell.ApplicationState.ApplyGameCatalogAsync(
                     candidate, current.SettingsRevision, "catalog", cancellationToken);
                 if (saved.IsSuccess) return;
                 if (saved.ErrorCode != "conflict")
@@ -374,12 +367,12 @@ namespace FocusRgb.App.ViewModels.Pages
             GameIdentity? selected = EditingGame is null
                 ? null
                 : new GameIdentity(EditingGame.Launcher, EditingGame.Id);
-            var ambiguous = _shell._gameCatalog.Games!.SelectMany(game => game.MatchingExecutables)
+            var ambiguous = _shell.GameCatalog.Games!.SelectMany(game => game.MatchingExecutables)
                 .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
                 .Where(group => group.Count() > 1).Select(group => group.Key)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             Games.Clear();
-            foreach (var game in _shell._gameCatalog.Games!
+            foreach (var game in _shell.GameCatalog.Games!
                 .OrderBy(game => game.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(game => game.Launcher, StringComparer.Ordinal)
                 .ThenBy(game => game.Id, StringComparer.Ordinal))

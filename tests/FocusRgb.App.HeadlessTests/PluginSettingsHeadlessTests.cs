@@ -1,20 +1,20 @@
-using FocusRgb.App.Plugins.Runtime;
-using FocusRgb.App.Plugins.Packages;
-using FocusRgb.App.Views.Dialogs.PluginSettings;
-using FocusRgb.App.ViewModels.Items;
-using FocusRgb.App.Views;
-using FocusRgb.App.Views.Dialogs;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
+using FocusRgb.App.Views.Dialogs;
+using FocusRgb.App.Views.Dialogs.PluginSettings;
 using FocusRgb.Core.Protocol;
 using SkiaSharp;
-using Avalonia.Headless.XUnit;
-using Avalonia.LogicalTree;
-using Avalonia.Interactivity;
-using FocusRgb.App.ViewModels;
 
 namespace FocusRgb.App.HeadlessTests
 {

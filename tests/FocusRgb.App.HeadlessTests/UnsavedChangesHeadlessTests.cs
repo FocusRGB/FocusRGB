@@ -1,5 +1,3 @@
-using FocusRgb.App.ViewModels.Items;
-using FocusRgb.App.Views;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -7,6 +5,8 @@ using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.HeadlessTests
 {

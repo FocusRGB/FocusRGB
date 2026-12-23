@@ -147,6 +147,11 @@ src/
   FocusRgb.Core/               Portable host logic: profiles, selection engine, persistence
   FocusRgb.Platform.Windows/   Windows-specific APIs: process & foreground observation
   FocusRgb.App/                Avalonia desktop application & system tray host
+    Hosting/                   Tray, session end, MCP and plugin lifecycle
+    Views/                     Main window, eight pages, dialogs and layout controls
+    ViewModels/                Shell, page editors and item models
+    Plugins/Packages/          Discovery, installation, cache and configuration
+    Plugins/Runtime/           Process lifecycle, JSON-RPC transport and driver routing
   FocusRgb.LocalMcp/           Authenticated local named-pipe transport
   FocusRgb.Mcp/                Stdio MCP server adapter (FocusRgb.Mcp.exe)
 tests/

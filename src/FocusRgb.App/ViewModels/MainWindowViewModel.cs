@@ -1,22 +1,20 @@
-using FocusRgb.App.Plugins.Runtime;
-using FocusRgb.App.Plugins.Packages;
-using FocusRgb.App.ViewModels.Pages;
-using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using FocusRgb.App.Diagnostics;
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Persistence;
-using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Rendering;
 using FocusRgb.Core.Selection;
+using static FocusRgb.App.ViewModels.MainWindowFactory;
 
 namespace FocusRgb.App.ViewModels
 {
-    /// <summary>Connects the desktop shell to persisted local selection and profile state.</summary>
+    /// <summary>Coordinates page drafts, shared saves and runtime selection for the desktop shell.</summary>
     public sealed class MainWindowViewModel : INotifyPropertyChanged
     {
         public ProfilePageViewModel Profile { get; }
@@ -38,26 +36,26 @@ namespace FocusRgb.App.ViewModels
         internal const string SettingsConflictMessage =
             "Settings changed elsewhere. Reload the saved settings before saving this draft.";
         private bool _isManual = true;
-        internal readonly ApplicationStateService? _applicationState;
-        internal readonly IPluginOutputGateway? _pluginGateway;
-        internal SettingsDocument _settings;
-        internal GameCatalogDocument _gameCatalog;
+        internal ApplicationStateService? ApplicationState { get; }
+        internal IPluginOutputGateway? PluginGateway { get; }
+        internal SettingsDocument Settings { get; private set; }
+        internal GameCatalogDocument GameCatalog { get; private set; }
         private SelectionStateDocument? _selectionState;
         private SelectionReason _selectionReason = FocusRgb.Core.Selection.SelectionReason.Manual();
-        internal SelectionRuntimeStatus? _runtimeStatus;
-        internal long _settingsRevision;
+        internal SelectionRuntimeStatus? RuntimeStatus { get; private set; }
+        internal long SettingsRevision { get; private set; }
         private bool _hasSettingsConflict;
         private string _runtimeStatusMessage = "Preview state; runtime persistence is not connected.";
         private bool _isRuntimeCommandPending;
         private ProfileOptionViewModel _selectedProfile;
         private string? _selectedDetectedExecutable;
         private string _startupStatusMessage = "";
-        internal NativeLayoutsDocument _layouts;
+        internal NativeLayoutsDocument Layouts { get; private set; }
         public LayoutEditorViewModel LayoutEditor { get; }
 
         private void LayoutsSaved(NativeLayoutsDocument layouts)
         {
-            _layouts = layouts;
+            Layouts = layouts;
             if (IsBuiltIn && Profile.SelectedProfileLayout?.ResourceId is { } id)
             {
                 Profile.ProfileLayoutOptions.Clear();
@@ -69,10 +67,9 @@ namespace FocusRgb.App.ViewModels
         private string? _settingsSaveWarning;
         private DateTimeOffset _observationRetryAfter;
         private int _pluginActionPending;
-        internal IReadOnlyList<InstalledPluginInfo> _installedPluginInventory = [];
-        internal Func<OfficialPluginListing, bool> _isPluginCached = _ => false;
+        internal IReadOnlyList<InstalledPluginInfo> InstalledPluginInventory { get; private set; } = [];
 
-        private MainWindowViewModel(
+        internal MainWindowViewModel(
             ObservableCollection<ProfileOptionViewModel> profiles,
             ProfileOptionViewModel selectedProfile,
             MappingEditorViewModel mappingEditor,
@@ -92,22 +89,22 @@ namespace FocusRgb.App.ViewModels
             Preferences = new(this);
             Device = new(this);
             Plugin = new(this);
-            _capture = capture;
-            _layouts = layouts;
+            Capture = capture;
+            Layouts = layouts;
             Profiles = profiles;
             _selectedProfile = selectedProfile;
             var activeId = runtimeStatus?.Desired.ProfileId ?? selectedProfile.Id;
             var choice = settings.Profiles!.FirstOrDefault(p => p.Id == activeId)?.BuiltIn;
             LayoutEditor = new(layouts, choice ?? BuiltInSelection.Default, applicationState, LayoutsSaved);
             MappingEditor = mappingEditor;
-            _settings = settings;
+            Settings = settings;
             Preferences.RefreshLightingSources();
-            _gameCatalog = gameCatalog;
+            GameCatalog = gameCatalog;
             _selectionState = selectionState;
-            _applicationState = applicationState;
-            _pluginGateway = pluginGateway;
-            _runtimeStatus = runtimeStatus;
-            _settingsRevision = applicationState?.Current.SettingsRevision ?? 0;
+            ApplicationState = applicationState;
+            PluginGateway = pluginGateway;
+            RuntimeStatus = runtimeStatus;
+            SettingsRevision = applicationState?.Current.SettingsRevision ?? 0;
             CanMinimizeToTray = canMinimizeToTray;
             if (selectionReason is not null) _selectionReason = selectionReason;
             if (applicationState is not null)
@@ -125,16 +122,16 @@ namespace FocusRgb.App.ViewModels
         public ObservableCollection<ApplicationGroupViewModel> ApplicationGroups => MappingEditor.ApplicationGroups;
         public ObservableCollection<string> DetectedExecutables { get; } = [];
         public ObservableCollection<string> IntegrationStatuses { get; } = ["No plugins configured."];
-        public bool ConflictsWithOfficial(string id) => Plugin._officialPluginCatalog.Any(item => item.Id == id)
-            || Device._driverCatalog.Any(item => item.Id == id)
-            || _installedPluginInventory.Any(item => item.Id == id && item.IsOfficial);
+        public bool ConflictsWithOfficial(string id) => Plugin.HasListing(id)
+            || Device.HasListing(id)
+            || InstalledPluginInventory.Any(item => item.Id == id && item.IsOfficial);
 
         public bool CanMinimizeToTray { get; }
 
-        internal readonly IScreenCapture? _capture;
+        internal IScreenCapture? Capture { get; }
         public string? SelectedDetectedExecutable { get => _selectedDetectedExecutable; set => Set(ref _selectedDetectedExecutable, value); }
         public string RuntimeStatusMessage { get => _runtimeStatusMessage; private set => Set(ref _runtimeStatusMessage, value); }
-        public string StartupStatusMessage { get => _startupStatusMessage; private set => Set(ref _startupStatusMessage, value); }
+        public string StartupStatusMessage { get => _startupStatusMessage; internal set => Set(ref _startupStatusMessage, value); }
         public bool HasStartupStatus => !string.IsNullOrWhiteSpace(StartupStatusMessage);
         public bool IsRuntimeCommandPending { get => _isRuntimeCommandPending; private set => Set(ref _isRuntimeCommandPending, value); }
         public bool IsSettingsSavePending => Volatile.Read(ref _settingsSavePending) != 0;
@@ -144,19 +141,19 @@ namespace FocusRgb.App.ViewModels
             private set => Set(ref _hasSettingsConflict, value);
         }
         internal string PluginLabel(string id) =>
-            _installedPluginInventory.FirstOrDefault(plugin => plugin.Id == id)?.DisplayName ?? PluginInventory.DisplayNameFor(id);
+            InstalledPluginInventory.FirstOrDefault(plugin => plugin.Id == id)?.DisplayName ?? PluginInventory.DisplayNameFor(id);
 
-        public bool IsBuiltIn => _settings.Application!.LightingSource == "built-in";
+        public bool IsBuiltIn => Settings.Application!.LightingSource == "built-in";
 
         public bool IsPluginActionPending => Volatile.Read(ref _pluginActionPending) != 0;
-        public IReadOnlyList<string> EnabledPluginIds => _settings.Plugins!.Enabled!.ToArray();
+        public IReadOnlyList<string> EnabledPluginIds => Settings.Plugins!.Enabled!.ToArray();
         public bool ShouldMinimizeOnClose => CanMinimizeToTray
-            && _settings.Application!.CloseButtonBehavior == "minimize-to-tray";
-        public string SavedApplicationTheme => _settings.Application!.Theme!;
-        public string SavedCloseButtonBehavior => _settings.Application!.CloseButtonBehavior!;
-        public bool SavedStartMinimized => _settings.Application!.StartMinimized!.Value;
-        public bool SavedVerboseLogging => _settings.Application!.VerboseLogging!.Value;
-        public bool SavedDebuggingMode => _settings.Application!.DebuggingMode == true;
+            && Settings.Application!.CloseButtonBehavior == "minimize-to-tray";
+        public string SavedApplicationTheme => Settings.Application!.Theme!;
+        public string SavedCloseButtonBehavior => Settings.Application!.CloseButtonBehavior!;
+        public bool SavedStartMinimized => Settings.Application!.StartMinimized!.Value;
+        public bool SavedVerboseLogging => Settings.Application!.VerboseLogging!.Value;
+        public bool SavedDebuggingMode => Settings.Application!.DebuggingMode == true;
         public TimeSpan ApplicationObservationInterval => IsAutomatic
             ? TimeSpan.FromMilliseconds(100)
             : TimeSpan.FromSeconds(5);
@@ -209,8 +206,8 @@ namespace FocusRgb.App.ViewModels
         {
             get
             {
-                if (_applicationState is null) return $"{SelectedProfile.DisplayName} (preview)";
-                if (_runtimeStatus?.Applied is { } applied
+                if (ApplicationState is null) return $"{SelectedProfile.DisplayName} (preview)";
+                if (RuntimeStatus?.Applied is { } applied
                     && applied.Bindings.Any(binding => binding.Outcome is "applied" or "unverified"))
                 {
                     var name = Profiles.FirstOrDefault(profile => profile.Id == applied.ProfileId)?.DisplayName
@@ -219,17 +216,17 @@ namespace FocusRgb.App.ViewModels
                         ? $"{name} (unverified)"
                         : name;
                 }
-                return _runtimeStatus?.Pending.Count > 0 && _runtimeStatus.Pending[0] is { } pending
+                return RuntimeStatus?.Pending.Count > 0 && RuntimeStatus.Pending[0] is { } pending
                     ? $"Not applied ({pending.ReasonCode})"
                     : "Not applied";
             }
         }
-        public bool HasReleaseWarning => _runtimeStatus?.Pending.Any(item => item.ReasonCode == "release-unconfirmed") == true;
-        public bool HasRecoveryNotification => _runtimeStatus?.Notifications.Count > 0;
+        public bool HasReleaseWarning => RuntimeStatus?.Pending.Any(item => item.ReasonCode == "release-unconfirmed") == true;
+        public bool HasRecoveryNotification => RuntimeStatus?.Notifications.Count > 0;
         public string RecoveryNotificationMessage => HasRecoveryNotification
-            ? $"Plugin '{_runtimeStatus!.Notifications[0].PluginId}' recovered. Resume current lighting intent?"
+            ? $"Plugin '{RuntimeStatus!.Notifications[0].PluginId}' recovered. Resume current lighting intent?"
             : string.Empty;
-        public string SelectionReason => _applicationState is null
+        public string SelectionReason => ApplicationState is null
             ? IsManual
                 ? "Manual preview selection; no command was sent."
                 : "Automatic preview mode; waiting for a stable application observation."
@@ -240,14 +237,14 @@ namespace FocusRgb.App.ViewModels
             CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(profile);
-            if (_applicationState is null || _selectionState is null)
+            if (ApplicationState is null || _selectionState is null)
             {
                 SelectedProfile = profile;
                 return;
             }
 
             await RunRuntimeCommandAsync(
-                () => _applicationState.SelectProfileAsync(
+                () => ApplicationState.SelectProfileAsync(
                     profile.Id,
                     DateTimeOffset.UtcNow,
                     cancellationToken: cancellationToken),
@@ -256,14 +253,14 @@ namespace FocusRgb.App.ViewModels
 
         public async Task SetModeAsync(bool manual, CancellationToken cancellationToken = default)
         {
-            if (_applicationState is null || _selectionState is null)
+            if (ApplicationState is null || _selectionState is null)
             {
                 IsManual = manual;
                 return;
             }
 
             await RunRuntimeCommandAsync(
-                () => _applicationState.SetModeAsync(
+                () => ApplicationState.SetModeAsync(
                     manual ? "manual" : "automatic",
                     DateTimeOffset.UtcNow,
                     cancellationToken: cancellationToken),
@@ -274,8 +271,8 @@ namespace FocusRgb.App.ViewModels
 
         public async Task<bool> SaveRuntimeStateAsync(CancellationToken cancellationToken = default)
         {
-            if (_applicationState is null || _selectionState is null) return true;
-            var result = await _applicationState.SaveCurrentAsync(
+            if (ApplicationState is null || _selectionState is null) return true;
+            var result = await ApplicationState.SaveCurrentAsync(
                 DateTimeOffset.UtcNow,
                 source: "shutdown",
                 cancellationToken: cancellationToken);
@@ -295,8 +292,8 @@ namespace FocusRgb.App.ViewModels
             string? pluginId = null,
             CancellationToken cancellationToken = default)
         {
-            var status = _runtimeStatus;
-            if (_applicationState is null || _selectionState is null
+            var status = RuntimeStatus;
+            if (ApplicationState is null || _selectionState is null
                 || status is null || status.Notifications.Count == 0)
             {
                 return;
@@ -305,7 +302,7 @@ namespace FocusRgb.App.ViewModels
             if (notification is null) { return; }
 
             await RunRuntimeCommandAsync(
-                () => _applicationState.RespondToNotificationAsync(
+                () => ApplicationState.RespondToNotificationAsync(
                     notification.Id,
                     accept ? "accept" : "decline",
                     cancellationToken: cancellationToken),
@@ -370,7 +367,7 @@ namespace FocusRgb.App.ViewModels
 
         public void SetInstalledPlugins(IEnumerable<InstalledPluginInfo> plugins)
         {
-            _installedPluginInventory = plugins.ToArray();
+            InstalledPluginInventory = plugins.ToArray();
             Preferences.RefreshLightingSources();
             Plugin.RefreshPluginLists();
         }
@@ -418,12 +415,12 @@ namespace FocusRgb.App.ViewModels
                 && !DetectedExecutables.Contains(SelectedDetectedExecutable, StringComparer.OrdinalIgnoreCase))
                 SelectedDetectedExecutable = null;
 
-            if (_applicationState is null || _selectionState is null || _selectionState.Mode != "automatic") return;
+            if (ApplicationState is null || _selectionState is null || _selectionState.Mode != "automatic") return;
             var now = DateTimeOffset.UtcNow;
             if (now < _observationRetryAfter) return;
             var previousState = _selectionState;
             var previousReason = _selectionReason;
-            var result = await _applicationState.ObserveAsync(observation, now, cancellationToken);
+            var result = await ApplicationState.ObserveAsync(observation, now, cancellationToken);
             if (!result.IsSuccess)
             {
                 RuntimeStatusMessage = result.ErrorMessage!;
@@ -447,7 +444,7 @@ namespace FocusRgb.App.ViewModels
             if (!BeginSettingsSave()) return;
             try
             {
-                var saved = _settings.Rules!.ToDictionary(rule => rule.Id!, StringComparer.Ordinal);
+                var saved = Settings.Rules!.ToDictionary(rule => rule.Id!, StringComparer.Ordinal);
                 if (MappingEditor.Mappings.Any(item => !saved.ContainsKey(item.Id)))
                 {
                     MappingEditor.ReportSaveFailure("Save or cancel the new Focus before reordering.");
@@ -455,7 +452,7 @@ namespace FocusRgb.App.ViewModels
                 }
                 // Save only list membership/order; keep the separate Focus editor draft untouched.
                 var rules = MappingEditor.Mappings.Select(item => saved[item.Id]).ToList();
-                var error = await SaveCandidateAsync(WithMappings(_settings.ApplicationGroups!, rules), cancellationToken);
+                var error = await SaveCandidateAsync(WithMappings(Settings.ApplicationGroups!, rules), cancellationToken);
                 if (error is not null)
                 {
                     MappingEditor.RestoreSavedOrder();
@@ -532,89 +529,9 @@ namespace FocusRgb.App.ViewModels
             SelectionRuntimeStatus? runtimeStatus = null,
             IPluginOutputGateway? pluginGateway = null,
             ApplicationStateService? applicationState = null,
-            Action<Action>? dispatch = null, IScreenCapture? capture = null)
-        {
-            ArgumentNullException.ThrowIfNull(snapshot);
-            ArgumentNullException.ThrowIfNull(settingsStore);
-            var stateService = applicationState ?? new ApplicationStateService(
-                snapshot.Settings,
-                snapshot.State,
-                snapshot.Desired.Reason,
-                settingsStore,
-                outputCoordinator,
-                runtimeStatus,
-                snapshot.GameCatalog);
-            var current = stateService.Current;
-            var viewModel = Create(
-                current.Settings,
-                current.GameCatalog,
-                current.SelectionState,
-                stateService,
-                pluginGateway,
-                current.SelectionReason,
-                current.RuntimeStatus,
-                canMinimizeToTray,
-                snapshot.NativeLayouts, capture);
-            var notify = dispatch ?? (action => action());
-            if (pluginGateway is PluginRuntimeGateway runtime)
-            {
-                runtime.InventoryChanged += (_, _) => notify(viewModel.RefreshDrivers);
-            }
-            stateService.SnapshotChanged += (_, changed) => notify(() => viewModel.ApplyApplicationSnapshot(changed));
-            viewModel.IsManual = current.SelectionState.Mode == "manual";
-            var selectedId = viewModel.IsManual
-                ? current.SelectionState.ManualProfile
-                : current.SelectionState.LastSelectedProfile;
-            viewModel.SelectedProfile = viewModel.Profiles.Single(profile => profile.Id == selectedId);
-            viewModel.StartupStatusMessage = $"Settings loaded from {snapshot.SettingsSource}.";
-            foreach (var recovery in snapshot.Recoveries)
-            {
-                viewModel.StartupStatusMessage += recovery.ArchivedPath is null
-                    ? $" {recovery.FileName}: {recovery.Message}"
-                    : $" Recovered {recovery.FileName}; the invalid file was kept as {Path.GetFileName(recovery.ArchivedPath)}.";
-            }
-            viewModel.PropertyChanged?.Invoke(viewModel, new PropertyChangedEventArgs(nameof(HasStartupStatus)));
-            return viewModel;
-        }
-
-        private static MainWindowViewModel Create(
-            SettingsDocument settings,
-            GameCatalogDocument gameCatalog,
-            SelectionStateDocument? selectionState,
-            ApplicationStateService? applicationState,
-            IPluginOutputGateway? pluginGateway,
-            SelectionReason? selectionReason,
-            SelectionRuntimeStatus? runtimeStatus,
-            bool canMinimizeToTray,
-            NativeLayoutsDocument? layouts = null, IScreenCapture? capture = null)
-        {
-            ArgumentNullException.ThrowIfNull(settings);
-            ArgumentNullException.ThrowIfNull(gameCatalog);
-            if (SettingsValidator.Validate(settings).Count > 0
-                || GameCatalogJson.Validate(gameCatalog).Count > 0
-                || settings.Profiles is not { Count: > 0 } settingsProfiles)
-            {
-                throw new ArgumentException("Preview requires validated settings.", nameof(settings));
-            }
-
-            var profiles = new ObservableCollection<ProfileOptionViewModel>(CreateProfileOptions(settingsProfiles));
-            var defaultId = settings.Selection!.DefaultProfile;
-            var selectedProfile = profiles.Single(profile => profile.Id == defaultId);
-            var mappingEditor = MappingEditorViewModel.Create(settings, profiles, gameCatalog);
-            return new MainWindowViewModel(
-                profiles,
-                selectedProfile,
-                mappingEditor,
-                settings,
-                gameCatalog,
-                selectionState,
-                applicationState,
-                pluginGateway,
-                selectionReason,
-                runtimeStatus,
-                canMinimizeToTray,
-                layouts ?? NativeLayoutsDocument.CreateDefault(), capture);
-        }
+            Action<Action>? dispatch = null, IScreenCapture? capture = null) =>
+            MainWindowFactory.CreatePersistent(snapshot, settingsStore, canMinimizeToTray, outputCoordinator,
+                runtimeStatus, pluginGateway, applicationState, dispatch, capture);
 
         private async Task RunRuntimeCommandAsync(
             Func<Task<ApplicationCommandResult>> command,
@@ -646,14 +563,14 @@ namespace FocusRgb.App.ViewModels
         public void ApplyApplicationSnapshot(ApplicationStateSnapshot snapshot)
         {
             ArgumentNullException.ThrowIfNull(snapshot);
-            var settingsChanged = snapshot.SettingsRevision > _settingsRevision;
+            var settingsChanged = snapshot.SettingsRevision > SettingsRevision;
             if (settingsChanged)
             {
                 if (snapshot.Source == "catalog")
                 {
-                    _gameCatalog = snapshot.GameCatalog;
-                    if (!HasSettingsConflict) _settingsRevision = snapshot.SettingsRevision;
-                    MappingEditor.SynchronizeGameTargets(_gameCatalog);
+                    GameCatalog = snapshot.GameCatalog;
+                    if (!HasSettingsConflict) SettingsRevision = snapshot.SettingsRevision;
+                    MappingEditor.SynchronizeGameTargets(GameCatalog);
                     Game.ReloadGameProjection(preserveManualDraft: true);
                 }
                 else
@@ -666,9 +583,9 @@ namespace FocusRgb.App.ViewModels
                     }
                     else
                     {
-                        _settings = snapshot.Settings;
-                        _gameCatalog = snapshot.GameCatalog;
-                        _settingsRevision = snapshot.SettingsRevision;
+                        Settings = snapshot.Settings;
+                        GameCatalog = snapshot.GameCatalog;
+                        SettingsRevision = snapshot.SettingsRevision;
                         if (snapshot.Source != "ui") ReloadSettingsProjection();
                     }
                 }
@@ -676,13 +593,13 @@ namespace FocusRgb.App.ViewModels
 
             _selectionState = snapshot.SelectionState;
             if (snapshot.RuntimeStatus is null
-                || _runtimeStatus is not null && snapshot.RuntimeStatus.Sequence < _runtimeStatus.Sequence)
+                || RuntimeStatus is not null && snapshot.RuntimeStatus.Sequence < RuntimeStatus.Sequence)
             {
                 return;
             }
             _selectionReason = snapshot.SelectionReason;
-            _runtimeStatus = snapshot.RuntimeStatus;
-            if (Device.Drivers.Any(driver => driver.NeedsRecovery != _runtimeStatus.Notifications.Any(item => item.PluginId == driver.Id)))
+            RuntimeStatus = snapshot.RuntimeStatus;
+            if (Device.Drivers.Any(driver => driver.NeedsRecovery != RuntimeStatus.Notifications.Any(item => item.PluginId == driver.Id)))
             {
                 Device.RefreshDrivers();
             }
@@ -729,11 +646,11 @@ namespace FocusRgb.App.ViewModels
 
         public void ReloadSettingsAfterConflict()
         {
-            if (!HasSettingsConflict || _applicationState is null) return;
-            var current = _applicationState.Current;
-            _settings = current.Settings;
-            _gameCatalog = current.GameCatalog;
-            _settingsRevision = current.SettingsRevision;
+            if (!HasSettingsConflict || ApplicationState is null) return;
+            var current = ApplicationState.Current;
+            Settings = current.Settings;
+            GameCatalog = current.GameCatalog;
+            SettingsRevision = current.SettingsRevision;
             _selectionState = current.SelectionState;
             ReloadSettingsProjection();
             HasSettingsConflict = false;
@@ -749,7 +666,7 @@ namespace FocusRgb.App.ViewModels
         {
             var groupDirty = Groups.EditingApplicationGroup is null
                 ? !string.IsNullOrWhiteSpace(Groups.ApplicationGroupName) || Groups.DraftExecutables.Count > 0
-                : !_settings.ApplicationGroups!.Any(group => group.Id == Groups.EditingApplicationGroup.Id)
+                : !Settings.ApplicationGroups!.Any(group => group.Id == Groups.EditingApplicationGroup.Id)
                   || Groups.ApplicationGroupName != Groups.EditingApplicationGroup.DisplayName
                   || !Groups.DraftExecutables.SequenceEqual(Groups.EditingApplicationGroup.Executables);
             var gameDirty = Game.CanEditGame && (Game.EditingGame is null
@@ -772,10 +689,10 @@ namespace FocusRgb.App.ViewModels
         {
             var editingProfileId = Profile.EditingProfile?.Id;
             var editingGroupId = Groups.EditingApplicationGroup?.Id;
-            var profiles = CreateProfileOptions(_settings.Profiles!);
+            var profiles = CreateProfileOptions(Settings.Profiles!);
             Profiles.Clear();
             foreach (var profile in profiles) Profiles.Add(profile);
-            MappingEditor = MappingEditorViewModel.Create(_settings, Profiles, _gameCatalog);
+            MappingEditor = MappingEditorViewModel.Create(Settings, Profiles, GameCatalog);
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MappingEditor)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ApplicationGroups)));
             Game.ReloadGameProjection();
@@ -784,9 +701,9 @@ namespace FocusRgb.App.ViewModels
                 ? _selectionState.ManualProfile
                 : _selectionState?.LastSelectedProfile;
             _selectedProfile = Profiles.FirstOrDefault(profile => profile.Id == selectedId)
-                ?? Profiles.Single(profile => profile.Id == _settings.Selection!.DefaultProfile);
-            Profile._editingProfile = null;
-            Groups._editingApplicationGroup = null;
+                ?? Profiles.Single(profile => profile.Id == Settings.Selection!.DefaultProfile);
+            Profile.ResetSelection();
+            Groups.ResetSelection();
             Profile.IsProfileDirty = false;
             Preferences.IsApplicationSettingsDirty = false;
             Profile.EditingProfile = Profiles.FirstOrDefault(profile => profile.Id == editingProfileId) ?? Profiles[0];
@@ -796,37 +713,22 @@ namespace FocusRgb.App.ViewModels
             NotifyStateChanged(nameof(SelectedProfile));
         }
 
-        private static IEnumerable<ProfileOptionViewModel> CreateProfileOptions(
-            IEnumerable<ProfileSettings> profiles) => profiles.Select(CreateProfileOption);
-
-        internal static ProfileOptionViewModel CreateProfileOption(ProfileSettings profile)
-        {
-            var binding = profile.Bindings!.FirstOrDefault();
-            return new ProfileOptionViewModel
-            {
-                Id = profile.Id!,
-                DisplayName = profile.DisplayName!,
-                EffectName = binding?.Effect?.DisplayName ?? "",
-                LayoutName = binding?.Layout?.DisplayName ?? "Current provider layout"
-            };
-        }
-
         internal ProfileSettings TemplateFor(string id) =>
-            _settings.Profiles!.FirstOrDefault(profile => profile.Id == id)
-            ?? _settings.Profiles!.Single(profile => profile.Id == "default");
+            Settings.Profiles!.FirstOrDefault(profile => profile.Id == id)
+            ?? Settings.Profiles!.Single(profile => profile.Id == "default");
 
         internal SettingsDocument WithMappings(
             List<ApplicationGroupSettings> applicationGroups,
             List<RuleSettings> rules) => new()
             {
-                SchemaVersion = _settings.SchemaVersion,
-                Application = _settings.Application,
-                Plugins = _settings.Plugins,
-                Selection = _settings.Selection,
-                Profiles = _settings.Profiles,
+                SchemaVersion = Settings.SchemaVersion,
+                Application = Settings.Application,
+                Plugins = Settings.Plugins,
+                Selection = Settings.Selection,
+                Profiles = Settings.Profiles,
                 ApplicationGroups = applicationGroups,
                 Rules = rules,
-                AdditionalProperties = _settings.AdditionalProperties
+                AdditionalProperties = Settings.AdditionalProperties
             };
 
         private List<ApplicationGroupSettings> CreateApplicationGroupSettings() =>
@@ -834,7 +736,7 @@ namespace FocusRgb.App.ViewModels
                 group.Id,
                 group.DisplayName,
                 group.Executables,
-                _settings.ApplicationGroups!.FirstOrDefault(saved => saved.Id == group.Id)?.AdditionalProperties)).ToList();
+                Settings.ApplicationGroups!.FirstOrDefault(saved => saved.Id == group.Id)?.AdditionalProperties)).ToList();
 
         internal static ApplicationGroupSettings CreateApplicationGroupSettings(
             string id,
@@ -853,16 +755,16 @@ namespace FocusRgb.App.ViewModels
             CancellationToken cancellationToken)
         {
             _settingsSaveWarning = null;
-            if (_applicationState is null)
+            if (ApplicationState is null)
             {
                 var validationError = ValidateCandidate(candidate);
                 if (validationError is not null) return validationError;
-                _settings = candidate;
+                Settings = candidate;
                 return null;
             }
 
-            var result = await _applicationState.ApplySettingsAsync(
-                candidate, _settingsRevision, "ui", cancellationToken);
+            var result = await ApplicationState.ApplySettingsAsync(
+                candidate, SettingsRevision, "ui", cancellationToken);
             if (result.Warning is not null)
                 _settingsSaveWarning = $"{result.Warning.FileName}: {result.Warning.Message}";
             if (!result.IsSuccess) return result.ErrorMessage;
@@ -875,17 +777,17 @@ namespace FocusRgb.App.ViewModels
             CancellationToken cancellationToken,
             string source = "ui")
         {
-            if (_applicationState is null)
+            if (ApplicationState is null)
             {
                 var errors = GameCatalogJson.Validate(candidate);
                 if (errors.Count > 0)
                     return string.Join("; ", errors.Select(error => $"{error.Path}: {error.Message}"));
-                _gameCatalog = candidate;
+                GameCatalog = candidate;
                 return null;
             }
 
-            var result = await _applicationState.ApplyGameCatalogAsync(
-                candidate, _settingsRevision, source, cancellationToken);
+            var result = await ApplicationState.ApplyGameCatalogAsync(
+                candidate, SettingsRevision, source, cancellationToken);
             if (!result.IsSuccess)
             {
                 if (result.ErrorCode == "conflict")
@@ -905,8 +807,8 @@ namespace FocusRgb.App.ViewModels
 
         public async Task ReapplyOutputAsync(CancellationToken cancellationToken = default)
         {
-            if (_applicationState is null || _selectionState is null) return;
-            var result = await _applicationState.ReapplyAsync(cancellationToken: cancellationToken);
+            if (ApplicationState is null || _selectionState is null) return;
+            var result = await ApplicationState.ReapplyAsync(cancellationToken: cancellationToken);
             if (result.IsSuccess) ApplyApplicationSnapshot(result.Snapshot);
             else RuntimeStatusMessage = result.ErrorMessage!;
         }
@@ -935,22 +837,6 @@ namespace FocusRgb.App.ViewModels
         {
             Interlocked.Exchange(ref _settingsSavePending, 0);
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSettingsSavePending)));
-        }
-
-        internal static string RequiredName(string value, string fallback) =>
-            string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
-
-        internal static string UniqueId(string name, IEnumerable<string> existingIds)
-        {
-            var stem = new string(name.ToLowerInvariant().Select(character =>
-                char.IsAsciiLetterOrDigit(character) ? character : '-').ToArray()).Trim('-');
-            if (string.IsNullOrEmpty(stem)) stem = "item";
-            stem = stem.Length > 56 ? stem[..56].TrimEnd('-') : stem;
-            var existing = existingIds.ToHashSet(StringComparer.Ordinal);
-            var id = stem;
-            var suffix = 2;
-            while (existing.Contains(id)) id = $"{stem}-{suffix++}";
-            return id;
         }
 
         private bool Set<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

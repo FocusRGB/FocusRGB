@@ -1,6 +1,6 @@
-using FocusRgb.App.ViewModels.Pages;
-using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Rendering;

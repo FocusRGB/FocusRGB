@@ -1,24 +1,10 @@
-using FocusRgb.App.Plugins.Packages;
-using FocusRgb.App.ViewModels.Pages;
-using FocusRgb.App.ViewModels.Items;
-using FocusRgb.App.Views.Controls;
-using FocusRgb.App.Views.Dialogs;
-using System.Diagnostics;
 using Avalonia;
-using Avalonia.Animation;
-using Avalonia.Media;
-using Avalonia.Threading;
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Platform.Storage;
-using Avalonia.VisualTree;
-using FocusRgb.App.Diagnostics;
-using FocusRgb.App.Mcp;
-using FocusRgb.App.ViewModels;
-using FocusRgb.Core.Commands;
-using FocusRgb.Platform.Windows;
+using Avalonia.Media;
+using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.ViewModels.Items;
+
 namespace FocusRgb.App.Views.Dialogs
 {
     public static class ConfirmationDialog

@@ -1,15 +1,10 @@
-using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using FocusRgb.App.Diagnostics;
-using FocusRgb.Core.Commands;
+using FocusRgb.App.ViewModels.Items;
 using FocusRgb.Core.Configuration;
-using FocusRgb.Core.Coordination;
-using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Selection;
 
 namespace FocusRgb.App.ViewModels.Pages
 {
@@ -19,7 +14,8 @@ namespace FocusRgb.App.ViewModels.Pages
 
         internal ProfilePageViewModel(MainWindowViewModel shell) => _shell = shell;
 
-        internal ProfileOptionViewModel? _editingProfile;
+        private ProfileOptionViewModel? _editingProfile;
+        internal void ResetSelection() => _editingProfile = null;
         private string _profileName = "";
         private string? _draftProvider;
         private string _profileEffect = "";
@@ -52,7 +48,7 @@ namespace FocusRgb.App.ViewModels.Pages
                 _loadingProfileDraft = false;
                 IsProfileDirty = false;
                 if (discarded) ProfileEditorStatus = "Unsaved profile changes were discarded when the selection changed.";
-                if (_shell._pluginGateway is not null) _ = RefreshProfileResourcesAsync();
+                if (_shell.PluginGateway is not null) _ = RefreshProfileResourcesAsync();
             }
         }
 
@@ -140,7 +136,7 @@ namespace FocusRgb.App.ViewModels.Pages
         {
             var revision = Interlocked.Increment(ref _profileResourceRevision);
             var profile = EditingProfile;
-            if (_shell.IsBuiltIn || _shell._pluginGateway is null || profile is null) return;
+            if (_shell.IsBuiltIn || _shell.PluginGateway is null || profile is null) return;
             var binding = _shell.TemplateFor(profile.Id).Bindings!.FirstOrDefault();
             var effectDraft = DraftResource(SelectedProfileEffect, ProfileEffect);
             var layoutDraft = string.Equals(ProfileLayout, "Current provider layout", StringComparison.Ordinal)
@@ -149,14 +145,14 @@ namespace FocusRgb.App.ViewModels.Pages
             try
             {
                 var pluginId = binding?.Plugin ?? (effectDraft is null ? null : _draftProvider)
-                    ?? _shell.EnabledPluginIds.FirstOrDefault(id => _shell._pluginGateway.GetCapabilities(id)?.Any(capability =>
+                    ?? _shell.EnabledPluginIds.FirstOrDefault(id => _shell.PluginGateway.GetCapabilities(id)?.Any(capability =>
                         capability.Id == "provider.effect.select" && capability.Support is "supported" or "unverified") == true);
                 if (pluginId is null)
                 {
                     LoadSavedProviderResources(profile);
                     return;
                 }
-                var capabilities = _shell._pluginGateway.GetCapabilities(pluginId);
+                var capabilities = _shell.PluginGateway.GetCapabilities(pluginId);
                 if (capabilities is null)
                 {
                     if (revision == _profileResourceRevision && ReferenceEquals(profile, EditingProfile))
@@ -207,9 +203,9 @@ namespace FocusRgb.App.ViewModels.Pages
             {
                 var name = EditingProfile.Id == "default"
                     ? EditingProfile.DisplayName
-                    : MainWindowViewModel.RequiredName(ProfileName, "Profile");
+                    : RequiredName(ProfileName, "Profile");
                 var replacement = CreateProfileSettings(EditingProfile.Id, name, _shell.TemplateFor(EditingProfile.Id));
-                var candidate = WithProfiles(_shell._settings.Profiles!
+                var candidate = WithProfiles(_shell.Settings.Profiles!
                     .Select(profile => profile.Id == EditingProfile.Id ? replacement : profile)
                     .ToList());
                 var error = await _shell.SaveCandidateAsync(candidate, cancellationToken);
@@ -242,10 +238,10 @@ namespace FocusRgb.App.ViewModels.Pages
             if (!_shell.BeginSettingsSave()) return;
             try
             {
-                var name = MainWindowViewModel.RequiredName(ProfileName, "New Profile");
-                var id = MainWindowViewModel.UniqueId(name, _shell.Profiles.Select(item => item.Id));
+                var name = RequiredName(ProfileName, "New Profile");
+                var id = UniqueId(name, _shell.Profiles.Select(item => item.Id));
                 var created = CreateProfileSettings(id, name, _shell.TemplateFor(EditingProfile?.Id ?? "default"));
-                var candidate = WithProfiles([.. _shell._settings.Profiles!, created]);
+                var candidate = WithProfiles([.. _shell.Settings.Profiles!, created]);
                 var error = await _shell.SaveCandidateAsync(candidate, cancellationToken);
                 if (error is not null)
                 {
@@ -253,7 +249,7 @@ namespace FocusRgb.App.ViewModels.Pages
                     return;
                 }
 
-                var profile = MainWindowViewModel.CreateProfileOption(created);
+                var profile = MainWindowFactory.CreateProfileOption(created);
                 _shell.Profiles.Add(profile);
                 EditingProfile = profile;
                 _shell.MappingEditor.NewProfile = profile;
@@ -276,14 +272,14 @@ namespace FocusRgb.App.ViewModels.Pages
                     ProfileEditorStatus = "Default is protected and cannot be removed.";
                     return;
                 }
-                if (_shell._settings.Rules!.Any(rule => rule.Profile == EditingProfile.Id)
+                if (_shell.Settings.Rules!.Any(rule => rule.Profile == EditingProfile.Id)
                     || _shell.MappingEditor.AppliedMappings.Any(mapping => mapping.ProfileId == EditingProfile.Id)
                     || _shell.MappingEditor.Mappings.Any(mapping => mapping.SelectedProfile.Id == EditingProfile.Id))
                 {
                     ProfileEditorStatus = "rules: reassign or remove Focuses that use this profile first.";
                     return;
                 }
-                var fallbackOwner = _shell._settings.Profiles!
+                var fallbackOwner = _shell.Settings.Profiles!
                     .Select((profile, index) => new { Profile = profile, Index = index })
                     .FirstOrDefault(item => item.Profile.Fallback!.Any(fallback =>
                         fallback.Kind == "profile" && fallback.Profile == EditingProfile.Id));
@@ -294,7 +290,7 @@ namespace FocusRgb.App.ViewModels.Pages
                 }
 
                 var removed = EditingProfile.DisplayName;
-                var candidate = WithProfiles(_shell._settings.Profiles!
+                var candidate = WithProfiles(_shell.Settings.Profiles!
                     .Where(profile => profile.Id != EditingProfile.Id)
                     .ToList());
                 var error = await _shell.SaveCandidateAsync(candidate, cancellationToken);
@@ -349,7 +345,7 @@ namespace FocusRgb.App.ViewModels.Pages
 
         private void LoadProfileFallback(ProfileOptionViewModel? profile)
         {
-            var saved = profile is null ? null : _shell._settings.Profiles!.Single(item => item.Id == profile.Id);
+            var saved = profile is null ? null : _shell.Settings.Profiles!.Single(item => item.Id == profile.Id);
             var fallback = saved?.Fallback?.FirstOrDefault();
             ProfileFallbackKind = fallback?.Kind ?? "native-setup";
             ProfileFallbackProfile = fallback?.Kind == "profile"
@@ -388,7 +384,7 @@ namespace FocusRgb.App.ViewModels.Pages
             MonitorOptions.Clear();
             MonitorOptions.Add(new() { ResourceId = "", DisplayName = "Primary", IsAvailable = true });
             SelectedMonitor = LoadNativeOptions(MonitorOptions,
-                (_shell._capture?.GetMonitors() ?? []).Select(item => (item.Id, item.Name)), monitorId ?? "", StringComparison.OrdinalIgnoreCase);
+                (_shell.Capture?.GetMonitors() ?? []).Select(item => (item.Id, item.Name)), monitorId ?? "", StringComparison.OrdinalIgnoreCase);
         }
 
         private void LoadSavedProviderResources(ProfileOptionViewModel? profile)
@@ -407,7 +403,7 @@ namespace FocusRgb.App.ViewModels.Pages
                 SelectedProfileEffect = LoadNativeOptions(ProfileEffectOptions,
                     OfflineRenderer.Effects.Select(item => (item.Id, item.Name)), choice.EffectId);
                 SelectedProfileLayout = LoadNativeOptions(ProfileLayoutOptions,
-                    _shell._layouts.Layouts.Select(item => (item.Id, item.Name)), choice.LayoutId);
+                    _shell.Layouts.Layouts.Select(item => (item.Id, item.Name)), choice.LayoutId);
                 LoadMonitors(choice.ScreenAmbience?.MonitorId);
                 ProfileResourceStatus = "Built-in effects use the LEDs assigned to the selected layout.";
                 return;
@@ -436,7 +432,7 @@ namespace FocusRgb.App.ViewModels.Pages
             var selection = capabilities.SingleOrDefault(item => item.Id == $"provider.{kind}.select");
             if (selection is null || selection.Support == "unsupported")
                 return new ResourceCatalogLoad([], selection?.Reason?.Message ?? $"{kind} selection unsupported.");
-            var result = await _shell._pluginGateway!.ListCatalogAsync(pluginId, kind, cancellationToken);
+            var result = await _shell.PluginGateway!.ListCatalogAsync(pluginId, kind, cancellationToken);
             if (!result.IsSuccess)
                 return new ResourceCatalogLoad([], result.ErrorMessage!);
             if (result.Value!.Support != "supported")
@@ -613,14 +609,14 @@ namespace FocusRgb.App.ViewModels.Pages
 
         private SettingsDocument WithProfiles(List<ProfileSettings> profiles) => new()
         {
-            SchemaVersion = _shell._settings.SchemaVersion,
-            Application = _shell._settings.Application,
-            Plugins = _shell._settings.Plugins,
-            Selection = _shell._settings.Selection,
+            SchemaVersion = _shell.Settings.SchemaVersion,
+            Application = _shell.Settings.Application,
+            Plugins = _shell.Settings.Plugins,
+            Selection = _shell.Settings.Selection,
             Profiles = profiles,
-            ApplicationGroups = _shell._settings.ApplicationGroups,
-            Rules = _shell._settings.Rules,
-            AdditionalProperties = _shell._settings.AdditionalProperties
+            ApplicationGroups = _shell.Settings.ApplicationGroups,
+            Rules = _shell.Settings.Rules,
+            AdditionalProperties = _shell.Settings.AdditionalProperties
         };
 
         private bool SetProfileDraft<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

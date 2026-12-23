@@ -1,17 +1,9 @@
-using FocusRgb.App.Plugins.Runtime;
-using FocusRgb.App.Plugins.Packages;
-using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using FocusRgb.App.Diagnostics;
-using FocusRgb.Core.Commands;
+using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.ViewModels.Items;
 using FocusRgb.Core.Configuration;
-using FocusRgb.Core.Coordination;
-using FocusRgb.Core.Persistence;
-using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Selection;
 
 namespace FocusRgb.App.ViewModels.Pages
 {
@@ -23,7 +15,9 @@ namespace FocusRgb.App.ViewModels.Pages
 
         private string _nativeSetupStatus = "";
         private string _deviceActionStatus = "";
-        internal IReadOnlyList<OfficialPluginListing> _driverCatalog = [];
+        internal bool HasListing(string id) => _driverCatalog.Any(item => item.Id == id);
+
+        private IReadOnlyList<OfficialPluginListing> _driverCatalog = [];
         private string _driverSearch = "";
         private string _driverType = "All types";
         private string _driverCatalogStatus = "";
@@ -43,7 +37,7 @@ namespace FocusRgb.App.ViewModels.Pages
 
         public async Task ApplyNativeSetupAsync(CancellationToken cancellationToken = default)
         {
-            if (_shell._applicationState is null || !_shell.IsBuiltIn || !_shell.BeginSettingsSave()) { return; }
+            if (_shell.ApplicationState is null || !_shell.IsBuiltIn || !_shell.BeginSettingsSave()) { return; }
             try
             {
                 if (_shell.IsApplicationSettingsDirty || _shell.IsProfileDirty || _shell.LayoutEditor.IsDirty || !_shell.LayoutEditor.CanEdit)
@@ -51,13 +45,13 @@ namespace FocusRgb.App.ViewModels.Pages
                     NativeSetupStatus = "Save or cancel edits before applying native setup.";
                     return;
                 }
-                var id = _shell._runtimeStatus?.Desired.ProfileId ?? _shell.SelectedProfile.Id;
-                var choice = _shell._settings.Profiles!.Single(profile => profile.Id == id).BuiltIn ?? BuiltInSelection.Default;
-                var layout = _shell._layouts.Layouts.FirstOrDefault(item => item.Id == choice.LayoutId);
+                var id = _shell.RuntimeStatus?.Desired.ProfileId ?? _shell.SelectedProfile.Id;
+                var choice = _shell.Settings.Profiles!.Single(profile => profile.Id == id).BuiltIn ?? BuiltInSelection.Default;
+                var layout = _shell.Layouts.Layouts.FirstOrDefault(item => item.Id == choice.LayoutId);
                 var effect = OfflineRenderer.Effects.FirstOrDefault(item => item.Id == choice.EffectId);
                 if (layout is null || effect is null)
                 {
-                    NativeSetupStatus = "Choose an available built-in effect and layout in _shell.Profiles.";
+                    NativeSetupStatus = "Choose an available built-in effect and layout in Profiles.";
                     return;
                 }
 
@@ -85,10 +79,10 @@ namespace FocusRgb.App.ViewModels.Pages
                     NativeSetupStatus = "Place and enable a driver device in the active profile's layout first.";
                     return;
                 }
-                var result = await _shell._applicationState.ApplyNativeSetupAsync(new NativeSetupDocument
+                var result = await _shell.ApplicationState.ApplyNativeSetupAsync(new NativeSetupDocument
                 {
                     SchemaVersion = 1, Origin = "user-applied", AppliedAt = DateTimeOffset.UtcNow, Bindings = bindings
-                }, id, _shell._settingsRevision, cancellationToken);
+                }, id, _shell.SettingsRevision, cancellationToken);
                 NativeSetupStatus = result.Error?.Message ?? result.Warning?.Message
                     ?? $"Saved {effect.Name} with {layout.Name} for native fallback.";
             }
@@ -144,12 +138,12 @@ namespace FocusRgb.App.ViewModels.Pages
             foreach (var item in _driverCatalog)
             {
                 if ((DriverType == "All types" || DriverType.Equals(item.DeviceType, StringComparison.OrdinalIgnoreCase))
-                    && !_shell._installedPluginInventory.Any(plugin => plugin.Id == item.Id && !plugin.IsDriver)
+                    && !_shell.InstalledPluginInventory.Any(plugin => plugin.Id == item.Id && !plugin.IsDriver)
                     && (item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                         || item.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                         || item.Description?.Contains(query, StringComparison.OrdinalIgnoreCase) == true))
                 {
-                    AvailableDrivers.Add(new(item, installed: _shell._installedPluginInventory.FirstOrDefault(plugin => plugin.Id == item.Id)));
+                    AvailableDrivers.Add(new(item, installed: _shell.InstalledPluginInventory.FirstOrDefault(plugin => plugin.Id == item.Id)));
                 }
             }
         }
@@ -158,12 +152,12 @@ namespace FocusRgb.App.ViewModels.Pages
         {
             RefreshAvailableDrivers();
             Drivers.Clear();
-            foreach (var plugin in _shell._installedPluginInventory.Where(item => item.IsDriver))
+            foreach (var plugin in _shell.InstalledPluginInventory.Where(item => item.IsDriver))
             {
                 Drivers.Add(new InstalledPluginItemViewModel(plugin, _driverCatalog.FirstOrDefault(item => item.Id == plugin.Id))
                 {
-                    Devices = plugin.IsRunning ? (_shell._pluginGateway as PluginRuntimeGateway)?.GetDevices(plugin.Id) ?? [] : [],
-                    NeedsRecovery = _shell._runtimeStatus?.Notifications.Any(item => item.PluginId == plugin.Id) == true
+                    Devices = plugin.IsRunning ? (_shell.PluginGateway as PluginRuntimeGateway)?.GetDevices(plugin.Id) ?? [] : [],
+                    NeedsRecovery = _shell.RuntimeStatus?.Notifications.Any(item => item.PluginId == plugin.Id) == true
                 });
             }
             RaiseChanged(nameof(HasNoDrivers));

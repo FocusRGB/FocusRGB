@@ -1,8 +1,6 @@
-using FocusRgb.App.ViewModels.Items;
-using FocusRgb.App.Views;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
 
 namespace FocusRgb.App.Views.Dialogs
 {

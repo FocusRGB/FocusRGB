@@ -1,15 +1,6 @@
-using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using FocusRgb.App.Diagnostics;
-using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;
-using FocusRgb.Core.Coordination;
-using FocusRgb.Core.Persistence;
-using FocusRgb.Core.Protocol;
-using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Selection;
 
 namespace FocusRgb.App.ViewModels.Pages
 {
@@ -95,7 +86,7 @@ namespace FocusRgb.App.ViewModels.Pages
             set => SetApplicationSettingsDraft(ref _includeBetaPlugins, value);
         }
         public bool SavedIncludeBetaPlugins =>
-            (_shell._applicationState?.Current.Settings ?? _shell._settings).Application?.IncludeBetaPlugins ?? ApplicationVersion.IsPrerelease;
+            (_shell.ApplicationState?.Current.Settings ?? _shell.Settings).Application?.IncludeBetaPlugins ?? ApplicationVersion.IsPrerelease;
         public ObservableCollection<string> LightingSources { get; } = ["External provider", "FocusRGB Built-in"];
         public string LightingSource
         {
@@ -168,13 +159,13 @@ namespace FocusRgb.App.ViewModels.Pages
                     {
                         Size = NotificationSize.ToLowerInvariant(), Background = NotificationBackground.ToLowerInvariant(),
                         DurationSeconds = NotificationDurationSeconds,
-                        AdditionalProperties = _shell._settings.Application!.Notification?.AdditionalProperties
+                        AdditionalProperties = _shell.Settings.Application!.Notification?.AdditionalProperties
                     },
                     IncludeBetaPlugins = IncludeBetaPlugins,
                     LightingFrameRate = LightingFrameRate,
                     LightingSource = _builtInDraft ? "built-in" : "external",
                     SwitchingSpeed = SwitchingSpeed.Split(' ')[0].ToLowerInvariant(),
-                    AdditionalProperties = _shell._settings.Application!.AdditionalProperties
+                    AdditionalProperties = _shell.Settings.Application!.AdditionalProperties
                 };
                 var candidate = WithApplication(application);
                 var error = await _shell.SaveCandidateAsync(candidate, cancellationToken);
@@ -213,20 +204,20 @@ namespace FocusRgb.App.ViewModels.Pages
         public void ReportSettingsAction(string message) => ApplicationSettingsStatus = message;
         private SettingsDocument WithApplication(ApplicationSettings application) => new()
         {
-            SchemaVersion = _shell._settings.SchemaVersion,
+            SchemaVersion = _shell.Settings.SchemaVersion,
             Application = application,
-            Plugins = _shell._settings.Plugins,
-            Selection = _shell._settings.Selection,
-            Profiles = _shell._settings.Profiles,
-            ApplicationGroups = _shell._settings.ApplicationGroups,
-            Rules = _shell._settings.Rules,
-            AdditionalProperties = _shell._settings.AdditionalProperties
+            Plugins = _shell.Settings.Plugins,
+            Selection = _shell.Settings.Selection,
+            Profiles = _shell.Settings.Profiles,
+            ApplicationGroups = _shell.Settings.ApplicationGroups,
+            Rules = _shell.Settings.Rules,
+            AdditionalProperties = _shell.Settings.AdditionalProperties
         };
 
         internal void LoadApplicationSettings()
         {
             _loadingApplicationSettings = true;
-            var application = _shell._settings.Application!;
+            var application = _shell.Settings.Application!;
             LightingFrameRate = application.LightingFrameRate;
             LightingSource = LightingSources[_shell.IsBuiltIn ? 1 : 0];
             _shell.RaiseChanged(nameof(_shell.IsBuiltIn));

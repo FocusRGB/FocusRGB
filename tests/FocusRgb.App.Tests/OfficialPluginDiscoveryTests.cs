@@ -1,6 +1,6 @@
-using FocusRgb.App.Plugins.Packages;
 using System.Net;
 using System.Text;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.TestSupport;
 
 namespace FocusRgb.App.Tests

@@ -1,12 +1,7 @@
 using System.ComponentModel;
-using System.Globalization;
-using System.Text;
 using Avalonia;
 using Avalonia.Media;
-using FocusRgb.Core.Commands;
-using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.ViewModels.Items
 {

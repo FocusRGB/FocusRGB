@@ -1,5 +1,3 @@
-using FocusRgb.App.ViewModels.Pages;
-using FocusRgb.App.ViewModels.Items;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
@@ -7,7 +5,8 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.ViewModels.Pages;
 
 namespace FocusRgb.App.Views.Pages
 {

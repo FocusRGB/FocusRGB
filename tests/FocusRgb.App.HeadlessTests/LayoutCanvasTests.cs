@@ -1,7 +1,3 @@
-using FocusRgb.App.ViewModels.Items;
-using FocusRgb.App.ViewModels.Pages;
-using FocusRgb.App.Views;
-using FocusRgb.App.Views.Controls;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -9,10 +5,13 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using FocusRgb.Core.Rendering;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
+using FocusRgb.App.Views.Controls;
 using FocusRgb.Core.Persistence;
+using FocusRgb.Core.Rendering;
 using FocusRgb.TestSupport;
 
 namespace FocusRgb.App.HeadlessTests

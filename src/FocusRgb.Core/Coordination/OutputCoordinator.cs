@@ -1,7 +1,7 @@
-using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;
+using FocusRgb.Core.Protocol;
+using FocusRgb.Core.Rendering;
 using FocusRgb.Core.Selection;
 using static FocusRgb.Core.Coordination.BindingResolver;
 

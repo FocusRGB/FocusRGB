@@ -1,8 +1,8 @@
 # FocusRgb.Core
 
 Portable .NET 10 application logic. Configuration, pure profile selection, atomic local
-selection commands, and provider-neutral output coordination are implemented. Only shared Contracts
-may be referenced. There are no provider SDKs, platform APIs, or lighting calls here.
+selection commands, and provider-neutral output coordination are implemented. The project has no platform
+or provider dependencies. Device access stays behind the output gateway.
 
 ```text
 Configuration/
@@ -12,8 +12,13 @@ Configuration/
   ConfigurationError.cs     path-specific errors and load result
   default-settings.json     editable acceptance mappings, embedded as seed data
 Commands/
+  ApplicationStateService.cs shared UI and MCP command serialization
+  PreviewSession.cs          temporary profile output and cancellation
+  SnapshotProjection.cs      document copies and runtime status projection
   SelectionCommandService.cs persisted select-profile, set-mode, save, and local status
 Coordination/
+  BindingResolver.cs         resource lookup and device scope comparison
+  NativeRendering.cs         native scene selection, clock and offline frames
   OutputCoordinator.cs       desired/applied/fallback state, ownership, and recovery consent
 Selection/
   SelectionModels.cs        observation, mode, decision, and reason types
@@ -21,7 +26,8 @@ Selection/
 Persistence/
   PersistenceModels.cs      startup snapshot, recovery notice, and result types
   ISelectionStateStore.cs   narrow write boundary used by shared selection commands
-  LocalStateStore.cs        validated load/save, atomic replacement, startup recovery
+  LocalStateStore.cs        validated load/save and startup recovery
+  StateFiles.cs             atomic writes, retries, backup and recovery files
 ```
 
 ## Loading settings

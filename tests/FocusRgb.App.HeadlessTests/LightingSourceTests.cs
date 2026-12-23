@@ -1,13 +1,13 @@
-using FocusRgb.App.Views;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
+using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Persistence;
 using FocusRgb.TestSupport;
 
 namespace FocusRgb.App.HeadlessTests

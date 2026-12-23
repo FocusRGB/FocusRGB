@@ -1,6 +1,6 @@
-using FocusRgb.App.ViewModels.Pages;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using FocusRgb.App.ViewModels.Pages;
 
 namespace FocusRgb.App.ViewModels.Items
 {

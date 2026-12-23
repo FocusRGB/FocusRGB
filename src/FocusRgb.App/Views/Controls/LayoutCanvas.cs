@@ -1,15 +1,14 @@
-using FocusRgb.App.ViewModels.Items;
-using FocusRgb.App.ViewModels.Pages;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
-using FocusRgb.App.ViewModels;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.Core.Rendering;
 
 namespace FocusRgb.App.Views.Controls

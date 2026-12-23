@@ -1,23 +1,5 @@
-using FocusRgb.App.Views;
-using FocusRgb.App.Hosting;
-using FocusRgb.App.Views.Dialogs;
-using System.Collections.Concurrent;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Markup.Xaml;
-using Avalonia.Platform;
-using Avalonia.Styling;
-using Avalonia.Threading;
-using FocusRgb.App.Diagnostics;
-using FocusRgb.App.Mcp;
-using FocusRgb.App.ViewModels;
-using FocusRgb.Core.Commands;
-using FocusRgb.Core.Coordination;
-using FocusRgb.Core.Persistence;
-using FocusRgb.Core.Protocol;
-using FocusRgb.LocalMcp;
-using FocusRgb.Platform.Windows;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.Hosting
 {

@@ -1,12 +1,5 @@
-using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.Plugins.Packages;
-using FocusRgb.App.Mcp;
-using FocusRgb.App.ViewModels;
-using FocusRgb.Core.Commands;
-using FocusRgb.Core.Coordination;
-using FocusRgb.Core.Persistence;
-using FocusRgb.Core.Protocol;
-using FocusRgb.LocalMcp;
+using FocusRgb.App.Plugins.Runtime;
 
 namespace FocusRgb.App.Hosting
 {

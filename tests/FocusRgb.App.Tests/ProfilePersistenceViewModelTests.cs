@@ -13,6 +13,23 @@ namespace FocusRgb.App.Tests
     public sealed class ProfilePersistenceViewModelTests : IDisposable
     {
         [Fact]
+        public async Task ApplyNativeSetupAsync_PointsToProfiles_WhenSavedLayoutIsMissing()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var store = Store();
+            var startup = await store.InitializeAsync(Start, token);
+            var snapshot = startup.Snapshot!;
+            snapshot.NativeLayouts.Layouts[0] = new("other", "Other", []);
+            var model = MainWindowViewModel.CreatePersistent(snapshot, store);
+            model.Preferences.LightingSource = "FocusRGB Built-in";
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
+
+            await model.Device.ApplyNativeSetupAsync(token);
+
+            Assert.Equal("Choose an available built-in effect and layout in Profiles.", model.Device.NativeSetupStatus);
+        }
+
+        [Fact]
         public async Task SaveProfileAsync_PreservesMonitor_WhenSwitchingEffectsAndReopeningOffline()
         {
             var token = TestContext.Current.CancellationToken;

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using FocusRgb.App.Diagnostics;
-using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Coordination;
+using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.Plugins.Runtime
 {

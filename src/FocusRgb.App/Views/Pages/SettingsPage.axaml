@@ -1,10 +1,6 @@
 <local:WindowPage xmlns:local="using:FocusRgb.App.Views.Pages"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:app="using:FocusRgb.App.Views.Controls"
-        xmlns:rendering="using:FocusRgb.Core.Rendering"
-        xmlns:items="using:FocusRgb.App.ViewModels.Items"
-        xmlns:pages="using:FocusRgb.App.ViewModels.Pages"
         xmlns:vm="using:FocusRgb.App.ViewModels"
         x:Class="FocusRgb.App.Views.Pages.SettingsPage"
         x:DataType="vm:MainWindowViewModel">

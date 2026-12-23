@@ -4,7 +4,6 @@ using Avalonia.Animation;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using FocusRgb.App.Diagnostics;
 using FocusRgb.Core.Configuration;

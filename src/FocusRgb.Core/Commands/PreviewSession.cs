@@ -1,6 +1,5 @@
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
-using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Selection;
 
 namespace FocusRgb.Core.Commands

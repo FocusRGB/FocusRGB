@@ -1,9 +1,8 @@
-using FocusRgb.App.Plugins.Packages;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.Plugins.Runtime

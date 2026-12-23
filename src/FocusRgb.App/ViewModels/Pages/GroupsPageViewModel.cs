@@ -1,15 +1,5 @@
-using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using FocusRgb.App.Diagnostics;
-using FocusRgb.Core.Commands;
-using FocusRgb.Core.Configuration;
-using FocusRgb.Core.Coordination;
-using FocusRgb.Core.Persistence;
-using FocusRgb.Core.Protocol;
-using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Selection;
+using FocusRgb.App.ViewModels.Items;
 
 namespace FocusRgb.App.ViewModels.Pages
 {
@@ -19,7 +9,8 @@ namespace FocusRgb.App.ViewModels.Pages
 
         internal GroupsPageViewModel(MainWindowViewModel shell) => _shell = shell;
 
-        internal ApplicationGroupViewModel? _editingApplicationGroup;
+        private ApplicationGroupViewModel? _editingApplicationGroup;
+        internal void ResetSelection() => _editingApplicationGroup = null;
         private string _applicationGroupName = "";
         private string? _selectedDraftExecutable;
         private string _manualExecutable = "";
@@ -89,14 +80,14 @@ namespace FocusRgb.App.ViewModels.Pages
             if (!_shell.BeginSettingsSave()) return;
             try
             {
-                var name = MainWindowViewModel.RequiredName(ApplicationGroupName, "Application Group");
-                var saved = _shell._settings.ApplicationGroups!.Single(group => group.Id == EditingApplicationGroup.Id);
+                var name = RequiredName(ApplicationGroupName, "Application Group");
+                var saved = _shell.Settings.ApplicationGroups!.Single(group => group.Id == EditingApplicationGroup.Id);
                 var replacement = MainWindowViewModel.CreateApplicationGroupSettings(
                     EditingApplicationGroup.Id, name, DraftExecutables, saved.AdditionalProperties);
                 var candidate = _shell.WithMappings(
-                    _shell._settings.ApplicationGroups!.Select(group =>
+                    _shell.Settings.ApplicationGroups!.Select(group =>
                         group.Id == EditingApplicationGroup.Id ? replacement : group).ToList(),
-                    _shell._settings.Rules!);
+                    _shell.Settings.Rules!);
                 var error = await _shell.SaveCandidateAsync(candidate, cancellationToken);
                 if (error is not null)
                 {
@@ -119,10 +110,10 @@ namespace FocusRgb.App.ViewModels.Pages
             if (!_shell.BeginSettingsSave()) return;
             try
             {
-                var name = MainWindowViewModel.RequiredName(ApplicationGroupName, "New Application Group");
-                var id = MainWindowViewModel.UniqueId(name, _shell.ApplicationGroups.Select(item => item.Id));
+                var name = RequiredName(ApplicationGroupName, "New Application Group");
+                var id = UniqueId(name, _shell.ApplicationGroups.Select(item => item.Id));
                 var created = MainWindowViewModel.CreateApplicationGroupSettings(id, name, DraftExecutables);
-                var candidate = _shell.WithMappings([.. _shell._settings.ApplicationGroups!, created], _shell._settings.Rules!);
+                var candidate = _shell.WithMappings([.. _shell.Settings.ApplicationGroups!, created], _shell.Settings.Rules!);
                 var error = await _shell.SaveCandidateAsync(candidate, cancellationToken);
                 if (error is not null)
                 {
@@ -157,8 +148,8 @@ namespace FocusRgb.App.ViewModels.Pages
                 }
                 var removed = EditingApplicationGroup.DisplayName;
                 var candidate = _shell.WithMappings(
-                    _shell._settings.ApplicationGroups!.Where(group => group.Id != EditingApplicationGroup.Id).ToList(),
-                    _shell._settings.Rules!);
+                    _shell.Settings.ApplicationGroups!.Where(group => group.Id != EditingApplicationGroup.Id).ToList(),
+                    _shell.Settings.Rules!);
                 var error = await _shell.SaveCandidateAsync(candidate, cancellationToken);
                 if (error is not null)
                 {
