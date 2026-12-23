@@ -1,11 +1,39 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
 
 namespace FocusRgb.App.HeadlessTests
 {
     public sealed class McpUiStateHeadlessTests
     {
+        [AvaloniaFact]
+        public void Settings_ShowsThemeAndCancelButHidesMcp_WhenRuntimeIsUnavailable()
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            var window = new MainWindow(model);
+            window.GetLogicalDescendants().OfType<TabItem>().Single(tab => Equals(tab.Header, "Settings")).IsSelected = true;
+            window.Show();
+            try
+            {
+                var theme = window.GetVisualDescendants().OfType<ComboBox>()
+                    .Single(box => ReferenceEquals(box.ItemsSource, model.ApplicationThemes));
+                Assert.True(theme.IsEffectivelyVisible);
+                Assert.True(theme.IsEffectivelyEnabled);
+                Assert.Equal(model.ApplicationTheme, theme.SelectedItem);
+                Assert.True(window.VisibleButton("Cancel").IsEffectivelyEnabled);
+                var mcp = window.FindControl<CheckBox>("McpEnabledCheckBox")!;
+                Assert.False(mcp.IsEffectivelyVisible);
+                Assert.False(mcp.IsEffectivelyEnabled);
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
         [AvaloniaFact]
         public async Task SettingsSave_WritesOnlyInsideTheDisposableProcessDataFolder()
         {
