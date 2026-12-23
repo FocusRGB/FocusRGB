@@ -42,19 +42,19 @@ namespace FocusRgb.App.HeadlessTests
                 toggle.IsChecked = false;
                 Assert.True(files.IsVisible);
                 Assert.False(running.IsVisible);
-                model.AddDraftGameExecutable("Picked.exe");
+                model.Game.AddDraftGameExecutable("Picked.exe");
                 toggle.IsChecked = true;
                 Assert.False(files.IsVisible);
                 Assert.True(running.IsVisible);
                 model.DetectedExecutables.Add("Running.exe");
                 model.SelectedDetectedExecutable = "Running.exe";
-                model.AddDetectedGameExecutable();
+                model.Game.AddDetectedGameExecutable();
                 toggle.IsChecked = false;
                 Assert.True(files.IsVisible);
                 Assert.False(running.IsVisible);
-                model.ManualGameExecutable = "Typed.exe";
-                model.AddManualGameExecutable();
-                Assert.Equal(["Picked.exe", "Running.exe", "Typed.exe"], model.DraftGameExecutables);
+                model.Game.ManualGameExecutable = "Typed.exe";
+                model.Game.AddManualGameExecutable();
+                Assert.Equal(["Picked.exe", "Running.exe", "Typed.exe"], model.Game.DraftGameExecutables);
             }
             finally { window.AllowClose(); window.Close(); }
         }
@@ -70,13 +70,13 @@ namespace FocusRgb.App.HeadlessTests
                 var picker = window.GamesView.FindControl<ComboBox>("GamePicker")!;
                 Assert.Null(picker.SelectedItem);
                 Assert.Equal("No games have been added or discovered", picker.PlaceholderText);
-                viewModel.ManualGameExecutable = "invalid";
-                viewModel.AddManualGameExecutable();
+                viewModel.Game.ManualGameExecutable = "invalid";
+                viewModel.Game.AddManualGameExecutable();
                 var status = window.GamesView.FindControl<TextBlock>("GameEditorStatusText")!;
                 Assert.Contains(".exe", status.Text, StringComparison.Ordinal);
                 await Task.Delay(3300);
                 Assert.Equal(0, status.GetBaseValue(Avalonia.Visual.OpacityProperty).Value);
-                viewModel.AddManualGameExecutable();
+                viewModel.Game.AddManualGameExecutable();
                 Assert.Equal(0.7, status.GetBaseValue(Avalonia.Visual.OpacityProperty).Value);
             }
             finally
@@ -103,7 +103,7 @@ namespace FocusRgb.App.HeadlessTests
                         Executables = ["SHARED.EXE", "Second.exe"]
                     }]
                 });
-            viewModel.EditingGame = viewModel.Games.First();
+            viewModel.Game.EditingGame = viewModel.Game.Games.First();
             var window = new MainWindow(viewModel);
             window.GetLogicalDescendants().OfType<TabItem>()
                 .Single(tab => Equals(tab.Header, "Games")).IsSelected = true;
@@ -144,7 +144,7 @@ namespace FocusRgb.App.HeadlessTests
                         }
                     ]
                 });
-            Assert.Same(Assert.Single(viewModel.Games), viewModel.EditingGame);
+            Assert.Same(Assert.Single(viewModel.Game.Games), viewModel.Game.EditingGame);
             var window = new MainWindow(viewModel);
             window.GetLogicalDescendants().OfType<TabItem>()
                 .Single(tab => Equals(tab.Header, "Games")).IsSelected = true;
@@ -160,7 +160,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Equal(["Sample.exe", "Tool.exe"], executables.Items.Cast<GameExecutableOptionViewModel>().Select(option => option.Name));
                 window.UpdateLayout();
                 Assert.True(executables.IsEffectivelyVisible);
-                executables.ScrollIntoView(viewModel.GameExecutableOptions.Single(option => option.Name == "Tool.exe"));
+                executables.ScrollIntoView(viewModel.Game.GameExecutableOptions.Single(option => option.Name == "Tool.exe"));
                 window.UpdateLayout();
                 var checkboxes = executables.GetVisualDescendants().OfType<CheckBox>().ToArray();
                 Assert.Contains("Tool.exe", checkboxes.Select(box => box.Content));
@@ -169,10 +169,10 @@ namespace FocusRgb.App.HeadlessTests
                 var save = window.GamesView.FindControl<Button>("SaveDiscoveredGameButton")!;
                 Assert.True(save.IsEnabled);
                 save.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                Assert.Equal(["Sample.exe"], viewModel.EditingGame!.MatchingExecutables);
+                Assert.Equal(["Sample.exe"], viewModel.Game.EditingGame!.MatchingExecutables);
                 Assert.False(editControls.IsEnabled);
                 var picker = window.GamesView.FindControl<ComboBox>("GamePicker")!;
-                Assert.Same(viewModel.EditingGame, picker.SelectedItem);
+                Assert.Same(viewModel.Game.EditingGame, picker.SelectedItem);
                 Assert.Equal("Choose a game", picker.PlaceholderText);
             }
             finally

@@ -30,12 +30,12 @@ namespace FocusRgb.App.Views.Pages
 
         private async void AddDevice_OnClick(object? sender, RoutedEventArgs e)
         {
-            ViewModel.DriverSearch = "";
-            ViewModel.DriverType = "All types";
+            ViewModel.Device.DriverSearch = "";
+            ViewModel.Device.DriverType = "All types";
             await new AddDeviceWindow { DataContext = ViewModel }.ShowDialog(Shell);
         }
 
         private async void ApplyNativeSetup_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.ApplyNativeSetupAsync());
+            await RunUiActionAsync(() => ViewModel.Device.ApplyNativeSetupAsync());
     }
 }

@@ -19,10 +19,10 @@ namespace FocusRgb.App.HeadlessTests
             try
             {
                 var theme = window.GetVisualDescendants().OfType<ComboBox>()
-                    .Single(box => ReferenceEquals(box.ItemsSource, model.ApplicationThemes));
+                    .Single(box => ReferenceEquals(box.ItemsSource, model.Preferences.ApplicationThemes));
                 Assert.True(theme.IsEffectivelyVisible);
                 Assert.True(theme.IsEffectivelyEnabled);
-                Assert.Equal(model.ApplicationTheme, theme.SelectedItem);
+                Assert.Equal(model.Preferences.ApplicationTheme, theme.SelectedItem);
                 Assert.True(window.VisibleButton("Cancel").IsEffectivelyEnabled);
                 var mcp = window.SettingsView.FindControl<CheckBox>("McpEnabledCheckBox")!;
                 Assert.False(mcp.IsEffectivelyVisible);
@@ -45,8 +45,8 @@ namespace FocusRgb.App.HeadlessTests
             {
                 Assert.Equal(HeadlessTestApplication.DataDirectory, FocusRgb.LocalMcp.ApplicationDataDirectory.Resolve([]));
                 Assert.NotEqual(FocusRgb.LocalMcp.ApplicationDataDirectory.Default, HeadlessTestApplication.DataDirectory);
-                model.DebuggingMode = true;
-                model.VerboseLogging = true;
+                model.Preferences.DebuggingMode = true;
+                model.Preferences.VerboseLogging = true;
                 window.UnsavedChangesPrompt = () => Task.FromResult(UnsavedChangesChoice.Save);
                 Assert.True(await window.ConfirmUnsavedChangesAsync());
                 Assert.True(File.Exists(Path.Combine(HeadlessTestApplication.DataDirectory, "logs", "focusrgb.log")));
@@ -69,10 +69,10 @@ namespace FocusRgb.App.HeadlessTests
             {
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Header, "Settings"));
-                model.DebuggingMode = true;
-                model.VerboseLogging = !model.VerboseLogging;
+                model.Preferences.DebuggingMode = true;
+                model.Preferences.VerboseLogging = !model.Preferences.VerboseLogging;
                 model.MappingEditor.BeginCreate();
-                model.SelectedProfileEffect = model.ProfileEffectOptions[0];
+                model.Profile.SelectedProfileEffect = model.Profile.ProfileEffectOptions[0];
                 var closed = dialog.ShowDialog(window);
                 var state = window.GetDiagnosticUiState(profileToastVisible: true);
                 Assert.Equal("Settings", state.SelectedTab);

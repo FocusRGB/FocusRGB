@@ -11,72 +11,13 @@ using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.ViewModels.Pages
 {
-    public sealed class LayoutDeviceViewModel(Strip strip, int index, string? label = null, int? count = null) : INotifyPropertyChanged
-    {
-        public event PropertyChangedEventHandler? PropertyChanged;
-        internal int Index { get; } = index;
-        public string Label { get; } = label ?? strip.DeviceId switch
-        {
-            "virtual-strip" => "Monitor strip",
-            "virtual-wall" => "Wall strip",
-            "virtual-desk" => "Desk strip",
-            _ => $"{strip.DeviceId} / {strip.ZoneId}"
-        };
-        private readonly int _count = count ?? strip.Leds.Length;
-        public string Name => $"{Label}  ({_count})";
-        public string? GroupHeading { get; private set; }
-        public Thickness GroupBorder { get; internal set; }
-        public CornerRadius GroupCorners { get; internal set; }
-
-        internal void SetHeading(string name)
-        {
-            GroupHeading = name;
-            PropertyChanged?.Invoke(this, new(nameof(GroupHeading)));
-        }
-        public bool Grouped { get; internal set; }
-        public bool Highlighted { get; private set; }
-
-        internal void Highlight(bool value)
-        {
-            if (Highlighted != value)
-            {
-                Highlighted = value;
-                PropertyChanged?.Invoke(this, new(nameof(Highlighted)));
-            }
-        }
-
-        public string Mode { get; private set; } = "Not on canvas";
-        public bool CanQuickAdd => Mode is "Not on canvas" or "Disabled";
-        public Color Swatch { get; private set; } = Colors.Transparent;
-
-        internal void RefreshMode(Strip current, bool hidden)
-        {
-            var mode = current.Placement is null ? "Not on canvas" : current.Excluded ? "Disabled" : hidden ? "Hidden" : "Canvas";
-            if (mode != Mode)
-            {
-                Mode = mode;
-                PropertyChanged?.Invoke(this, new(nameof(Mode)));
-                PropertyChanged?.Invoke(this, new(nameof(CanQuickAdd)));
-            }
-        }
-
-        internal void RefreshSwatch(Rgb? color)
-        {
-            var swatch = color is { } c ? Color.FromRgb(c.R, c.G, c.B) : Colors.Transparent;
-            if (Swatch != swatch)
-            {
-                Swatch = swatch;
-                PropertyChanged?.Invoke(this, new(nameof(Swatch)));
-            }
-        }
-    }
-
     public sealed class LayoutEditorViewModel : INotifyPropertyChanged
     {
         private readonly ApplicationStateService? _service;
         private readonly Action<NativeLayoutsDocument> _saved;
         private readonly InMemoryFrameSink _sink = new();
-        private readonly HashSet<int> _selection = [];
+        private readonly LayoutSelection _selected = new();
+        internal bool IsBusy => _busy;
         private readonly HashSet<int> _hidden = [];
         private readonly Dictionary<(string Layout, string Device, string Zone), (Placement Placement, int Size)> _remembered = [];
         private Strip[] _missing = [];
@@ -84,7 +25,7 @@ namespace FocusRgb.App.ViewModels.Pages
 
         internal void SetDrivers(IReadOnlyCollection<InstalledPluginItemViewModel> drivers)
         {
-            var selected = _index >= Draft.Strips.Length ? Current : null;
+            var selected = _selected.Index >= Draft.Strips.Length ? Current : null;
             if (_reported.Count == 0 && drivers.Count == 0) { return; }
             _reported.Clear();
             foreach (var driver in drivers)
@@ -103,7 +44,6 @@ namespace FocusRgb.App.ViewModels.Pages
         }
         private NativeLayoutsDocument _document;
         private NativeLayout? _original;
-        private int _index;
         private Preset _effect = OfflineRenderer.Presets[0];
         private bool _busy;
 
@@ -127,13 +67,13 @@ namespace FocusRgb.App.ViewModels.Pages
         public bool IsUnplacedListEmpty => UnplacedDevices.Length == 0;
         public LayoutDeviceViewModel? SelectedPlaced
         {
-            get => IsPlaced ? Devices[_index] : null;
+            get => IsPlaced ? Devices[_selected.Index] : null;
             set => SelectDevice(value);
         }
 
         public LayoutDeviceViewModel? SelectedUnplaced
         {
-            get => CanAdd ? Devices[_index] : null;
+            get => CanAdd ? Devices[_selected.Index] : null;
             set => SelectDevice(value);
         }
 
@@ -179,14 +119,14 @@ namespace FocusRgb.App.ViewModels.Pages
         public double PanX { get; private set; }
         public double PanY { get; private set; }
         public string ZoomLabel => $"{Zoom:P0}";
-        public Strip? Current => _index < Draft.Strips.Length
-            ? Draft.Strips.ElementAtOrDefault(_index)
-            : _missing.ElementAtOrDefault(_index - Draft.Strips.Length);
+        public Strip? Current => _selected.Index < Draft.Strips.Length
+            ? Draft.Strips.ElementAtOrDefault(_selected.Index)
+            : _missing.ElementAtOrDefault(_selected.Index - Draft.Strips.Length);
         public bool IsPlaced => Current?.Placement is not null;
         public bool CanAdd => Current is { Placement: null };
         public bool Enabled => CanHide;
         public bool CanHide => Current is { Excluded: false, Placement: not null };
-        public bool Hidden => _hidden.Contains(_index);
+        public bool Hidden => _hidden.Contains(_selected.Index);
         internal bool IsHidden(int index) => _hidden.Contains(index);
         public bool CanTransform => CanHide && !Hidden;
         public bool CanReverse => CanEdit && IsPlaced && Current is { Leds.Length: > 0 } strip && strip.Leds[0].Position is null;
@@ -264,17 +204,17 @@ namespace FocusRgb.App.ViewModels.Pages
 
         public int Index
         {
-            get => _index;
+            get => _selected.Index;
             set
             {
-                if (value >= 0 && value < Devices.Length && value != _index)
+                if (value >= 0 && value < Devices.Length && value != _selected.Index)
                 {
                     Select(value);
                 }
             }
         }
 
-        internal LayoutGroup? ActiveGroup => GroupOf(_index);
+        internal LayoutGroup? ActiveGroup => GroupOf(_selected.Index);
         public bool HasGroup => ActiveGroup is not null;
         internal string DisplayName(LayoutGroup group) => string.IsNullOrWhiteSpace(group.Name)
             ? $"Group {Array.IndexOf(Draft.Groups, group) + 1}" : group.Name;
@@ -296,8 +236,8 @@ namespace FocusRgb.App.ViewModels.Pages
             }
         }
 
-        internal bool Multiple => _selection.Count > 1;
-        internal bool CanGroup => Multiple && _selection.All(i => GroupOf(i) is null);
+        internal bool Multiple => _selected.Members.Count > 1;
+        internal bool CanGroup => Multiple && _selected.Members.All(i => GroupOf(i) is null);
 
         internal LayoutGroup? GroupOf(int index)
         {
@@ -309,43 +249,21 @@ namespace FocusRgb.App.ViewModels.Pages
             return Draft.Groups.FirstOrDefault(g => g.Members.Contains(key));
         }
 
-        private int[] Indices(LayoutGroup group) => group.Members
+        internal int[] Indices(LayoutGroup group) => group.Members
             .Select(member => Array.FindIndex(Draft.Strips, s => LayoutMember.From(s) == member)).ToArray();
 
-        internal bool IsSelected(int index) => _selection.Contains(index)
+        internal bool IsSelected(int index) => _selected.Members.Contains(index)
             || (!Multiple && GroupOf(index) is { } group && group == ActiveGroup);
 
         internal void Select(int index, bool toggle = false, bool context = false)
         {
-            if (context && _selection.Contains(index))
-            {
-                _index = index;
-                Notify();
-                return;
-            }
-            if (!toggle)
-            {
-                _selection.Clear();
-            }
-            _index = index;
-            if (Draft.Strips.ElementAtOrDefault(index)?.Placement is not null && !_selection.Add(index))
-            {
-                _selection.Remove(index);
-                _index = _selection.LastOrDefault(-1);
-            }
+            _selected.Select(Draft, index, toggle, context);
             Notify();
         }
 
         internal void SelectArea(IEnumerable<int> hits)
         {
-            _selection.Clear();
-            _selection.UnionWith(hits);
-            _index = _selection.LastOrDefault(-1);
-            if (ActiveGroup is { } group && _selection.All(i => GroupOf(i) == group))
-            {
-                _selection.Clear();
-                _selection.Add(_index);
-            }
+            _selected.SelectArea(hits, GroupOf);
             Notify();
         }
 
@@ -355,7 +273,7 @@ namespace FocusRgb.App.ViewModels.Pages
             {
                 return;
             }
-            var members = PlacedDevices.Where(d => _selection.Contains(d.Index))
+            var members = PlacedDevices.Where(d => _selected.Members.Contains(d.Index))
                 .Select(d => LayoutMember.From(Draft.Strips[d.Index])).ToArray();
             var number = Draft.Groups.Length + 1;
             while (Draft.Groups.Any(g => DisplayName(g) == $"Group {number}"))
@@ -364,7 +282,7 @@ namespace FocusRgb.App.ViewModels.Pages
             }
             var group = new LayoutGroup(Guid.NewGuid().ToString("N"), members, Name: $"Group {number}");
             Draft = Draft with { Groups = [.. Draft.Groups, group] };
-            _selection.Clear();
+            _selected.Members.Clear();
             ResetDevices();
         }
 
@@ -380,7 +298,7 @@ namespace FocusRgb.App.ViewModels.Pages
         {
             if (!_busy && ActiveGroup is { } group)
             {
-                Draft = Draft with { Groups = WithoutMembers(memberOnly ? [_index] : Indices(group)) };
+                Draft = Draft with { Groups = WithoutMembers(memberOnly ? [_selected.Index] : Indices(group)) };
                 ResetDevices();
             }
         }
@@ -430,7 +348,7 @@ namespace FocusRgb.App.ViewModels.Pages
                 return;
             }
             var strips = (Strip[])Draft.Strips.Clone();
-            foreach (var i in _selection)
+            foreach (var i in _selected.Members)
             {
                 var strip = strips[i];
                 if (remove)
@@ -452,7 +370,7 @@ namespace FocusRgb.App.ViewModels.Pages
                     _hidden.Remove(i);
                 }
             }
-            Draft = Draft with { Strips = strips, Groups = remove ? WithoutMembers([.. _selection]) : Draft.Groups };
+            Draft = Draft with { Strips = strips, Groups = remove ? WithoutMembers([.. _selected.Members]) : Draft.Groups };
             if (remove)
             {
                 ResetDevices();
@@ -495,8 +413,8 @@ namespace FocusRgb.App.ViewModels.Pages
             _original = layout;
             Draft = layout ?? new("starter", "", []);
             _hidden.Clear();
-            _selection.Clear();
-            _index = Draft.Strips.Length == 0 ? -1 : 0;
+            _selected.Members.Clear();
+            _selected.Index = Draft.Strips.Length == 0 ? -1 : 0;
             Status = message;
             ResetDevices();
         }
@@ -515,7 +433,7 @@ namespace FocusRgb.App.ViewModels.Pages
             if (selected is not null)
             {
                 var index = Array.FindIndex(_missing, s => s.DeviceId == selected.DeviceId && s.ZoneId == selected.ZoneId);
-                _index = index < 0 ? -1 : Draft.Strips.Length + index;
+                _selected.Index = index < 0 ? -1 : Draft.Strips.Length + index;
             }
             var placed = Devices.Where(d => Draft.Strips.ElementAtOrDefault(d.Index)?.Placement is not null);
             var rows = new List<LayoutDeviceViewModel>();
@@ -542,14 +460,14 @@ namespace FocusRgb.App.ViewModels.Pages
             }
             PlacedDevices = rows.ToArray();
             UnplacedDevices = Devices.Except(PlacedDevices).ToArray();
-            if (_index < 0 && Devices.Length > 0)
+            if (_selected.Index < 0 && Devices.Length > 0)
             {
-                _index = 0;
+                _selected.Index = 0;
             }
-            _selection.RemoveWhere(i => Draft.Strips.ElementAtOrDefault(i)?.Placement is null);
+            _selected.Members.RemoveWhere(i => Draft.Strips.ElementAtOrDefault(i)?.Placement is null);
             if (IsPlaced)
             {
-                _selection.Add(_index);
+                _selected.Members.Add(_selected.Index);
             }
             Render();
         }
@@ -649,123 +567,15 @@ namespace FocusRgb.App.ViewModels.Pages
                 CanvasGrid.Center(GridSize / 2, GridSize), ScaleX: scale, ScaleY: (double)CanvasGrid.Size / GridSize);
         }
 
-        public void ShrinkCanvas() => ResizeCanvas(GridSize - 8);
-        public void GrowCanvas() => ResizeCanvas(GridSize + 8);
-        public void FitCanvas()
-        {
-            if (_busy)
-            {
-                return;
-            }
-            var placed = Draft.Strips.Where(s => s.Placement is not null && !s.Excluded).ToArray();
-            if (placed.Length == 0)
-            {
-                ResizeCanvas(CanvasGrid.Size);
-                return;
-            }
+        public void ShrinkCanvas() => LayoutCanvasTransform.ResizeCanvas(this, GridSize - 8);
+        public void GrowCanvas() => LayoutCanvasTransform.ResizeCanvas(this, GridSize + 8);
+        public void FitCanvas() => LayoutCanvasTransform.FitCanvas(this);
 
-            var bounds = LayoutGroupGeometry.Measure(placed);
-            var span = Math.Max(bounds.Width, bounds.Height) * GridSize;
-            // Count both endpoint LEDs and two cells per side. Ignore roundoff from a previous fit.
-            var cells = Math.Ceiling(Math.Round(span, 10)) + 1 + 4;
-            var size = (int)Math.Clamp(cells, CanvasGrid.Minimum, CanvasGrid.Maximum);
-            var center = bounds.Center;
-            if (size == GridSize && Math.Abs(center.X - 0.5) < 1e-12 && Math.Abs(center.Y - 0.5) < 1e-12)
-            {
-                return;
-            }
-
-            var ratio = (double)GridSize / size;
-            var strips = (Strip[])Draft.Strips.Clone();
-            for (var i = 0; i < strips.Length; i++)
-            {
-                var strip = strips[i];
-                if (strip.Placement is not { } p)
-                {
-                    continue;
-                }
-                var placement = strip.Excluded ? ResizePlacement(strip, p, GridSize, size) : p with
-                {
-                    X = 0.5 + (p.X - center.X) * ratio,
-                    Y = 0.5 + (p.Y - center.Y) * ratio,
-                    ScaleX = p.ScaleX * ratio,
-                    ScaleY = p.ScaleY * ratio
-                };
-                strips[i] = strip with { Placement = placement };
-            }
-            ApplyCanvasSize(size, strips);
-        }
-
-        private void ResizeCanvas(int size)
-        {
-            size = Math.Clamp(size, CanvasGrid.Minimum, CanvasGrid.Maximum);
-            if (_busy || size == GridSize)
-            {
-                return;
-            }
-            var strips = (Strip[])Draft.Strips.Clone();
-            foreach (var group in Draft.Groups)
-            {
-                var indices = Indices(group);
-                var resized = LayoutGroupGeometry.Resize(indices.Select(i => strips[i]).ToArray(), GridSize, size);
-                for (var i = 0; i < indices.Length; i++)
-                {
-                    strips[indices[i]] = resized[i];
-                }
-            }
-            for (var i = 0; i < strips.Length; i++)
-            {
-                if (strips[i].Placement is { } p && GroupOf(i) is null)
-                {
-                    strips[i] = strips[i] with { Placement = ResizePlacement(strips[i], p, GridSize, size) };
-                }
-            }
-            ApplyCanvasSize(size, strips);
-        }
-
-        private void ApplyCanvasSize(int size, Strip[] strips)
+        internal void ApplyCanvasSize(int size, Strip[] strips)
         {
             Draft = Draft with { GridSize = size, Strips = strips };
             Status = "";
             Render();
-        }
-
-        private static Placement ResizePlacement(Strip strip, Placement p, int oldSize, int size)
-        {
-            if (oldSize == size)
-            {
-                return p;
-            }
-            if (strip.Leds[0].Position is not null)
-            {
-                return LayoutGroupGeometry.Resize([strip with { Placement = p }], oldSize, size)[0].Placement!;
-            }
-            // Measure offsets in cells so rotations and custom LED coordinates survive resizing.
-            var scaled = p with { X = 0, Y = 0, ScaleX = p.ScaleX * oldSize, ScaleY = p.ScaleY * oldSize };
-            var local = strip with { Placement = scaled };
-            double left = 0, right = 0, top = 0, bottom = 0;
-            for (var i = 0; i < strip.Leds.Length; i++)
-            {
-                var point = local.SamplePosition(i);
-                left = Math.Min(left, point.X);
-                right = Math.Max(right, point.X);
-                top = Math.Min(top, point.Y);
-                bottom = Math.Max(bottom, point.Y);
-            }
-            double ClampOrigin(double origin, double min, double max)
-            {
-                var low = 0.5 - min;
-                var high = size - 0.5 - max;
-                // When a strip exceeds the grid, keep its origin reachable without compressing it.
-                var cell = low <= high ? Math.Clamp(origin * oldSize, low, high)
-                    : Math.Clamp((low + high) / 2, 0.5, size - 0.5);
-                return cell / size;
-            }
-            return p with
-            {
-                X = ClampOrigin(p.X, left, right), Y = ClampOrigin(p.Y, top, bottom),
-                ScaleX = scaled.ScaleX / size, ScaleY = scaled.ScaleY / size
-            };
         }
 
         public void ResetSelected()
@@ -788,7 +598,7 @@ namespace FocusRgb.App.ViewModels.Pages
                 return;
             }
             Index = device.Index;
-            _hidden.Remove(_index);
+            _hidden.Remove(_selected.Index);
             if (CanAdd)
             {
                 AddToCanvas();
@@ -821,11 +631,11 @@ namespace FocusRgb.App.ViewModels.Pages
                 strip = strip with { Leds = leds };
             }
             var placement = _remembered.TryGetValue(key, out var saved)
-                ? ResizePlacement(strip, saved.Placement, saved.Size, GridSize) : Centered(strip);
+                ? LayoutCanvasTransform.ResizePlacement(strip, saved.Placement, saved.Size, GridSize) : Centered(strip);
             var placed = strip with { Placement = placement, Excluded = false };
-            if (_index >= Draft.Strips.Length)
+            if (_selected.Index >= Draft.Strips.Length)
             {
-                _index = Draft.Strips.Length;
+                _selected.Index = Draft.Strips.Length;
                 Draft = Draft with { Strips = [.. Draft.Strips, placed] };
                 ResetDevices();
             }
@@ -840,8 +650,8 @@ namespace FocusRgb.App.ViewModels.Pages
             if (!_busy && Current is { Placement: { } placement } strip)
             {
                 _remembered[(Draft.Id, strip.DeviceId, strip.ZoneId)] = (placement, GridSize);
-                _hidden.Remove(_index);
-                Draft = Draft with { Groups = WithoutMembers([_index]) };
+                _hidden.Remove(_selected.Index);
+                Draft = Draft with { Groups = WithoutMembers([_selected.Index]) };
                 Replace(strip with { Placement = null, Excluded = true });
             }
         }
@@ -854,7 +664,7 @@ namespace FocusRgb.App.ViewModels.Pages
             }
             var regroup = IsPlaced != (strip.Placement is not null);
             var strips = (Strip[])Draft.Strips.Clone();
-            strips[_index] = strip;
+            strips[_selected.Index] = strip;
             Draft = Draft with { Strips = strips };
             Status = "";
             if (regroup)
@@ -879,11 +689,11 @@ namespace FocusRgb.App.ViewModels.Pages
             {
                 return;
             }
-            if (!_hidden.Add(_index))
+            if (!_hidden.Add(_selected.Index))
             {
-                _hidden.Remove(_index);
+                _hidden.Remove(_selected.Index);
             }
-            Devices[_index].RefreshMode(strip, Hidden);
+            Devices[_selected.Index].RefreshMode(strip, Hidden);
             Notify();
         }
 

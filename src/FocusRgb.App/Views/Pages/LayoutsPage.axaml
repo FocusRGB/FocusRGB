@@ -69,7 +69,7 @@
             </Style>
           </StackPanel.Styles>
           <StackPanel.Resources>
-              <DataTemplate x:Key="LayoutDevice" x:DataType="pages:LayoutDeviceViewModel">
+              <DataTemplate x:Key="LayoutDevice" x:DataType="items:LayoutDeviceViewModel">
                 <Border BorderBrush="#658BAF" BorderThickness="{Binding GroupBorder}" CornerRadius="{Binding GroupCorners}">
                 <StackPanel Margin="6,3">
                   <TextBlock Text="{Binding GroupHeading}" TextTrimming="CharacterEllipsis" IsVisible="{Binding GroupHeading, Converter={x:Static ObjectConverters.IsNotNull}}" FontWeight="SemiBold" />

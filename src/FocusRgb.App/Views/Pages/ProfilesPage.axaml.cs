@@ -30,11 +30,11 @@ namespace FocusRgb.App.Views.Pages
 
         private CancellationTokenSource? _previewCancellation;
         private async void SaveProfile_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.SaveProfileAsync());
+            await RunUiActionAsync(() => ViewModel.Profile.SaveProfileAsync());
 
         private async void PreviewProfile_OnClick(object? sender, RoutedEventArgs e)
         {
-            if (_previewCancellation is not null || ViewModel.EditingProfile is not { } profile) return;
+            if (_previewCancellation is not null || ViewModel.Profile.EditingProfile is not { } profile) return;
             using var cancellation = new CancellationTokenSource();
             _previewCancellation = cancellation;
             try
@@ -54,10 +54,10 @@ namespace FocusRgb.App.Views.Pages
                 if (Application.Current is App app) await app.CancelProfilePreviewAsync();
             });
         private async void SaveProfileAs_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.SaveProfileAsAsync());
+            await RunUiActionAsync(() => ViewModel.Profile.SaveProfileAsAsync());
         private async void RemoveProfile_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.RemoveProfileAsync());
-        private void CancelProfile_OnClick(object? sender, RoutedEventArgs e) => ViewModel.CancelProfile();
+            await RunUiActionAsync(() => ViewModel.Profile.RemoveProfileAsync());
+        private void CancelProfile_OnClick(object? sender, RoutedEventArgs e) => ViewModel.Profile.CancelProfile();
 
         internal void CancelPreview() => _previewCancellation?.Cancel();
     }

@@ -16,28 +16,28 @@
           <TextBlock Text="General" FontSize="18" FontWeight="SemiBold" />
           <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="12">
             <TextBlock Text="Close button" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding CloseButtonBehaviors}"
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Preferences.CloseButtonBehaviors}"
                       AutomationProperties.Name="Close button behavior"
-                      SelectedItem="{Binding CloseButtonBehavior}" />
+                      SelectedItem="{Binding Preferences.CloseButtonBehavior}" />
             <TextBlock Grid.Row="1" Text="Run Focus when system starts" VerticalAlignment="Center" />
             <CheckBox x:Name="StartWithWindowsCheckBox" Grid.Row="1" Grid.Column="1"
                       AutomationProperties.Name="Run Focus when system starts" IsEnabled="False"
                       IsCheckedChanged="StartWithWindows_OnCheckedChanged" />
             <TextBlock Grid.Row="2" Text="Start minimized" VerticalAlignment="Center" />
-            <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding StartMinimized}"
+            <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding Preferences.StartMinimized}"
                       AutomationProperties.Name="Start minimized" />
           </Grid>
           <TextBlock x:Name="StartupStatusText" TextWrapping="Wrap" />
           <TextBlock Text="Run Focus when system starts takes effect immediately. Start minimized controls ordinary launches."
                      Opacity="0.65" TextWrapping="Wrap" />
-          <CheckBox x:Name="IncludeBetaPluginsCheckBox" IsChecked="{Binding IncludeBetaPlugins}" Content="Include beta plugins"
+          <CheckBox x:Name="IncludeBetaPluginsCheckBox" IsChecked="{Binding Preferences.IncludeBetaPlugins}" Content="Include beta plugins"
                     AutomationProperties.Name="Include beta plugins" />
           <TextBlock Text="Lighting source" />
-          <ComboBox x:Name="LightingSourcePicker" ItemsSource="{Binding LightingSources}" SelectedItem="{Binding LightingSource}"
+          <ComboBox x:Name="LightingSourcePicker" ItemsSource="{Binding Preferences.LightingSources}" SelectedItem="{Binding Preferences.LightingSource}"
                     AutomationProperties.Name="Lighting source" />
           <TextBlock Text="Lighting frame rate" />
-          <ComboBox x:Name="LightingFrameRatePicker" ItemsSource="{Binding LightingFrameRates}"
-                    SelectedItem="{Binding LightingFrameRate, Mode=TwoWay}" AutomationProperties.Name="Lighting frame rate">
+          <ComboBox x:Name="LightingFrameRatePicker" ItemsSource="{Binding Preferences.LightingFrameRates}"
+                    SelectedItem="{Binding Preferences.LightingFrameRate, Mode=TwoWay}" AutomationProperties.Name="Lighting frame rate">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="x:Int32">
                 <TextBlock Text="{Binding StringFormat='{}{0} fps'}" />
@@ -45,27 +45,27 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
           <TextBlock Text="Switching speed" />
-          <ComboBox x:Name="SwitchingSpeedPicker" ItemsSource="{Binding SwitchingSpeeds}" SelectedItem="{Binding SwitchingSpeed}"
+          <ComboBox x:Name="SwitchingSpeedPicker" ItemsSource="{Binding Preferences.SwitchingSpeeds}" SelectedItem="{Binding Preferences.SwitchingSpeed}"
                     AutomationProperties.Name="Switching speed" />
         </StackPanel>
       </Border>
       <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
         <StackPanel Spacing="12">
           <TextBlock Text="Appearance" FontSize="18" FontWeight="SemiBold" />
-          <CheckBox IsChecked="{Binding ShowProfileChangePopup}" Content="Show Focus change notifications" />
+          <CheckBox IsChecked="{Binding Preferences.ShowProfileChangePopup}" Content="Show Focus change notifications" />
           <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
             <TextBlock Text="Notification size" VerticalAlignment="Center" />
-            <ComboBox x:Name="NotificationSizePicker" Grid.Column="1" ItemsSource="{Binding NotificationSizes}" SelectedItem="{Binding NotificationSize}" AutomationProperties.Name="Notification size" />
+            <ComboBox x:Name="NotificationSizePicker" Grid.Column="1" ItemsSource="{Binding Preferences.NotificationSizes}" SelectedItem="{Binding Preferences.NotificationSize}" AutomationProperties.Name="Notification size" />
             <TextBlock Grid.Row="1" Text="Notification background" VerticalAlignment="Center" />
-            <ComboBox x:Name="NotificationBackgroundPicker" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding NotificationBackgrounds}" SelectedItem="{Binding NotificationBackground}" AutomationProperties.Name="Notification background" />
+            <ComboBox x:Name="NotificationBackgroundPicker" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Preferences.NotificationBackgrounds}" SelectedItem="{Binding Preferences.NotificationBackground}" AutomationProperties.Name="Notification background" />
             <TextBlock Grid.Row="2" Text="Display duration (seconds)" VerticalAlignment="Center" />
-            <ComboBox x:Name="NotificationDurationPicker" Grid.Row="2" Grid.Column="1" ItemsSource="{Binding NotificationDurations}" SelectedItem="{Binding NotificationDurationSeconds}" AutomationProperties.Name="Notification display duration in seconds" />
+            <ComboBox x:Name="NotificationDurationPicker" Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Preferences.NotificationDurations}" SelectedItem="{Binding Preferences.NotificationDurationSeconds}" AutomationProperties.Name="Notification display duration in seconds" />
           </Grid>
           <Grid ColumnDefinitions="180,*" ColumnSpacing="12">
             <TextBlock Text="Theme" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding ApplicationThemes}"
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Preferences.ApplicationThemes}"
                       AutomationProperties.Name="Application theme"
-                      SelectedItem="{Binding ApplicationTheme}"
+                      SelectedItem="{Binding Preferences.ApplicationTheme}"
                       SelectionChanged="ApplicationTheme_OnSelectionChanged" />
           </Grid>
         </StackPanel>
@@ -74,8 +74,8 @@
         <StackPanel Spacing="12">
           <TextBlock Text="Diagnostics" FontSize="18" FontWeight="SemiBold" />
           <Button x:Name="AboutButton" Content="About FocusRGB" Click="About_OnClick" />
-          <CheckBox x:Name="DebuggingModeCheckBox" IsChecked="{Binding DebuggingMode}" Content="Debugging mode" />
-          <CheckBox x:Name="DiagnosticLoggingCheckBox" IsChecked="{Binding DiagnosticLogging}" IsEnabled="{Binding DebuggingMode}"
+          <CheckBox x:Name="DebuggingModeCheckBox" IsChecked="{Binding Preferences.DebuggingMode}" Content="Debugging mode" />
+          <CheckBox x:Name="DiagnosticLoggingCheckBox" IsChecked="{Binding Preferences.DiagnosticLogging}" IsEnabled="{Binding Preferences.DebuggingMode}"
                     Content="Enable basic diagnostic logging" />
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button Content="Open settings folder" Click="OpenSettingsFolder_OnClick" />
@@ -98,8 +98,8 @@
       </Border>
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel>
-          <TextBlock Text="{Binding ApplicationSettingsStatus}" TextWrapping="Wrap" />
-          <TextBlock Text="Unsaved draft" IsVisible="{Binding IsApplicationSettingsDirty}"
+          <TextBlock Text="{Binding Preferences.ApplicationSettingsStatus}" TextWrapping="Wrap" />
+          <TextBlock Text="Unsaved draft" IsVisible="{Binding Preferences.IsApplicationSettingsDirty}"
                      Foreground="#FBBF24" FontWeight="SemiBold" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">

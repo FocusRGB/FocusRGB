@@ -47,7 +47,7 @@ namespace FocusRgb.App.Views.Pages
         }
 
         private void NewManualGame_OnClick(object? sender, RoutedEventArgs e) =>
-            ViewModel.StartNewManualGame();
+            ViewModel.Game.StartNewManualGame();
         private async void BrowseGameExecutable_OnClick(object? sender, RoutedEventArgs e)
         {
             var files = await RunUiActionAsync(() => Shell.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -57,24 +57,24 @@ namespace FocusRgb.App.Views.Pages
                 FileTypeFilter = [new FilePickerFileType("Windows executable") { Patterns = ["*.exe"] }]
             }));
             if (files is null) return;
-            foreach (var file in files) ViewModel.AddDraftGameExecutable(file.Name);
+            foreach (var file in files) ViewModel.Game.AddDraftGameExecutable(file.Name);
         }
         private void AddDetectedGameExecutable_OnClick(object? sender, RoutedEventArgs e) =>
-            ViewModel.AddDetectedGameExecutable();
+            ViewModel.Game.AddDetectedGameExecutable();
         private void AddManualGameExecutable_OnClick(object? sender, RoutedEventArgs e) =>
-            ViewModel.AddManualGameExecutable();
+            ViewModel.Game.AddManualGameExecutable();
         private void RemoveGameExecutable_OnClick(object? sender, RoutedEventArgs e) =>
-            ViewModel.RemoveDraftGameExecutable();
+            ViewModel.Game.RemoveDraftGameExecutable();
         private async void SaveManualGame_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.SaveManualGameAsync());
+            await RunUiActionAsync(() => ViewModel.Game.SaveManualGameAsync());
         private async void SaveDiscoveredGame_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.SaveDiscoveredGameExecutablesAsync());
+            await RunUiActionAsync(() => ViewModel.Game.SaveDiscoveredGameExecutablesAsync());
         private async void RemoveManualGame_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.RemoveManualGameAsync());
+            await RunUiActionAsync(() => ViewModel.Game.RemoveManualGameAsync());
 
         internal void GameStatus_OnPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName != nameof(MainWindowViewModel.GameEditorStatus)) return;
+            if (e.PropertyName != nameof(MainWindowViewModel.Game.GameEditorStatus)) return;
             _gameStatusTimer?.Dispose();
             GameEditorStatusText.Opacity = 0.7;
             _gameStatusTimer = DispatcherTimer.RunOnce(() => GameEditorStatusText.Opacity = 0, TimeSpan.FromSeconds(3));

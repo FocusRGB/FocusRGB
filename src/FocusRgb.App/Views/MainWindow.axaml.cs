@@ -58,7 +58,7 @@ namespace FocusRgb.App.Views
             FocusView.Attach(this);
             StartupRegistration = startupRegistration;
             DataContext = viewModel;
-            viewModel.PropertyChanged += GamesView.GameStatus_OnPropertyChanged;
+            viewModel.Game.PropertyChanged += GamesView.GameStatus_OnPropertyChanged;
             DataDirectory = dataDirectory ?? FocusRgb.LocalMcp.ApplicationDataDirectory.Resolve([]);
             Closing += MainWindow_OnClosing;
             Opened += (_, _) =>
@@ -193,29 +193,29 @@ namespace FocusRgb.App.Views
                 SettingsView.UpdateStartupControls();
             }
             if (ReferenceEquals(e.Source, sender) && sender is TabControl { SelectedItem: TabItem { Header: "Devices" } }
-                && _driversIncludeBeta != ViewModel.SavedIncludeBetaPlugins)
+                && _driversIncludeBeta != ViewModel.Preferences.SavedIncludeBetaPlugins)
             {
                 await LoadDriversAsync(false);
             }
             if (!ReferenceEquals(e.Source, sender)
                 || sender is not TabControl { SelectedItem: TabItem { Header: "Plugins" } }
-                || (_pluginsLoaded && _pluginsIncludeBeta == ViewModel.SavedIncludeBetaPlugins)) return;
+                || (_pluginsLoaded && _pluginsIncludeBeta == ViewModel.Preferences.SavedIncludeBetaPlugins)) return;
             _pluginsLoaded = true;
-            _pluginsIncludeBeta = ViewModel.SavedIncludeBetaPlugins;
+            _pluginsIncludeBeta = ViewModel.Preferences.SavedIncludeBetaPlugins;
             await PluginsView.LoadPluginsAsync(refresh: false);
         }
 
         internal async Task LoadDriversAsync(bool refresh)
         {
             if (Application.Current is not App app) { return; }
-            if (_driversIncludeBeta != ViewModel.SavedIncludeBetaPlugins)
+            if (_driversIncludeBeta != ViewModel.Preferences.SavedIncludeBetaPlugins)
             {
-                _driversIncludeBeta = ViewModel.SavedIncludeBetaPlugins;
-                ViewModel.SetOfficialDrivers(OfficialPluginCatalogResult.Unavailable("Loading official drivers…"));
+                _driversIncludeBeta = ViewModel.Preferences.SavedIncludeBetaPlugins;
+                ViewModel.Device.SetOfficialDrivers(OfficialPluginCatalogResult.Unavailable("Loading official drivers…"));
             }
             else
             {
-                ViewModel.DriverCatalogStatus = "Refreshing official drivers…";
+                ViewModel.Device.DriverCatalogStatus = "Refreshing official drivers…";
             }
             try
             {
@@ -223,7 +223,7 @@ namespace FocusRgb.App.Views
             }
             catch (Exception exception)
             {
-                ViewModel.DriverCatalogStatus = $"Could not load drivers: {exception.Message}";
+                ViewModel.Device.DriverCatalogStatus = $"Could not load drivers: {exception.Message}";
             }
         }
 
@@ -240,7 +240,7 @@ namespace FocusRgb.App.Views
         {
             FocusView.Stop();
             GamesView.Stop();
-            ViewModel.PropertyChanged -= GamesView.GameStatus_OnPropertyChanged;
+            ViewModel.Game.PropertyChanged -= GamesView.GameStatus_OnPropertyChanged;
             base.OnClosed(e);
         }
 

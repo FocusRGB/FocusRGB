@@ -236,7 +236,7 @@ namespace FocusRgb.App
                         await Dispatcher.UIThread.InvokeAsync(UpdatePluginViews);
                         var gameCatalog = await pluginGateway.ListGameCatalogAsync(change.PluginId);
                         await await Dispatcher.UIThread.InvokeAsync<Task>(
-                            () => viewModel.RefreshGameCatalogAsync(change.PluginId, gameCatalog));
+                            () => viewModel.Game.RefreshGameCatalogAsync(change.PluginId, gameCatalog));
                         if (change.ReasonCode is "plugin-exited" or "timeout"
                             && !_pluginPackageChanges.ContainsKey(change.PluginId))
                         {
@@ -253,7 +253,7 @@ namespace FocusRgb.App
                 };
                 var mainWindow = new MainWindow(viewModel, directory,
                     OperatingSystem.IsWindows() ? new WindowsStartupRegistration(Environment.ProcessPath) : null);
-                mainWindow.Screens.Changed += (_, _) => Dispatcher.UIThread.Post(viewModel.RefreshMonitors);
+                mainWindow.Screens.Changed += (_, _) => Dispatcher.UIThread.Post(viewModel.Profile.RefreshMonitors);
                 AttachWindowsSessionEnd(mainWindow);
                 _mainWindow = mainWindow;
                 var icon = CreateIcon();
@@ -300,7 +300,7 @@ namespace FocusRgb.App
                         foreach (var entry in _plugins.Entries.Where(entry => entry.IsRunning))
                         {
                             var gameCatalog = await pluginGateway.ListGameCatalogAsync(entry.PluginId);
-                            await viewModel.RefreshGameCatalogAsync(entry.PluginId, gameCatalog);
+                            await viewModel.Game.RefreshGameCatalogAsync(entry.PluginId, gameCatalog);
                         }
                         foreach (var entry in _plugins.Entries.Where(entry => !entry.IsRunning))
                         {
@@ -803,20 +803,20 @@ namespace FocusRgb.App
         {
             if (_pluginDiscovery is null || _viewModel is null) return;
             var catalog = await _pluginDiscovery.DiscoverAsync(refresh,
-                includePrereleases: _viewModel.SavedIncludeBetaPlugins, cancellationToken: cancellationToken);
+                includePrereleases: _viewModel.Preferences.SavedIncludeBetaPlugins, cancellationToken: cancellationToken);
             _mcpQueries?.Diagnostics?.RecordCatalog(catalog);
-            _viewModel.SetOfficialPlugins(catalog, listing => _pluginPackageCache?.Contains(listing) == true);
+            _viewModel.Plugin.SetOfficialPlugins(catalog, listing => _pluginPackageCache?.Contains(listing) == true);
             UpdateInstalledPlugins(_viewModel);
         }
 
         public async Task LoadDriversAsync(bool refresh)
         {
             if (_driverDiscovery is null || _viewModel is null) { return; }
-            var beta = _viewModel.SavedIncludeBetaPlugins;
+            var beta = _viewModel.Preferences.SavedIncludeBetaPlugins;
             var catalog = await _driverDiscovery.DiscoverAsync(refresh, beta);
-            if (beta == _viewModel.SavedIncludeBetaPlugins)
+            if (beta == _viewModel.Preferences.SavedIncludeBetaPlugins)
             {
-                _viewModel.SetOfficialDrivers(catalog);
+                _viewModel.Device.SetOfficialDrivers(catalog);
             }
         }
 
@@ -827,7 +827,7 @@ namespace FocusRgb.App
             foreach (var entry in runtime.Entries.Where(entry => entry.IsRunning))
             {
                 var catalog = await _pluginGateway.ListGameCatalogAsync(entry.PluginId, cancellationToken);
-                await _viewModel.RefreshGameCatalogAsync(entry.PluginId, catalog, cancellationToken);
+                await _viewModel.Game.RefreshGameCatalogAsync(entry.PluginId, catalog, cancellationToken);
             }
         }
 
@@ -851,7 +851,7 @@ namespace FocusRgb.App
             var staged = await _pluginPackageCache.StageAsync(listing, _pluginInstaller, approval, cancellationToken);
             if (!staged.IsSuccess)
             {
-                _viewModel?.RefreshPluginLists();
+                _viewModel?.Plugin.RefreshPluginLists();
                 return PluginManagementResult.Fail(staged.ErrorMessage ?? "The official package could not be staged.");
             }
             try
@@ -872,7 +872,7 @@ namespace FocusRgb.App
             if (_pluginPackageCache is null || _pluginDownloader is null || _pluginInstaller is null)
                 return PluginManagementResult.Fail("Plugin management is not ready.");
             await _pluginPackageCache.DownloadAsync(listing, _pluginDownloader, _pluginInstaller, cancellationToken);
-            _viewModel?.RefreshPluginLists();
+            _viewModel?.Plugin.RefreshPluginLists();
             return PluginManagementResult.Ok($"Downloaded and verified {listing.Id} {listing.Version}.");
         }
 
@@ -920,7 +920,7 @@ namespace FocusRgb.App
             {
                 if (enabled)
                 {
-                    var error = await _viewModel.SetPluginEnabledAsync(pluginId, true, cancellationToken);
+                    var error = await _viewModel.Plugin.SetPluginEnabledAsync(pluginId, true, cancellationToken);
                     if (error is not null) return PluginManagementResult.Fail(error);
                     var started = await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
                     return started.IsRunning
@@ -930,7 +930,7 @@ namespace FocusRgb.App
 
                 var hadEntry = runtime.Entries.Any(entry => entry.PluginId == pluginId);
                 await StopManagedPluginAsync(runtime, pluginId, cancellationToken);
-                var saveError = await _viewModel.SetPluginEnabledAsync(pluginId, false, cancellationToken);
+                var saveError = await _viewModel.Plugin.SetPluginEnabledAsync(pluginId, false, cancellationToken);
                 if (saveError is null) return PluginManagementResult.Ok($"Disabled {pluginId}.");
                 if (hadEntry) await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
                 return PluginManagementResult.Fail(saveError);
@@ -1000,13 +1000,13 @@ namespace FocusRgb.App
                 return PluginManagementResult.Fail("Plugin management is not ready.");
             if (!_pluginPackageChanges.TryAdd(pluginId, 0))
                 return PluginManagementResult.Fail($"Plugin '{pluginId}' already has an action in progress.");
-            var driver = _viewModel.Drivers.FirstOrDefault(item => item.Id == pluginId);
+            var driver = _viewModel.Device.Drivers.FirstOrDefault(item => item.Id == pluginId);
             var wasEnabled = _viewModel.EnabledPluginIds.Contains(pluginId, StringComparer.Ordinal);
             var hadEntry = runtime.Entries.Any(entry => entry.PluginId == pluginId);
             try
             {
                 await StopManagedPluginAsync(runtime, pluginId, cancellationToken);
-                var saveError = await _viewModel.SetPluginEnabledAsync(pluginId, false, cancellationToken);
+                var saveError = await _viewModel.Plugin.SetPluginEnabledAsync(pluginId, false, cancellationToken);
                 if (saveError is not null)
                 {
                     if (hadEntry) await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
@@ -1016,7 +1016,7 @@ namespace FocusRgb.App
                 if (driver is not null)
                 {
                     var physicalIds = driver.Devices.Select(device => device.PhysicalId).ToHashSet(StringComparer.Ordinal);
-                    physicalIds.ExceptWith(_viewModel.Drivers.Where(item => item.Id != pluginId)
+                    physicalIds.ExceptWith(_viewModel.Device.Drivers.Where(item => item.Id != pluginId)
                         .SelectMany(item => item.Devices).Select(device => device.PhysicalId));
                     var error = await _viewModel.LayoutEditor.RemoveDriverAsync(pluginId, physicalIds);
                     if (error is not null) { return PluginManagementResult.Fail(error); }
@@ -1026,7 +1026,7 @@ namespace FocusRgb.App
                 if (!removed.IsSuccess)
                 {
                     if (driver is not null) { return PluginManagementResult.Fail($"Driver disabled and data cleared. Retry uninstall: {removed.ErrorMessage}"); }
-                    if (wasEnabled) await _viewModel.SetPluginEnabledAsync(pluginId, true, cancellationToken);
+                    if (wasEnabled) await _viewModel.Plugin.SetPluginEnabledAsync(pluginId, true, cancellationToken);
                     if (hadEntry) await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
                     return PluginManagementResult.Fail(removed.ErrorMessage ?? $"Could not uninstall {pluginId}.");
                 }
@@ -1070,7 +1070,7 @@ namespace FocusRgb.App
 
                 var originWarning = await _pluginInventory.SetOfficialAsync(
                     pluginId, isOfficial, cancellationToken);
-                var saveError = await _viewModel.SetPluginEnabledAsync(pluginId, enable, cancellationToken);
+                var saveError = await _viewModel.Plugin.SetPluginEnabledAsync(pluginId, enable, cancellationToken);
                 var shouldRun = _viewModel.EnabledPluginIds.Contains(pluginId, StringComparer.Ordinal);
                 PluginRuntimeEntry? started = null;
                 if (shouldRun) started = await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
@@ -1140,7 +1140,7 @@ namespace FocusRgb.App
                 ? new PluginGatewayResult<PluginCatalogResult>(
                     "plugin-stopped", "The discovery plugin is not running.")
                 : await load(cancellationToken);
-            await viewModel.RefreshGameCatalogAsync(pluginId, result, cancellationToken);
+            await viewModel.Game.RefreshGameCatalogAsync(pluginId, result, cancellationToken);
         }
 
         private void UpdatePluginViews()

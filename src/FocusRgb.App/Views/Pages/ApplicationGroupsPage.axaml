@@ -12,20 +12,20 @@
     <StackPanel Margin="28,16" Spacing="16" MaxWidth="720" HorizontalAlignment="Stretch">
       <TextBlock Text="Application Groups" FontSize="26" FontWeight="SemiBold" />
       <TextBlock Text="Name a group and add one or more Windows executables." Opacity="0.7" />
-      <ComboBox ItemsSource="{Binding ApplicationGroups}" SelectedItem="{Binding EditingApplicationGroup}"
+      <ComboBox ItemsSource="{Binding ApplicationGroups}" SelectedItem="{Binding Groups.EditingApplicationGroup}"
                 AutomationProperties.Name="Application group to edit"
                 PlaceholderText="No application groups available">
         <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ApplicationGroupViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
       </ComboBox>
-      <Button IsVisible="{Binding HasNoEditingApplicationGroup}" Content="Save As"
+      <Button IsVisible="{Binding Groups.HasNoEditingApplicationGroup}" Content="Save As"
               Click="SaveApplicationGroupAs_OnClick" HorizontalAlignment="Left" />
-      <Border IsVisible="{Binding HasEditingApplicationGroup}" Padding="16" CornerRadius="8" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
+      <Border IsVisible="{Binding Groups.HasEditingApplicationGroup}" Padding="16" CornerRadius="8" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
         <StackPanel Spacing="10">
-          <TextBox Text="{Binding ApplicationGroupName}"
+          <TextBox Text="{Binding Groups.ApplicationGroupName}"
                    AutomationProperties.Name="Application group name"
                    PlaceholderText="Application group name" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <ListBox ItemsSource="{Binding DraftExecutables}" SelectedItem="{Binding SelectedDraftExecutable}" MinHeight="70" MaxHeight="180" />
+            <ListBox ItemsSource="{Binding Groups.DraftExecutables}" SelectedItem="{Binding Groups.SelectedDraftExecutable}" MinHeight="70" MaxHeight="180" />
             <StackPanel Grid.Column="1" Spacing="8">
               <Button Content="Add application…" Click="BrowseExecutable_OnClick" />
               <Button Content="Remove application" Click="RemoveExecutable_OnClick" />
@@ -39,7 +39,7 @@
             <Button Grid.Column="1" Content="Add detected" Click="AddDetectedExecutable_OnClick" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBox Text="{Binding ManualExecutable}"
+            <TextBox Text="{Binding Groups.ManualExecutable}"
                      AutomationProperties.Name="Manual executable name"
                      PlaceholderText="Enter executable name, for example app.exe" />
             <Button Grid.Column="1" Content="Add name" Click="AddManualExecutable_OnClick" />
@@ -51,7 +51,7 @@
           </StackPanel>
         </StackPanel>
       </Border>
-      <TextBlock Text="{Binding ApplicationGroupEditorStatus}" Opacity="0.7" />
+      <TextBlock Text="{Binding Groups.ApplicationGroupEditorStatus}" Opacity="0.7" />
     </StackPanel>
   </ScrollViewer>
 </local:WindowPage>

@@ -29,11 +29,11 @@ namespace FocusRgb.App.Views.Pages
         }
 
         private async void SaveApplicationGroup_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.SaveApplicationGroupAsync());
+            await RunUiActionAsync(() => ViewModel.Groups.SaveApplicationGroupAsync());
         private async void SaveApplicationGroupAs_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.SaveApplicationGroupAsAsync());
+            await RunUiActionAsync(() => ViewModel.Groups.SaveApplicationGroupAsAsync());
         private async void RemoveApplicationGroup_OnClick(object? sender, RoutedEventArgs e) =>
-            await RunUiActionAsync(() => ViewModel.RemoveApplicationGroupAsync());
+            await RunUiActionAsync(() => ViewModel.Groups.RemoveApplicationGroupAsync());
 
         private async void BrowseExecutable_OnClick(object? sender, RoutedEventArgs e)
         {
@@ -44,18 +44,18 @@ namespace FocusRgb.App.Views.Pages
                 FileTypeFilter = [new FilePickerFileType("Windows executable") { Patterns = ["*.exe"] }]
             }));
             if (files is null) return;
-            foreach (var file in files) ViewModel.AddDraftExecutable(file.Name);
+            foreach (var file in files) ViewModel.Groups.AddDraftExecutable(file.Name);
         }
 
         private void RemoveExecutable_OnClick(object? sender, RoutedEventArgs e)
         {
-            ViewModel.RemoveDraftExecutable();
+            ViewModel.Groups.RemoveDraftExecutable();
         }
 
         private void AddDetectedExecutable_OnClick(object? sender, RoutedEventArgs e) =>
-            ViewModel.AddDetectedExecutable();
+            ViewModel.Groups.AddDetectedExecutable();
 
         private void AddManualExecutable_OnClick(object? sender, RoutedEventArgs e) =>
-            ViewModel.AddManualExecutable();
+            ViewModel.Groups.AddManualExecutable();
     }
 }

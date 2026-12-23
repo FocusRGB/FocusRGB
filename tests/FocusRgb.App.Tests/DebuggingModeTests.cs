@@ -133,20 +133,20 @@ namespace FocusRgb.App.Tests
             var state = new ApplicationStateService(loaded.Settings, loaded.State, loaded.Desired.Reason, store);
             using var queries = new McpReadQueryService(state, () => []);
             var model = MainWindowViewModel.CreatePersistent(loaded, store, applicationState: state);
-            model.DebuggingMode = true;
-            model.VerboseLogging = true;
+            model.Preferences.DebuggingMode = true;
+            model.Preferences.VerboseLogging = true;
             Assert.Null(queries.Diagnostics);
             using (var locked = new FileStream(Path.Combine(directory.Path, LocalStateStore.SettingsFileName), FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                Assert.False(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                Assert.False(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
                 Assert.Null(queries.Diagnostics);
                 Assert.True(model.IsApplicationSettingsDirty);
             }
-            Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
             Assert.NotNull(queries.Diagnostics);
-            model.DebuggingMode = false;
+            model.Preferences.DebuggingMode = false;
             Assert.NotNull(queries.Diagnostics);
-            Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
             Assert.Null(queries.Diagnostics);
             Assert.True(model.SavedVerboseLogging);
         }

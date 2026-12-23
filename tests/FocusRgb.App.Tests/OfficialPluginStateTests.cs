@@ -16,27 +16,27 @@ namespace FocusRgb.App.Tests
                 {
                     Id = "fake-output", DisplayName = "Fake", Version = installedVersion, IsOfficial = true
                 }]);
-            viewModel.SetOfficialPlugins(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
+            viewModel.Plugin.SetOfficialPlugins(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
                 [PluginPackageCacheTests.Listing()], "Ready"));
-            Assert.Empty(viewModel.OfficialPlugins);
-            Assert.True(viewModel.HasNoOfficialPlugins);
-            Assert.Equal("All official plugins are installed.", viewModel.OfficialPluginsEmptyMessage);
-            Assert.Equal(hasUpdate, Assert.Single(viewModel.InstalledPlugins).HasUpdate);
-            viewModel.RefreshPluginLists();
-            Assert.Empty(viewModel.OfficialPlugins);
+            Assert.Empty(viewModel.Plugin.OfficialPlugins);
+            Assert.True(viewModel.Plugin.HasNoOfficialPlugins);
+            Assert.Equal("All official plugins are installed.", viewModel.Plugin.OfficialPluginsEmptyMessage);
+            Assert.Equal(hasUpdate, Assert.Single(viewModel.Plugin.InstalledPlugins).HasUpdate);
+            viewModel.Plugin.RefreshPluginLists();
+            Assert.Empty(viewModel.Plugin.OfficialPlugins);
             viewModel.SetInstalledPlugins([]);
-            Assert.Equal("Install", Assert.Single(viewModel.OfficialPlugins).ActionText);
-            Assert.False(viewModel.HasNoOfficialPlugins);
+            Assert.Equal("Install", Assert.Single(viewModel.Plugin.OfficialPlugins).ActionText);
+            Assert.False(viewModel.Plugin.HasNoOfficialPlugins);
         }
 
         [Fact]
         public void EmptyList_PreservesDiscoveryFailureReason()
         {
             var viewModel = MainWindowViewModel.CreatePreview();
-            viewModel.SetOfficialPlugins(OfficialPluginCatalogResult.Unavailable("GitHub rate limit reached."));
-            Assert.True(viewModel.HasNoOfficialPlugins);
-            Assert.Contains("rate limit", viewModel.PluginsStatus, StringComparison.Ordinal);
-            Assert.Equal(viewModel.PluginsStatus, viewModel.OfficialPluginsEmptyMessage);
+            viewModel.Plugin.SetOfficialPlugins(OfficialPluginCatalogResult.Unavailable("GitHub rate limit reached."));
+            Assert.True(viewModel.Plugin.HasNoOfficialPlugins);
+            Assert.Contains("rate limit", viewModel.Plugin.PluginsStatus, StringComparison.Ordinal);
+            Assert.Equal(viewModel.Plugin.PluginsStatus, viewModel.Plugin.OfficialPluginsEmptyMessage);
         }
     }
 }

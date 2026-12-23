@@ -37,7 +37,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.False(viewModel.SavedStartMinimized);
                 Assert.Equal(8, SettingsJson.CurrentSchemaVersion);
                 minimized.IsChecked = true;
-                Assert.True(viewModel.StartMinimized);
+                Assert.True(viewModel.Preferences.StartMinimized);
                 Assert.False(viewModel.SavedStartMinimized);
                 Assert.Equal(1, registration.Changes);
                 settings.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Cancel"))

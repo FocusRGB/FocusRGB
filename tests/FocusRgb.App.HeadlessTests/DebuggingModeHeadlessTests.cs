@@ -27,20 +27,20 @@ namespace FocusRgb.App.HeadlessTests
                 logging.IsChecked = true;
                 Assert.False(model.SavedDebuggingMode);
                 Assert.False(model.SavedVerboseLogging);
-                model.CancelApplicationSettings();
+                model.Preferences.CancelApplicationSettings();
                 Assert.False(logging.IsEnabled);
                 Assert.False(logging.IsChecked);
 
                 mode.IsChecked = true;
                 logging.IsChecked = true;
-                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
                 Assert.True(model.SavedDebuggingMode);
                 Assert.True(model.SavedVerboseLogging);
                 mode.IsChecked = false;
                 Assert.False(logging.IsEnabled);
                 Assert.False(logging.IsChecked);
                 Assert.True(model.SavedDebuggingMode);
-                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
                 Assert.False(model.SavedDebuggingMode);
                 Assert.True(model.SavedVerboseLogging);
                 mode.IsChecked = true;

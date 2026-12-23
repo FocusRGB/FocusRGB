@@ -49,7 +49,7 @@ namespace FocusRgb.App.Views.Pages
 
         private async void SaveApplicationSettings_OnClick(object? sender, RoutedEventArgs e)
         {
-            if (await RunUiActionAsync(() => ViewModel.SaveApplicationSettingsAsync()))
+            if (await RunUiActionAsync(() => ViewModel.Preferences.SaveApplicationSettingsAsync()))
             {
                 Shell.ApplySavedApplicationPreferences();
             }
@@ -90,7 +90,7 @@ namespace FocusRgb.App.Views.Pages
 
         private void CancelApplicationSettings_OnClick(object? sender, RoutedEventArgs e)
         {
-            ViewModel.CancelApplicationSettings();
+            ViewModel.Preferences.CancelApplicationSettings();
             (Application.Current as App)?.ApplyTheme(ViewModel.SavedApplicationTheme);
         }
 
@@ -144,11 +144,11 @@ namespace FocusRgb.App.Views.Pages
                 await using var output = await file.OpenWriteAsync();
                 output.SetLength(0);
                 await DiagnosticExport.WriteZipAsync(ViewModel, DateTimeOffset.UtcNow, output);
-                ViewModel.ReportSettingsAction("Exported diagnostic metadata. Raw logs are omitted because they may contain secrets.");
+                ViewModel.Preferences.ReportSettingsAction("Exported diagnostic metadata. Raw logs are omitted because they may contain secrets.");
             }
             catch (Exception exception)
             {
-                ViewModel.ReportSettingsAction($"Could not export diagnostics: {exception.Message}");
+                ViewModel.Preferences.ReportSettingsAction($"Could not export diagnostics: {exception.Message}");
             }
         }
 
@@ -158,12 +158,12 @@ namespace FocusRgb.App.Views.Pages
             {
                 Directory.CreateDirectory(path);
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-                ViewModel.ReportSettingsAction(successMessage);
+                ViewModel.Preferences.ReportSettingsAction(successMessage);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
                 or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                ViewModel.ReportSettingsAction($"Could not open the folder: {exception.Message}");
+                ViewModel.Preferences.ReportSettingsAction($"Could not open the folder: {exception.Message}");
             }
         }
     }

@@ -32,7 +32,7 @@ namespace FocusRgb.App.HeadlessTests
                 var refresh = window.VisibleButton("Refresh");
                 Assert.Same(model, refresh.DataContext);
                 Assert.True(refresh.IsEffectivelyEnabled);
-                var plugin = Assert.Single(model.InstalledPlugins);
+                var plugin = Assert.Single(model.Plugin.InstalledPlugins);
                 var enable = window.VisibleButton("Enable");
                 var disable = window.VisibleButton("Disable");
                 Assert.Same(plugin, enable.CommandParameter);
@@ -44,11 +44,11 @@ namespace FocusRgb.App.HeadlessTests
                 var dialog = Assert.Single(window.OwnedWindows);
                 Assert.Equal("Uninstall plugin", dialog.Title);
                 Assert.Null(actions.UninstalledId);
-                Assert.Same(plugin, Assert.Single(model.InstalledPlugins));
+                Assert.Same(plugin, Assert.Single(model.Plugin.InstalledPlugins));
                 dialog.ClickButton("Continue");
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 Assert.Equal("tools", actions.UninstalledId);
-                Assert.Empty(model.InstalledPlugins);
+                Assert.Empty(model.Plugin.InstalledPlugins);
             }
             finally
             {
@@ -65,7 +65,7 @@ namespace FocusRgb.App.HeadlessTests
             {
                 Id = "installed", DisplayName = "Installed", Version = "1.0.0", IsOfficial = true
             }]);
-            viewModel.SetOfficialPlugins(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
+            viewModel.Plugin.SetOfficialPlugins(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
                 [Listing("installed", "2.0.0"), Listing("cached", "1.0.0"), Listing("uncached", "1.0.0")], "Ready"),
                 listing => listing.Id == "cached");
             var window = new MainWindow(viewModel);
@@ -80,8 +80,8 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Contains(buttons, button => Equals(button.Content, "Install")
                     && button.CommandParameter is OfficialPluginItemViewModel { Id: "uncached" });
                 Assert.Contains(buttons, button => Equals(button.Content, "Update to v2.0.0") && button.IsVisible);
-                Assert.DoesNotContain(viewModel.OfficialPlugins, item => item.Id == "installed");
-                Assert.Contains(viewModel.InstalledPlugins, item => item.Id == "installed"
+                Assert.DoesNotContain(viewModel.Plugin.OfficialPlugins, item => item.Id == "installed");
+                Assert.Contains(viewModel.Plugin.InstalledPlugins, item => item.Id == "installed"
                     && item.UpdateText == "Update to v2.0.0");
             }
             finally
@@ -96,7 +96,7 @@ namespace FocusRgb.App.HeadlessTests
         {
             var model = MainWindowViewModel.CreatePreview();
             var driver = Listing("desk", "1.0.0", "Strip");
-            model.SetOfficialDrivers(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
+            model.Device.SetOfficialDrivers(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
                 [driver, Listing("lamp", "1.0.0", "Other"), Listing("plugin", "1.0.0")], "Ready"));
             var window = new MainWindow(model) { PackageActions = new PackageActions(model) };
             window.FindControl<TabItem>("DevicesTab")!.IsSelected = true;
@@ -116,14 +116,14 @@ namespace FocusRgb.App.HeadlessTests
             {
                 window.DevicesView.FindControl<Button>("AddDeviceButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var modal = Assert.IsType<AddDeviceWindow>(Assert.Single(window.OwnedWindows));
-                Assert.Equal(2, model.AvailableDrivers.Count);
+                Assert.Equal(2, model.Device.AvailableDrivers.Count);
                 modal.FindControl<ComboBox>("TypePicker")!.SelectedItem = "Strip";
-                Assert.Equal("desk", Assert.Single(model.AvailableDrivers).Id);
+                Assert.Equal("desk", Assert.Single(model.Device.AvailableDrivers).Id);
                 var search = modal.FindControl<TextBox>("Search")!;
                 search.Text = "lamp";
-                Assert.Empty(model.AvailableDrivers);
+                Assert.Empty(model.Device.AvailableDrivers);
                 search.Text = " AMBIENT ";
-                Assert.Single(model.AvailableDrivers);
+                Assert.Single(model.Device.AvailableDrivers);
                 Click(modal, "Install");
                 var picker = Assert.Single(modal.OwnedWindows);
                 var install = picker.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Install"));
@@ -135,25 +135,25 @@ namespace FocusRgb.App.HeadlessTests
                 Click(picker, "Clear");
                 Assert.True(install.IsEnabled);
                 await Confirm(modal, "Install");
-                Assert.Equal(["desk"], Assert.Single(model.Drivers).Plugin.SelectedDeviceIds!);
+                Assert.Equal(["desk"], Assert.Single(model.Device.Drivers).Plugin.SelectedDeviceIds!);
                 Click(modal, "Reinstall");
                 await Confirm(modal, "Install");
-                Assert.Equal(["desk"], Assert.Single(model.Drivers).Plugin.SelectedDeviceIds!);
-                Assert.Equal("Reinstall", Assert.Single(model.AvailableDrivers).ActionText);
-                Assert.Empty(model.InstalledPlugins);
-                Assert.Equal("1.0.0", Assert.Single(model.Drivers).Version);
+                Assert.Equal(["desk"], Assert.Single(model.Device.Drivers).Plugin.SelectedDeviceIds!);
+                Assert.Equal("Reinstall", Assert.Single(model.Device.AvailableDrivers).ActionText);
+                Assert.Empty(model.Plugin.InstalledPlugins);
+                Assert.Equal("1.0.0", Assert.Single(model.Device.Drivers).Version);
                 modal.Close();
-                model.SetOfficialDrivers(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
+                model.Device.SetOfficialDrivers(OfficialPluginCatalogResult.Fresh(DateTimeOffset.UtcNow,
                     [Listing("desk", "2.0.0", "Strip")], "Ready"));
                 Click(window, "Update to v2.0.0");
                 await Confirm(window, "Install");
-                Assert.Equal("2.0.0", Assert.Single(model.Drivers).Version);
-                Assert.Empty(model.InstalledPlugins);
+                Assert.Equal("2.0.0", Assert.Single(model.Device.Drivers).Version);
+                Assert.Empty(model.Plugin.InstalledPlugins);
                 Click(window, "Uninstall");
                 await Confirm(window, "Continue");
-                Assert.Empty(model.Drivers);
-                Assert.Single(model.AvailableDrivers);
-                Assert.Empty(model.OfficialPlugins);
+                Assert.Empty(model.Device.Drivers);
+                Assert.Single(model.Device.AvailableDrivers);
+                Assert.Empty(model.Plugin.OfficialPlugins);
             }
             finally
             {

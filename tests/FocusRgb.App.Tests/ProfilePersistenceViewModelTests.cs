@@ -20,55 +20,55 @@ namespace FocusRgb.App.Tests
             var startup = await store.InitializeAsync(Start, token);
             var monitors = new MonitorList();
             var model = MainWindowViewModel.CreatePersistent(startup.Snapshot!, store, capture: monitors);
-            model.LightingSource = "FocusRGB Built-in";
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
-            Assert.False(model.IsScreenAmbience);
-            var screen = model.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
-            model.SelectedProfileEffect = screen;
-            Assert.True(model.IsScreenAmbience);
-            Assert.Equal("Primary", model.SelectedMonitor!.DisplayLabel);
-            model.SelectedMonitor = model.MonitorOptions.Single(item => item.ResourceId == "second");
+            model.Preferences.LightingSource = "FocusRGB Built-in";
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
+            Assert.False(model.Profile.IsScreenAmbience);
+            var screen = model.Profile.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
+            model.Profile.SelectedProfileEffect = screen;
+            Assert.True(model.Profile.IsScreenAmbience);
+            Assert.Equal("Primary", model.Profile.SelectedMonitor!.DisplayLabel);
+            model.Profile.SelectedMonitor = model.Profile.MonitorOptions.Single(item => item.ResourceId == "second");
             monitors.Connected = false;
-            model.RefreshMonitors();
-            Assert.False(model.SelectedMonitor!.IsAvailable);
-            Assert.Equal("second", model.SelectedMonitor.ResourceId);
+            model.Profile.RefreshMonitors();
+            Assert.False(model.Profile.SelectedMonitor!.IsAvailable);
+            Assert.Equal("second", model.Profile.SelectedMonitor.ResourceId);
             monitors.Connected = true;
-            model.RefreshMonitors();
-            Assert.True(model.SelectedMonitor!.IsAvailable);
-            Assert.Equal("second", model.SelectedMonitor.ResourceId);
-            model.SelectedProfileEffect = model.ProfileEffectOptions[0];
-            Assert.False(model.IsScreenAmbience);
+            model.Profile.RefreshMonitors();
+            Assert.True(model.Profile.SelectedMonitor!.IsAvailable);
+            Assert.Equal("second", model.Profile.SelectedMonitor.ResourceId);
+            model.Profile.SelectedProfileEffect = model.Profile.ProfileEffectOptions[0];
+            Assert.False(model.Profile.IsScreenAmbience);
             Assert.True(model.IsProfileDirty);
-            await model.SaveProfileAsync(token);
-            model.EditingProfile = model.Profiles.Single(item => item.Id == "movie");
-            Assert.Equal("Primary", model.SelectedMonitor!.DisplayLabel);
-            model.EditingProfile = model.Profiles.Single(item => item.Id == "default");
-            Assert.Equal("second", model.SelectedMonitor!.ResourceId);
-            model.SelectedProfileEffect = model.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
-            await model.SaveProfileAsync(token);
+            await model.Profile.SaveProfileAsync(token);
+            model.Profile.EditingProfile = model.Profiles.Single(item => item.Id == "movie");
+            Assert.Equal("Primary", model.Profile.SelectedMonitor!.DisplayLabel);
+            model.Profile.EditingProfile = model.Profiles.Single(item => item.Id == "default");
+            Assert.Equal("second", model.Profile.SelectedMonitor!.ResourceId);
+            model.Profile.SelectedProfileEffect = model.Profile.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
+            await model.Profile.SaveProfileAsync(token);
 
             monitors.Id = "SECOND";
-            model.RefreshMonitors();
-            Assert.True(model.SelectedMonitor!.IsAvailable);
-            Assert.Equal("SECOND", model.SelectedMonitor.ResourceId);
+            model.Profile.RefreshMonitors();
+            Assert.True(model.Profile.SelectedMonitor!.IsAvailable);
+            Assert.Equal("SECOND", model.Profile.SelectedMonitor.ResourceId);
             Assert.False(model.IsProfileDirty);
 
-            model.LightingSource = model.LightingSources[0];
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
-            Assert.Null(model.SelectedProfileEffect);
-            Assert.Contains("unconfigured", model.ProfileResourceStatus);
-            await model.SaveProfileAsync(token);
-            model.LightingSource = model.LightingSources[1];
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            model.Preferences.LightingSource = model.Preferences.LightingSources[0];
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
+            Assert.Null(model.Profile.SelectedProfileEffect);
+            Assert.Contains("unconfigured", model.Profile.ProfileResourceStatus);
+            await model.Profile.SaveProfileAsync(token);
+            model.Preferences.LightingSource = model.Preferences.LightingSources[1];
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
             var reopened = await CreateAsync();
-            Assert.True(reopened.IsScreenAmbience);
-            Assert.Equal("second", reopened.SelectedMonitor!.ResourceId);
-            Assert.Contains("unavailable", reopened.SelectedMonitor.DisplayLabel);
+            Assert.True(reopened.Profile.IsScreenAmbience);
+            Assert.Equal("second", reopened.Profile.SelectedMonitor!.ResourceId);
+            Assert.Contains("unavailable", reopened.Profile.SelectedMonitor.DisplayLabel);
             Assert.False(reopened.IsProfileDirty);
-            reopened.SelectedMonitor = reopened.MonitorOptions[0];
+            reopened.Profile.SelectedMonitor = reopened.Profile.MonitorOptions[0];
             Assert.True(reopened.IsProfileDirty);
-            await reopened.SaveProfileAsync(token);
-            Assert.Equal("Primary", (await CreateAsync()).SelectedMonitor!.DisplayLabel);
+            await reopened.Profile.SaveProfileAsync(token);
+            Assert.Equal("Primary", (await CreateAsync()).Profile.SelectedMonitor!.DisplayLabel);
         }
 
         private sealed class MonitorList : IScreenCapture
@@ -88,12 +88,12 @@ namespace FocusRgb.App.Tests
         {
             await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.ProfileName = "Cinema";
-            viewModel.ProfileEffect = "Cinema effect";
-            viewModel.ProfileLayout = "Monitor layout";
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            viewModel.Profile.ProfileName = "Cinema";
+            viewModel.Profile.ProfileEffect = "Cinema effect";
+            viewModel.Profile.ProfileLayout = "Monitor layout";
 
-            await viewModel.SaveProfileAsync(TestContext.Current.CancellationToken);
+            await viewModel.Profile.SaveProfileAsync(TestContext.Current.CancellationToken);
 
             var restarted = await Store().InitializeAsync(Start.AddMinutes(1), TestContext.Current.CancellationToken);
             var saved = restarted.Snapshot!.Settings.Profiles!.Single(profile => profile.Id == "movie");
@@ -122,10 +122,10 @@ namespace FocusRgb.App.Tests
         public async Task SaveProfileAsAsync_CreatesPersistentProfileWithStableUniqueId()
         {
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.ProfileName = "Movie";
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            viewModel.Profile.ProfileName = "Movie";
 
-            await viewModel.SaveProfileAsAsync(TestContext.Current.CancellationToken);
+            await viewModel.Profile.SaveProfileAsAsync(TestContext.Current.CancellationToken);
 
             var restarted = await Store().InitializeAsync(Start.AddMinutes(1), TestContext.Current.CancellationToken);
             Assert.Contains(restarted.Snapshot!.Settings.Profiles!, profile => profile.Id == "movie-2");
@@ -136,12 +136,12 @@ namespace FocusRgb.App.Tests
         {
             await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.ProfileName = "Cinema Copy";
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            viewModel.Profile.ProfileName = "Cinema Copy";
 
             await Task.WhenAll(
-                viewModel.SaveProfileAsAsync(TestContext.Current.CancellationToken),
-                viewModel.SaveProfileAsAsync(TestContext.Current.CancellationToken));
+                viewModel.Profile.SaveProfileAsAsync(TestContext.Current.CancellationToken),
+                viewModel.Profile.SaveProfileAsAsync(TestContext.Current.CancellationToken));
 
             Assert.Single(viewModel.Profiles, profile => profile.DisplayName == "Cinema Copy");
             Assert.False(viewModel.IsSettingsSavePending);
@@ -152,16 +152,16 @@ namespace FocusRgb.App.Tests
         {
             await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "music");
-            var original = viewModel.ProfileEffect;
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "music");
+            var original = viewModel.Profile.ProfileEffect;
 
-            viewModel.ProfileEffect = "Unsaved effect";
+            viewModel.Profile.ProfileEffect = "Unsaved effect";
             Assert.True(viewModel.IsProfileDirty);
-            Assert.Equal(0, viewModel.ProfilePreviewRevision);
+            Assert.Equal(0, viewModel.Profile.ProfilePreviewRevision);
 
-            viewModel.CancelProfile();
+            viewModel.Profile.CancelProfile();
 
-            Assert.Equal(original, viewModel.ProfileEffect);
+            Assert.Equal(original, viewModel.Profile.ProfileEffect);
             Assert.False(viewModel.IsProfileDirty);
         }
 
@@ -170,13 +170,13 @@ namespace FocusRgb.App.Tests
         {
             await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "music");
-            viewModel.ProfileLivePreview = true;
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "music");
+            viewModel.Profile.ProfileLivePreview = true;
 
-            viewModel.ProfileEffect = "Preview effect";
+            viewModel.Profile.ProfileEffect = "Preview effect";
 
             Assert.True(viewModel.IsProfileDirty);
-            Assert.Equal(1, viewModel.ProfilePreviewRevision);
+            Assert.Equal(1, viewModel.Profile.ProfilePreviewRevision);
             var restarted = await Store().InitializeAsync(Start.AddMinutes(1), TestContext.Current.CancellationToken);
             Assert.Equal("Logarithmic Visualizer",
                 restarted.Snapshot!.Settings.Profiles!.Single(profile => profile.Id == "music")
@@ -200,12 +200,12 @@ namespace FocusRgb.App.Tests
 
             await viewModel.RefreshProfileResourcesAsync(TestContext.Current.CancellationToken);
 
-            Assert.Equal("signalrgb-aurora", viewModel.SelectedProfileEffect!.ResourceId);
-            Assert.Equal("Current provider layout", viewModel.SelectedProfileLayout!.DisplayName);
-            Assert.Contains("No supported SignalRGB layout interface", viewModel.ProfileResourceStatus, StringComparison.Ordinal);
-            Assert.Contains("save to pin the provider ID", viewModel.ProfileResourceStatus, StringComparison.Ordinal);
+            Assert.Equal("signalrgb-aurora", viewModel.Profile.SelectedProfileEffect!.ResourceId);
+            Assert.Equal("Current provider layout", viewModel.Profile.SelectedProfileLayout!.DisplayName);
+            Assert.Contains("No supported SignalRGB layout interface", viewModel.Profile.ProfileResourceStatus, StringComparison.Ordinal);
+            Assert.Contains("save to pin the provider ID", viewModel.Profile.ProfileResourceStatus, StringComparison.Ordinal);
             Assert.False(viewModel.IsProfileDirty);
-            await viewModel.SaveProfileAsync(TestContext.Current.CancellationToken);
+            await viewModel.Profile.SaveProfileAsync(TestContext.Current.CancellationToken);
 
             var restarted = await store.InitializeAsync(Start.AddMinutes(1), TestContext.Current.CancellationToken);
             var binding = restarted.Snapshot!.Settings.Profiles!.Single(profile => profile.Id == "default").Bindings![0];
@@ -228,11 +228,11 @@ namespace FocusRgb.App.Tests
 
             var refresh = viewModel.RefreshProfileResourcesAsync(TestContext.Current.CancellationToken);
             await gateway.CatalogStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
-            viewModel.SelectedProfileEffect = viewModel.ProfileEffectOptions.Single(item => item.ResourceId == "signalrgb-rainbow");
+            viewModel.Profile.SelectedProfileEffect = viewModel.Profile.ProfileEffectOptions.Single(item => item.ResourceId == "signalrgb-rainbow");
             gateway.ContinueCatalog.SetResult();
             await refresh;
 
-            Assert.Equal("signalrgb-rainbow", viewModel.SelectedProfileEffect!.ResourceId);
+            Assert.Equal("signalrgb-rainbow", viewModel.Profile.SelectedProfileEffect!.ResourceId);
             Assert.True(viewModel.IsProfileDirty);
         }
 
@@ -248,7 +248,7 @@ namespace FocusRgb.App.Tests
 
             await viewModel.RefreshProfileResourcesAsync(TestContext.Current.CancellationToken);
 
-            Assert.Contains("could not be refreshed", viewModel.ProfileResourceStatus, StringComparison.Ordinal);
+            Assert.Contains("could not be refreshed", viewModel.Profile.ProfileResourceStatus, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -262,8 +262,8 @@ namespace FocusRgb.App.Tests
             var viewModel = MainWindowViewModel.CreatePersistent(
                 startup.Snapshot!, store, pluginGateway: new CatalogGateway { IsRunning = false });
 
-            Assert.False(viewModel.SelectedProfileEffect!.IsAvailable);
-            Assert.Contains("unavailable", viewModel.ProfileResourceStatus, StringComparison.OrdinalIgnoreCase);
+            Assert.False(viewModel.Profile.SelectedProfileEffect!.IsAvailable);
+            Assert.Contains("unavailable", viewModel.Profile.ProfileResourceStatus, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
@@ -271,18 +271,18 @@ namespace FocusRgb.App.Tests
         {
             await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "programming");
-            viewModel.ProfileFallbackKind = "profile";
-            viewModel.ProfileFallbackProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            await viewModel.SaveProfileAsync(TestContext.Current.CancellationToken);
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "programming");
+            viewModel.Profile.ProfileFallbackKind = "profile";
+            viewModel.Profile.ProfileFallbackProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            await viewModel.Profile.SaveProfileAsync(TestContext.Current.CancellationToken);
 
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.ProfileFallbackKind = "profile";
-            viewModel.ProfileFallbackProfile = viewModel.Profiles.Single(profile => profile.Id == "programming");
-            await viewModel.SaveProfileAsync(TestContext.Current.CancellationToken);
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            viewModel.Profile.ProfileFallbackKind = "profile";
+            viewModel.Profile.ProfileFallbackProfile = viewModel.Profiles.Single(profile => profile.Id == "programming");
+            await viewModel.Profile.SaveProfileAsync(TestContext.Current.CancellationToken);
 
-            Assert.Contains("profiles[", viewModel.ProfileEditorStatus, StringComparison.Ordinal);
-            Assert.Contains("fallback", viewModel.ProfileEditorStatus, StringComparison.Ordinal);
+            Assert.Contains("profiles[", viewModel.Profile.ProfileEditorStatus, StringComparison.Ordinal);
+            Assert.Contains("fallback", viewModel.Profile.ProfileEditorStatus, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -290,27 +290,27 @@ namespace FocusRgb.App.Tests
         {
             await ExternalSettings.SeedAsync(Store(), TestContext.Current.CancellationToken);
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "programming");
-            await viewModel.RemoveProfileAsync(TestContext.Current.CancellationToken);
-            Assert.StartsWith("rules:", viewModel.ProfileEditorStatus, StringComparison.Ordinal);
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "programming");
+            await viewModel.Profile.RemoveProfileAsync(TestContext.Current.CancellationToken);
+            Assert.StartsWith("rules:", viewModel.Profile.ProfileEditorStatus, StringComparison.Ordinal);
 
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "default");
-            await viewModel.RemoveProfileAsync(TestContext.Current.CancellationToken);
-            Assert.Contains("protected", viewModel.ProfileEditorStatus, StringComparison.OrdinalIgnoreCase);
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "default");
+            await viewModel.Profile.RemoveProfileAsync(TestContext.Current.CancellationToken);
+            Assert.Contains("protected", viewModel.Profile.ProfileEditorStatus, StringComparison.OrdinalIgnoreCase);
 
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.ProfileName = "Fallback only";
-            await viewModel.SaveProfileAsAsync(TestContext.Current.CancellationToken);
-            var fallbackOnly = viewModel.EditingProfile!;
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            viewModel.Profile.ProfileName = "Fallback only";
+            await viewModel.Profile.SaveProfileAsAsync(TestContext.Current.CancellationToken);
+            var fallbackOnly = viewModel.Profile.EditingProfile!;
 
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "default");
-            viewModel.ProfileFallbackKind = "profile";
-            viewModel.ProfileFallbackProfile = fallbackOnly;
-            await viewModel.SaveProfileAsync(TestContext.Current.CancellationToken);
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "default");
+            viewModel.Profile.ProfileFallbackKind = "profile";
+            viewModel.Profile.ProfileFallbackProfile = fallbackOnly;
+            await viewModel.Profile.SaveProfileAsync(TestContext.Current.CancellationToken);
 
-            viewModel.EditingProfile = fallbackOnly;
-            await viewModel.RemoveProfileAsync(TestContext.Current.CancellationToken);
-            Assert.Contains("fallback", viewModel.ProfileEditorStatus, StringComparison.Ordinal);
+            viewModel.Profile.EditingProfile = fallbackOnly;
+            await viewModel.Profile.RemoveProfileAsync(TestContext.Current.CancellationToken);
+            Assert.Contains("fallback", viewModel.Profile.ProfileEditorStatus, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -320,13 +320,13 @@ namespace FocusRgb.App.Tests
             var programming = viewModel.Profiles.Single(profile => profile.Id == "programming");
             var mapping = viewModel.MappingEditor.Mappings.Single(item => item.SelectedProfile.Id == programming.Id);
             viewModel.MappingEditor.Remove(mapping);
-            viewModel.EditingProfile = programming;
+            viewModel.Profile.EditingProfile = programming;
 
-            await viewModel.RemoveProfileAsync(TestContext.Current.CancellationToken);
+            await viewModel.Profile.RemoveProfileAsync(TestContext.Current.CancellationToken);
             viewModel.MappingEditor.Cancel();
 
             Assert.Contains(programming, viewModel.Profiles);
-            Assert.Contains("rules", viewModel.ProfileEditorStatus, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("rules", viewModel.Profile.ProfileEditorStatus, StringComparison.OrdinalIgnoreCase);
             Assert.Contains(viewModel.MappingEditor.Mappings, item => item.SelectedProfile.Id == programming.Id);
         }
 
@@ -334,10 +334,10 @@ namespace FocusRgb.App.Tests
         public async Task RemoveProfileAsync_ReassignsPersistedSelectionToDefault()
         {
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.ProfileName = "Temporary";
-            await viewModel.SaveProfileAsAsync(TestContext.Current.CancellationToken);
-            var temporaryId = viewModel.EditingProfile!.Id;
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            viewModel.Profile.ProfileName = "Temporary";
+            await viewModel.Profile.SaveProfileAsAsync(TestContext.Current.CancellationToken);
+            var temporaryId = viewModel.Profile.EditingProfile!.Id;
 
             var store = Store();
             var snapshot = await store.InitializeAsync(Start.AddMinutes(1), TestContext.Current.CancellationToken);
@@ -353,8 +353,8 @@ namespace FocusRgb.App.Tests
 
             var restored = await store.InitializeAsync(Start.AddMinutes(2), TestContext.Current.CancellationToken);
             viewModel = MainWindowViewModel.CreatePersistent(restored.Snapshot!, store);
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == temporaryId);
-            await viewModel.RemoveProfileAsync(TestContext.Current.CancellationToken);
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == temporaryId);
+            await viewModel.Profile.RemoveProfileAsync(TestContext.Current.CancellationToken);
 
             var restarted = await store.InitializeAsync(Start.AddMinutes(3), TestContext.Current.CancellationToken);
             Assert.DoesNotContain(restarted.Snapshot!.Settings.Profiles!, profile => profile.Id == temporaryId);
@@ -366,10 +366,10 @@ namespace FocusRgb.App.Tests
         public async Task RemoveProfileAsync_LeavesValidFiles_WhenSettingsWriteFailsAfterStateWrite()
         {
             var viewModel = await CreateAsync();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.ProfileName = "Temporary";
-            await viewModel.SaveProfileAsAsync(TestContext.Current.CancellationToken);
-            var temporaryId = viewModel.EditingProfile!.Id;
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            viewModel.Profile.ProfileName = "Temporary";
+            await viewModel.Profile.SaveProfileAsAsync(TestContext.Current.CancellationToken);
+            var temporaryId = viewModel.Profile.EditingProfile!.Id;
             var store = Store();
             var snapshot = await store.InitializeAsync(Start.AddMinutes(1), TestContext.Current.CancellationToken);
             Assert.True((await store.SaveStateAsync(new SelectionStateDocument
@@ -382,20 +382,20 @@ namespace FocusRgb.App.Tests
             }, snapshot.Snapshot!.Settings, TestContext.Current.CancellationToken)).IsSuccess);
             var restored = await store.InitializeAsync(Start.AddMinutes(2), TestContext.Current.CancellationToken);
             viewModel = MainWindowViewModel.CreatePersistent(restored.Snapshot!, store);
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == temporaryId);
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == temporaryId);
 
             await using (var locked = new FileStream(
                 Path.Combine(_directory, LocalStateStore.SettingsFileName),
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read))
-                await viewModel.RemoveProfileAsync(TestContext.Current.CancellationToken);
+                await viewModel.Profile.RemoveProfileAsync(TestContext.Current.CancellationToken);
 
             var restarted = await store.InitializeAsync(Start.AddMinutes(3), TestContext.Current.CancellationToken);
             Assert.True(restarted.IsSuccess, restarted.Error?.Message);
             Assert.Contains(restarted.Snapshot!.Settings.Profiles!, profile => profile.Id == temporaryId);
             Assert.Equal(temporaryId, restarted.Snapshot.State.ManualProfile);
-            Assert.Contains(LocalStateStore.SettingsFileName, viewModel.ProfileEditorStatus, StringComparison.Ordinal);
+            Assert.Contains(LocalStateStore.SettingsFileName, viewModel.Profile.ProfileEditorStatus, StringComparison.Ordinal);
         }
 
         [Fact]

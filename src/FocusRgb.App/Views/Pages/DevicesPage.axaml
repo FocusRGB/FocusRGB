@@ -15,8 +15,8 @@
         <Button Grid.Column="1" x:Name="AddDeviceButton" Content="Add device" Click="AddDevice_OnClick" />
       </Grid>
       <TextBlock Text="No drivers installed. Choose Add device to install one."
-                 IsVisible="{Binding HasNoDrivers}" TextWrapping="Wrap" />
-      <ItemsControl x:Name="InstalledDrivers" ItemsSource="{Binding Drivers}">
+                 IsVisible="{Binding Device.HasNoDrivers}" TextWrapping="Wrap" />
+      <ItemsControl x:Name="InstalledDrivers" ItemsSource="{Binding Device.Drivers}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="items:InstalledPluginItemViewModel">
             <Border Padding="16" Margin="0,0,0,10" CornerRadius="8"
@@ -57,14 +57,14 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Text="{Binding DeviceActionStatus}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Device.DeviceActionStatus}" TextWrapping="Wrap" />
       <StackPanel Spacing="8" IsVisible="{Binding IsBuiltIn}">
         <TextBlock Text="Native fallback" FontSize="18" FontWeight="SemiBold" />
         <TextBlock Text="Save the active profile's built-in effect, layout and assigned devices for fallback."
                    TextWrapping="Wrap" />
         <Button x:Name="ApplyNativeSetupButton" Content="Apply native setup"
                 IsEnabled="{Binding !IsSettingsSavePending}" Click="ApplyNativeSetup_OnClick" />
-        <TextBlock Text="{Binding NativeSetupStatus}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Device.NativeSetupStatus}" TextWrapping="Wrap" />
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

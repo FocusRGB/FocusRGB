@@ -23,16 +23,16 @@ namespace FocusRgb.App.Tests
             var store = new LocalStateStore(_tempDirectory.Path);
             var loaded = await store.InitializeAsync(Start, TestContext.Current.CancellationToken);
             var model = MainWindowViewModel.CreatePersistent(loaded.Snapshot!, store);
-            model.StartNewManualGame();
-            model.GameName = "Test game";
-            model.GameExecutableFromRunningApplications = running;
+            model.Game.StartNewManualGame();
+            model.Game.GameName = "Test game";
+            model.Game.GameExecutableFromRunningApplications = running;
             if (running)
             {
                 model.SelectedDetectedExecutable = "Running.exe";
-                model.AddDetectedGameExecutable();
+                model.Game.AddDetectedGameExecutable();
             }
-            else model.AddDraftGameExecutable("Picked.exe");
-            await model.SaveManualGameAsync(TestContext.Current.CancellationToken);
+            else model.Game.AddDraftGameExecutable("Picked.exe");
+            await model.Game.SaveManualGameAsync(TestContext.Current.CancellationToken);
             var restarted = await store.InitializeAsync(Start, TestContext.Current.CancellationToken);
             Assert.Equal(new[] { running ? "Running.exe" : "Picked.exe" }, Assert.Single(restarted.Snapshot!.GameCatalog.Games!).Executables);
         }
@@ -43,12 +43,12 @@ namespace FocusRgb.App.Tests
             var (viewModel, service) = await CreateAsync();
             Assert.True(viewModel.IsBuiltIn);
             Assert.All(service.Current.Settings.Profiles!, profile => Assert.Empty(profile.Bindings!));
-            Assert.Null(viewModel.EditingGame);
-            await viewModel.RefreshGameCatalogAsync("steam", SupportedCatalog(), TestContext.Current.CancellationToken);
-            Assert.Same(viewModel.Games[0], viewModel.EditingGame);
+            Assert.Null(viewModel.Game.EditingGame);
+            await viewModel.Game.RefreshGameCatalogAsync("steam", SupportedCatalog(), TestContext.Current.CancellationToken);
+            Assert.Same(viewModel.Game.Games[0], viewModel.Game.EditingGame);
             var restarted = MainWindowViewModel.CreatePreview(service.Current.Settings, service.Current.GameCatalog);
-            Assert.Same(restarted.Games[0], restarted.EditingGame);
-            Assert.Equal("Choose a game", restarted.GamePickerPlaceholder);
+            Assert.Same(restarted.Game.Games[0], restarted.Game.EditingGame);
+            Assert.Equal("Choose a game", restarted.Game.GamePickerPlaceholder);
         }
 
         [Fact]
@@ -57,12 +57,12 @@ namespace FocusRgb.App.Tests
             var store = new LocalStateStore(_tempDirectory.Path);
             var startup = await store.InitializeAsync(Start, TestContext.Current.CancellationToken);
             var viewModel = MainWindowViewModel.CreatePersistent(startup.Snapshot!, store);
-            viewModel.StartNewManualGame();
-            viewModel.GameName = "Local game";
-            viewModel.ManualGameExecutable = "Local.exe";
-            viewModel.AddManualGameExecutable();
+            viewModel.Game.StartNewManualGame();
+            viewModel.Game.GameName = "Local game";
+            viewModel.Game.ManualGameExecutable = "Local.exe";
+            viewModel.Game.AddManualGameExecutable();
 
-            await viewModel.SaveManualGameAsync(TestContext.Current.CancellationToken);
+            await viewModel.Game.SaveManualGameAsync(TestContext.Current.CancellationToken);
             var restarted = await new LocalStateStore(_tempDirectory.Path).InitializeAsync(
                 Start.AddMinutes(1), TestContext.Current.CancellationToken);
 
@@ -94,15 +94,15 @@ namespace FocusRgb.App.Tests
                     }
                 ]
             };
-            await viewModel.RefreshGameCatalogAsync(
+            await viewModel.Game.RefreshGameCatalogAsync(
                 "steam", new PluginGatewayResult<PluginCatalogResult>(catalog),
                 TestContext.Current.CancellationToken);
 
-            await viewModel.RefreshGameCatalogAsync(
+            await viewModel.Game.RefreshGameCatalogAsync(
                 "steam", new PluginGatewayResult<PluginCatalogResult>("plugin-absent", "Steam discovery is offline."),
                 TestContext.Current.CancellationToken);
 
-            var cached = Assert.Single(viewModel.Games);
+            var cached = Assert.Single(viewModel.Game.Games);
             Assert.False(cached.Available);
             Assert.Equal(["Sample.exe"], cached.Executables);
             Assert.Contains("offline", cached.Status, StringComparison.OrdinalIgnoreCase);
@@ -114,7 +114,7 @@ namespace FocusRgb.App.Tests
             var (viewModel, service) = await CreateAsync();
             var revision = service.Current.SettingsRevision;
 
-            await viewModel.RefreshGameCatalogAsync(
+            await viewModel.Game.RefreshGameCatalogAsync(
                 "signalrgb",
                 new PluginGatewayResult<PluginCatalogResult>(
                     "capability-unsupported", "SignalRGB does not discover games."),
@@ -129,20 +129,20 @@ namespace FocusRgb.App.Tests
         {
             var (viewModel, _) = await CreateAsync();
             var editor = viewModel.MappingEditor;
-            viewModel.ProfileName = "Unsaved profile name";
-            viewModel.StartNewManualGame();
-            viewModel.GameName = "Unsaved manual game";
-            viewModel.ManualGameExecutable = "Draft.exe";
-            viewModel.AddManualGameExecutable();
+            viewModel.Profile.ProfileName = "Unsaved profile name";
+            viewModel.Game.StartNewManualGame();
+            viewModel.Game.GameName = "Unsaved manual game";
+            viewModel.Game.ManualGameExecutable = "Draft.exe";
+            viewModel.Game.AddManualGameExecutable();
 
-            await viewModel.RefreshGameCatalogAsync(
+            await viewModel.Game.RefreshGameCatalogAsync(
                 "steam", SupportedCatalog(), TestContext.Current.CancellationToken);
 
             Assert.False(viewModel.HasSettingsConflict);
             Assert.Same(editor, viewModel.MappingEditor);
-            Assert.Equal("Unsaved profile name", viewModel.ProfileName);
-            Assert.Equal("Unsaved manual game", viewModel.GameName);
-            Assert.Equal(["Draft.exe"], viewModel.DraftGameExecutables);
+            Assert.Equal("Unsaved profile name", viewModel.Profile.ProfileName);
+            Assert.Equal("Unsaved manual game", viewModel.Game.GameName);
+            Assert.Equal(["Draft.exe"], viewModel.Game.DraftGameExecutables);
             Assert.Contains(editor.Targets, target =>
                 target.GameLauncher == "steam" && target.GameId == "sample-game");
         }
@@ -166,7 +166,7 @@ namespace FocusRgb.App.Tests
                 viewModel, "steam", null, TestContext.Current.CancellationToken);
 
             Assert.Equal(1, loadCalls);
-            var cached = Assert.Single(viewModel.Games);
+            var cached = Assert.Single(viewModel.Game.Games);
             Assert.False(cached.Available);
             Assert.Contains("not running", cached.UnavailableReason, StringComparison.OrdinalIgnoreCase);
         }
@@ -175,16 +175,16 @@ namespace FocusRgb.App.Tests
         public async Task ManualGame_AddsSelectedDetectedExecutable()
         {
             var viewModel = MainWindowViewModel.CreatePreview();
-            viewModel.StartNewManualGame();
+            viewModel.Game.StartNewManualGame();
             await viewModel.ObserveApplicationsAsync(new ApplicationObservation
             {
                 RunningExecutables = ["Game.exe", "Other.exe"]
             }, TestContext.Current.CancellationToken);
             viewModel.SelectedDetectedExecutable = "Game.exe";
 
-            viewModel.AddDetectedGameExecutable();
+            viewModel.Game.AddDetectedGameExecutable();
 
-            Assert.Equal(["Game.exe"], viewModel.DraftGameExecutables);
+            Assert.Equal(["Game.exe"], viewModel.Game.DraftGameExecutables);
         }
 
         [Fact]
@@ -208,12 +208,12 @@ namespace FocusRgb.App.Tests
                         }
                     ]
                 });
-            viewModel.EditingGame = Assert.Single(viewModel.Games);
+            viewModel.Game.EditingGame = Assert.Single(viewModel.Game.Games);
 
-            Assert.False(viewModel.CanEditGame);
-            Assert.Equal(["Sample.exe"], viewModel.DraftGameExecutables);
-            Assert.False(viewModel.AddDraftGameExecutable("Other.exe"));
-            Assert.Equal(["Sample.exe"], viewModel.DraftGameExecutables);
+            Assert.False(viewModel.Game.CanEditGame);
+            Assert.Equal(["Sample.exe"], viewModel.Game.DraftGameExecutables);
+            Assert.False(viewModel.Game.AddDraftGameExecutable("Other.exe"));
+            Assert.Equal(["Sample.exe"], viewModel.Game.DraftGameExecutables);
         }
 
         [Fact]
@@ -231,18 +231,18 @@ namespace FocusRgb.App.Tests
                 }]
             };
 
-            await viewModel.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(catalog),
+            await viewModel.Game.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(catalog),
                 TestContext.Current.CancellationToken);
 
             Assert.Equal(valid.ResourceId, Assert.Single(service.Current.GameCatalog.Games!).Id);
-            Assert.Contains("Skipped 1", viewModel.GameEditorStatus, StringComparison.Ordinal);
+            Assert.Contains("Skipped 1", viewModel.Game.GameEditorStatus, StringComparison.Ordinal);
         }
 
         [Fact]
         public async Task CatalogRefresh_IgnoresTimestampOnlyChanges()
         {
             var (viewModel, service) = await CreateAsync();
-            await viewModel.RefreshGameCatalogAsync("example", SupportedCatalog(), TestContext.Current.CancellationToken);
+            await viewModel.Game.RefreshGameCatalogAsync("example", SupportedCatalog(), TestContext.Current.CancellationToken);
             var revision = service.Current.SettingsRevision;
             var updated = new PluginCatalogResult
             {
@@ -250,7 +250,7 @@ namespace FocusRgb.App.Tests
                 Items = SupportedCatalog().Value!.Items
             };
 
-            await viewModel.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(updated),
+            await viewModel.Game.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(updated),
                 TestContext.Current.CancellationToken);
 
             Assert.Equal(revision, service.Current.SettingsRevision);
@@ -269,11 +269,11 @@ namespace FocusRgb.App.Tests
                 ResourceId = "unvisited", DisplayName = "Unvisited", Available = true,
                 Game = new PluginGameCatalogMetadata { Executables = ["Unvisited.exe"] }
             };
-            await viewModel.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(new()
+            await viewModel.Game.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(new()
             {
                 Support = "supported", RefreshedAt = Start, Items = [original, unvisited]
             }), TestContext.Current.CancellationToken);
-            await viewModel.RefreshGameCatalogAsync("other", SupportedCatalog(), TestContext.Current.CancellationToken);
+            await viewModel.Game.RefreshGameCatalogAsync("other", SupportedCatalog(), TestContext.Current.CancellationToken);
             var changed = new PluginCatalogItem
             {
                 ResourceId = original.ResourceId, DisplayName = "Updated", Available = true,
@@ -285,7 +285,7 @@ namespace FocusRgb.App.Tests
                 Game = new PluginGameCatalogMetadata { Executables = ["New.exe"] }
             };
 
-            await viewModel.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(new()
+            await viewModel.Game.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(new()
             {
                 Support = "supported", RefreshedAt = hasTimestamp ? Start : null, Items = [changed, added],
                 Reason = explicitReason ? new PluginReason { Code = "catalog-scan-incomplete", Message = "Scanning more games." } : null
@@ -297,25 +297,25 @@ namespace FocusRgb.App.Tests
             Assert.Equal(["Unvisited.exe"], cached.Single(game => game.Id == "unvisited").Executables);
             Assert.True(cached.Single(game => game.Id == "unvisited").Available);
             Assert.Contains(service.Current.GameCatalog.Games!, game => game.Launcher == "other");
-            Assert.Contains(explicitReason ? "Scanning more games." : "incomplete", viewModel.GameEditorStatus, StringComparison.Ordinal);
+            Assert.Contains(explicitReason ? "Scanning more games." : "incomplete", viewModel.Game.GameEditorStatus, StringComparison.Ordinal);
             var persisted = GameCatalogJson.Load(await File.ReadAllTextAsync(
                 Path.Combine(_tempDirectory.Path, "games.json"), TestContext.Current.CancellationToken));
             Assert.Equal(3, persisted.Catalog!.Games!.Count(game => game.Launcher == "example"));
 
-            await viewModel.RefreshGameCatalogAsync("example", SupportedCatalog(), TestContext.Current.CancellationToken);
+            await viewModel.Game.RefreshGameCatalogAsync("example", SupportedCatalog(), TestContext.Current.CancellationToken);
 
             Assert.Single(service.Current.GameCatalog.Games!, game => game.Launcher == "example");
-            Assert.DoesNotContain("Scanning", viewModel.GameEditorStatus, StringComparison.Ordinal);
+            Assert.DoesNotContain("Scanning", viewModel.Game.GameEditorStatus, StringComparison.Ordinal);
         }
 
         [Fact]
         public async Task CatalogRefresh_ShowsProgressForEmptyUnchangedPartialResult()
         {
             var (viewModel, service) = await CreateAsync();
-            await viewModel.RefreshGameCatalogAsync("example", SupportedCatalog(), TestContext.Current.CancellationToken);
+            await viewModel.Game.RefreshGameCatalogAsync("example", SupportedCatalog(), TestContext.Current.CancellationToken);
             var revision = service.Current.SettingsRevision;
 
-            await viewModel.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(new()
+            await viewModel.Game.RefreshGameCatalogAsync("example", new PluginGatewayResult<PluginCatalogResult>(new()
             {
                 Support = "supported", Items = [],
                 Reason = new PluginReason { Code = "catalog-scan-incomplete", Message = "Scan is running." }
@@ -323,28 +323,28 @@ namespace FocusRgb.App.Tests
 
             Assert.Equal(revision, service.Current.SettingsRevision);
             Assert.Single(service.Current.GameCatalog.Games!);
-            Assert.Equal("Scan is running.", viewModel.GameEditorStatus);
+            Assert.Equal("Scan is running.", viewModel.Game.GameEditorStatus);
         }
 
         [Fact]
         public async Task ExecutableSelection_PersistsAcrossRefreshOfflineAndRestartWithoutLosingOtherDrafts()
         {
             var (viewModel, service) = await CreateAsync();
-            await viewModel.RefreshGameCatalogAsync("steam", ExecutableCatalog(), TestContext.Current.CancellationToken);
-            viewModel.EditingGame = Assert.Single(viewModel.Games);
-            viewModel.GameExecutableOptions.Single(option => option.Name == "Tool.exe").IsSelected = false;
+            await viewModel.Game.RefreshGameCatalogAsync("steam", ExecutableCatalog(), TestContext.Current.CancellationToken);
+            viewModel.Game.EditingGame = Assert.Single(viewModel.Game.Games);
+            viewModel.Game.GameExecutableOptions.Single(option => option.Name == "Tool.exe").IsSelected = false;
             var editor = viewModel.MappingEditor;
             editor.SelectedMapping!.Eligibility = "while-running";
-            viewModel.ProfileName = "Unsaved profile";
-            await viewModel.SaveDiscoveredGameExecutablesAsync(TestContext.Current.CancellationToken);
+            viewModel.Profile.ProfileName = "Unsaved profile";
+            await viewModel.Game.SaveDiscoveredGameExecutablesAsync(TestContext.Current.CancellationToken);
             Assert.Equal(["Main.exe"], Assert.Single(service.Current.GameCatalog.Games!).SelectedExecutables);
             Assert.Same(editor, viewModel.MappingEditor);
             Assert.True(editor.IsDirty);
-            Assert.Equal("Unsaved profile", viewModel.ProfileName);
+            Assert.Equal("Unsaved profile", viewModel.Profile.ProfileName);
             Assert.Contains(editor.Targets, target => target.GameLauncher == "steam" && target.GameId == "570");
 
-            await viewModel.RefreshGameCatalogAsync("steam", ExecutableCatalog(updated: true), TestContext.Current.CancellationToken);
-            await viewModel.RefreshGameCatalogAsync("steam", new PluginGatewayResult<PluginCatalogResult>("plugin-absent", "Offline"), TestContext.Current.CancellationToken);
+            await viewModel.Game.RefreshGameCatalogAsync("steam", ExecutableCatalog(updated: true), TestContext.Current.CancellationToken);
+            await viewModel.Game.RefreshGameCatalogAsync("steam", new PluginGatewayResult<PluginCatalogResult>("plugin-absent", "Offline"), TestContext.Current.CancellationToken);
             var restarted = await new LocalStateStore(_tempDirectory.Path).InitializeAsync(Start, TestContext.Current.CancellationToken);
             var saved = Assert.Single(restarted.Snapshot!.GameCatalog.Games!);
             Assert.Equal("570", saved.Id);
@@ -352,9 +352,9 @@ namespace FocusRgb.App.Tests
             Assert.Equal(["Main.exe"], saved.SelectedExecutables);
             Assert.Equal(["Updated.exe", "Tool.exe"], saved.Executables);
             Assert.False(saved.Available);
-            Assert.Contains(viewModel.GameExecutableOptions, option => option.Name == "Main.exe" && option.IsSelected);
+            Assert.Contains(viewModel.Game.GameExecutableOptions, option => option.Name == "Main.exe" && option.IsSelected);
 
-            await viewModel.RefreshGameCatalogAsync("steam", new PluginGatewayResult<PluginCatalogResult>(new()
+            await viewModel.Game.RefreshGameCatalogAsync("steam", new PluginGatewayResult<PluginCatalogResult>(new()
             {
                 Support = "supported", RefreshedAt = Start, Items = []
             }), TestContext.Current.CancellationToken);
@@ -365,15 +365,15 @@ namespace FocusRgb.App.Tests
         public async Task ExecutableSelection_PreservesUnsavedChoicesOnRefreshAndRejectsEmptySelection()
         {
             var (viewModel, service) = await CreateAsync();
-            await viewModel.RefreshGameCatalogAsync("steam", ExecutableCatalog(), TestContext.Current.CancellationToken);
-            viewModel.EditingGame = Assert.Single(viewModel.Games);
-            viewModel.GameExecutableOptions.Single(option => option.Name == "Tool.exe").IsSelected = false;
-            await viewModel.RefreshGameCatalogAsync("steam", ExecutableCatalog(updated: true), TestContext.Current.CancellationToken);
-            Assert.Equal(["Main.exe"], viewModel.GameExecutableOptions.Where(option => option.IsSelected).Select(option => option.Name));
-            foreach (var option in viewModel.GameExecutableOptions) option.IsSelected = false;
+            await viewModel.Game.RefreshGameCatalogAsync("steam", ExecutableCatalog(), TestContext.Current.CancellationToken);
+            viewModel.Game.EditingGame = Assert.Single(viewModel.Game.Games);
+            viewModel.Game.GameExecutableOptions.Single(option => option.Name == "Tool.exe").IsSelected = false;
+            await viewModel.Game.RefreshGameCatalogAsync("steam", ExecutableCatalog(updated: true), TestContext.Current.CancellationToken);
+            Assert.Equal(["Main.exe"], viewModel.Game.GameExecutableOptions.Where(option => option.IsSelected).Select(option => option.Name));
+            foreach (var option in viewModel.Game.GameExecutableOptions) option.IsSelected = false;
             var revision = service.Current.SettingsRevision;
-            await viewModel.SaveDiscoveredGameExecutablesAsync(TestContext.Current.CancellationToken);
-            Assert.Contains("at least one", viewModel.GameEditorStatus, StringComparison.Ordinal);
+            await viewModel.Game.SaveDiscoveredGameExecutablesAsync(TestContext.Current.CancellationToken);
+            Assert.Contains("at least one", viewModel.Game.GameEditorStatus, StringComparison.Ordinal);
             Assert.Equal(revision, service.Current.SettingsRevision);
             Assert.Null(Assert.Single(service.Current.GameCatalog.Games!).SelectedExecutables);
         }

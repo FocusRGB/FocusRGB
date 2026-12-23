@@ -8,17 +8,17 @@
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="12">
     <TextBlock Text="Device type" FontSize="20" FontWeight="SemiBold" />
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-      <ComboBox x:Name="TypePicker" ItemsSource="{Binding DriverTypes}" SelectedItem="{Binding DriverType}"
+      <ComboBox x:Name="TypePicker" ItemsSource="{Binding Device.DriverTypes}" SelectedItem="{Binding Device.DriverType}"
                 AutomationProperties.Name="Device type" MinWidth="120" />
       <TextBox Grid.Column="1" x:Name="Search" PlaceholderText="Search official drivers"
-               Text="{Binding DriverSearch}" />
+               Text="{Binding Device.DriverSearch}" />
       <Button Grid.Column="2" Content="Refresh" Click="Refresh_OnClick" />
     </Grid>
-    <TextBlock Grid.Row="2" Text="{Binding DriverCatalogStatus}" TextWrapping="Wrap" />
+    <TextBlock Grid.Row="2" Text="{Binding Device.DriverCatalogStatus}" TextWrapping="Wrap" />
     <ScrollViewer Grid.Row="3">
       <StackPanel>
-        <TextBlock Text="No matching drivers available." IsVisible="{Binding !AvailableDrivers.Count}" />
-        <ItemsControl ItemsSource="{Binding AvailableDrivers}">
+        <TextBlock Text="No matching drivers available." IsVisible="{Binding !Device.AvailableDrivers.Count}" />
+        <ItemsControl ItemsSource="{Binding Device.AvailableDrivers}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="items:OfficialPluginItemViewModel">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,8">
@@ -36,7 +36,7 @@
         </ItemsControl>
       </StackPanel>
     </ScrollViewer>
-    <TextBlock Grid.Row="4" Text="{Binding DeviceActionStatus}" TextWrapping="Wrap" />
+    <TextBlock Grid.Row="4" Text="{Binding Device.DeviceActionStatus}" TextWrapping="Wrap" />
     <Button Grid.Row="5" Content="Install custom ZIP" Click="Custom_OnClick" />
   </Grid>
 </Window>

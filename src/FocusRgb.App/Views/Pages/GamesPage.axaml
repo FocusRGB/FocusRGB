@@ -21,9 +21,9 @@
           <Button Content="New manual game" Click="NewManualGame_OnClick" />
         </StackPanel>
       </Grid>
-      <ComboBox x:Name="GamePicker" ItemsSource="{Binding Games}" SelectedItem="{Binding EditingGame}"
+      <ComboBox x:Name="GamePicker" ItemsSource="{Binding Game.Games}" SelectedItem="{Binding Game.EditingGame}"
                 AutomationProperties.Name="Game to inspect or edit"
-                PlaceholderText="{Binding GamePickerPlaceholder}">
+                PlaceholderText="{Binding Game.GamePickerPlaceholder}">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="items:GameCatalogItemViewModel">
             <StackPanel>
@@ -33,20 +33,20 @@
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
-      <TextBlock Text="{Binding EditingGame.Status}" Opacity="0.7" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Game.EditingGame.Status}" Opacity="0.7" TextWrapping="Wrap" />
       <Border Padding="16" CornerRadius="8"
               BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
         <StackPanel Spacing="10">
-          <TextBox Text="{Binding GameName}" AutomationProperties.Name="Manual game name"
-                   PlaceholderText="Game name" IsReadOnly="{Binding !CanEditGame}" />
-          <ListBox x:Name="GameExecutableList" ItemsSource="{Binding DraftGameExecutables}"
-                   SelectedItem="{Binding SelectedGameExecutable}"
-                   IsVisible="{Binding !HasDiscoveredGame}"
+          <TextBox Text="{Binding Game.GameName}" AutomationProperties.Name="Manual game name"
+                   PlaceholderText="Game name" IsReadOnly="{Binding !Game.CanEditGame}" />
+          <ListBox x:Name="GameExecutableList" ItemsSource="{Binding Game.DraftGameExecutables}"
+                   SelectedItem="{Binding Game.SelectedGameExecutable}"
+                   IsVisible="{Binding !Game.HasDiscoveredGame}"
                    AutomationProperties.Name="Game executables" MinHeight="70" />
-          <StackPanel IsVisible="{Binding HasDiscoveredGame}" Spacing="8">
+          <StackPanel IsVisible="{Binding Game.HasDiscoveredGame}" Spacing="8">
             <TextBlock Text="Choose the main executable(s) used for Focus matching. Save to keep your selection active, even while discovery is offline."
                        TextWrapping="Wrap" />
-            <ListBox x:Name="DiscoveredGameExecutables" ItemsSource="{Binding GameExecutableOptions}" MinHeight="70" MaxHeight="240"
+            <ListBox x:Name="DiscoveredGameExecutables" ItemsSource="{Binding Game.GameExecutableOptions}" MinHeight="70" MaxHeight="240"
                      AutomationProperties.Name="Executables used for game matching">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="items:GameExecutableOptionViewModel">
@@ -57,20 +57,20 @@
             <Button x:Name="SaveDiscoveredGameButton" Content="Save executable selection" Click="SaveDiscoveredGame_OnClick"
                     HorizontalAlignment="Left" />
           </StackPanel>
-          <TextBlock x:Name="GameMatchingNotice" Text="{Binding EditingGame.MatchingNotice}"
-                     IsVisible="{Binding EditingGame.HasAmbiguousExecutables}"
+          <TextBlock x:Name="GameMatchingNotice" Text="{Binding Game.EditingGame.MatchingNotice}"
+                     IsVisible="{Binding Game.EditingGame.HasAmbiguousExecutables}"
                      TextWrapping="Wrap" />
-          <StackPanel x:Name="GameEditControls" Spacing="10" IsEnabled="{Binding CanEditGame}">
+          <StackPanel x:Name="GameEditControls" Spacing="10" IsEnabled="{Binding Game.CanEditGame}">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock x:Name="GameFilePathSourceLabel" Text="From file path" VerticalAlignment="Center" />
-              <ToggleSwitch x:Name="GameExecutableSourceSwitch" IsChecked="{Binding GameExecutableFromRunningApplications}"
+              <ToggleSwitch x:Name="GameExecutableSourceSwitch" IsChecked="{Binding Game.GameExecutableFromRunningApplications}"
                             AutomationProperties.Name="Game executable source" />
               <TextBlock x:Name="GameRunningApplicationsSourceLabel" Text="From running applications" VerticalAlignment="Center" />
             </StackPanel>
-            <StackPanel x:Name="GameFilePathControls" IsVisible="{Binding GameExecutableFromFilePath}" Orientation="Horizontal" Spacing="8">
+            <StackPanel x:Name="GameFilePathControls" IsVisible="{Binding Game.GameExecutableFromFilePath}" Orientation="Horizontal" Spacing="8">
               <Button Content="Add executable…" Click="BrowseGameExecutable_OnClick" />
             </StackPanel>
-            <Grid x:Name="GameRunningApplicationControls" IsVisible="{Binding GameExecutableFromRunningApplications}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Grid x:Name="GameRunningApplicationControls" IsVisible="{Binding Game.GameExecutableFromRunningApplications}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <ComboBox ItemsSource="{Binding DetectedExecutables}"
                         SelectedItem="{Binding SelectedDetectedExecutable}"
                         AutomationProperties.Name="Detected running game"
@@ -78,7 +78,7 @@
               <Button Grid.Column="1" Content="Add detected" Click="AddDetectedGameExecutable_OnClick" />
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBox Text="{Binding ManualGameExecutable}"
+              <TextBox Text="{Binding Game.ManualGameExecutable}"
                        AutomationProperties.Name="Manual game executable"
                        PlaceholderText="Enter executable name, for example game.exe" />
               <Button Grid.Column="1" Content="Add name" Click="AddManualGameExecutable_OnClick" />
@@ -86,12 +86,12 @@
             <Button Content="Remove executable" Click="RemoveGameExecutable_OnClick" HorizontalAlignment="Left" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="Save" Click="SaveManualGame_OnClick" IsEnabled="{Binding CanEditGame}" />
-            <Button Content="Remove game" Click="RemoveManualGame_OnClick" IsEnabled="{Binding CanRemoveGame}" />
+            <Button Content="Save" Click="SaveManualGame_OnClick" IsEnabled="{Binding Game.CanEditGame}" />
+            <Button Content="Remove game" Click="RemoveManualGame_OnClick" IsEnabled="{Binding Game.CanRemoveGame}" />
           </StackPanel>
         </StackPanel>
       </Border>
-      <TextBlock x:Name="GameEditorStatusText" Text="{Binding GameEditorStatus}" Opacity="0.7" TextWrapping="Wrap">
+      <TextBlock x:Name="GameEditorStatusText" Text="{Binding Game.GameEditorStatus}" Opacity="0.7" TextWrapping="Wrap">
         <TextBlock.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.2" /></Transitions></TextBlock.Transitions>
       </TextBlock>
     </StackPanel>

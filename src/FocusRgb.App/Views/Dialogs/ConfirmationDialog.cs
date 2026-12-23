@@ -66,7 +66,7 @@ namespace FocusRgb.App.Views.Dialogs
             DriverSelectionViewModel? selection = null;
             if (approval.Manifest.Devices is { } devices)
             {
-                var installed = shell.ViewModel.Drivers.FirstOrDefault(driver => driver.Plugin.Id == id)?.Plugin;
+                var installed = shell.ViewModel.Device.Drivers.FirstOrDefault(driver => driver.Plugin.Id == id)?.Plugin;
                 selection = new DriverSelectionViewModel(devices, installed?.SelectedDeviceIds);
                 message.Children.Add(CreateDevicePicker(selection, dialog.Confirm));
             }

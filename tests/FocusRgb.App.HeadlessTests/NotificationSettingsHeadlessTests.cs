@@ -25,9 +25,9 @@ namespace FocusRgb.App.HeadlessTests
                 background.SelectedItem = "Blue";
                 duration.SelectedItem = 2;
                 Assert.True(model.IsApplicationSettingsDirty);
-                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
                 size.SelectedItem = "Large";
-                model.CancelApplicationSettings();
+                model.Preferences.CancelApplicationSettings();
                 Assert.Equal("Small", size.SelectedItem);
                 Assert.Equal("Blue", background.SelectedItem);
                 Assert.Equal(2, duration.SelectedItem);

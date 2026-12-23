@@ -18,12 +18,12 @@
         </StackPanel>
         <Button Grid.Column="1" Content="Refresh" Click="RefreshPlugins_OnClick" />
       </Grid>
-      <TextBlock Text="{Binding PluginsStatus}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Plugin.PluginsStatus}" TextWrapping="Wrap" />
 
       <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
         <StackPanel Spacing="10">
           <TextBlock Text="Installed" FontSize="18" FontWeight="SemiBold" />
-          <ItemsControl ItemsSource="{Binding InstalledPlugins}">
+          <ItemsControl ItemsSource="{Binding Plugin.InstalledPlugins}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="items:InstalledPluginItemViewModel">
                 <Border Padding="12" Margin="0,0,0,8" CornerRadius="8"
@@ -58,11 +58,11 @@
       <Border Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
         <StackPanel Spacing="10">
           <TextBlock Text="Official plugins" FontSize="18" FontWeight="SemiBold" />
-          <StackPanel IsVisible="{Binding HasNoOfficialPlugins}">
+          <StackPanel IsVisible="{Binding Plugin.HasNoOfficialPlugins}">
             <TextBlock Text="No official plugins are available." FontWeight="SemiBold" />
-            <TextBlock Text="{Binding OfficialPluginsEmptyMessage}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Plugin.OfficialPluginsEmptyMessage}" TextWrapping="Wrap" />
           </StackPanel>
-          <ItemsControl ItemsSource="{Binding OfficialPlugins}">
+          <ItemsControl ItemsSource="{Binding Plugin.OfficialPlugins}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="items:OfficialPluginItemViewModel">
                 <Border Padding="12" Margin="0,0,0,8" CornerRadius="8"
