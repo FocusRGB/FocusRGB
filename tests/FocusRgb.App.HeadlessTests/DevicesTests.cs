@@ -1,4 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -17,6 +20,66 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class DevicesTests
     {
+        [AvaloniaFact]
+        public async Task TestDevices_PersistImmediatelyAndRollBack_WhenSettingsAreLocked()
+        {
+            using var temp = new TempDirectory(nameof(DevicesTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var model = MainWindowViewModel.CreatePersistent(startup, store, dispatch: action => Dispatcher.UIThread.Post(action));
+            var window = new MainWindow(model);
+            window.FindControl<TabItem>("DevicesTab")!.IsSelected = true;
+            window.Show();
+            try
+            {
+                var toggle = window.DevicesView.FindControl<ToggleSwitch>("TestDevicesSwitch")!;
+                var entries = window.DevicesView.FindControl<StackPanel>("TestDeviceEntries")!;
+                Assert.True(toggle.IsChecked);
+                Assert.True(entries.IsEffectivelyVisible);
+                Assert.Equal(["Keyboard", "Mouse", "Desk Strip"], entries.Children.Cast<TextBlock>().Select(t => t.Text));
+                await ClickAsync();
+                Assert.False(toggle.IsChecked);
+                Assert.False(entries.IsEffectivelyVisible);
+                Assert.Empty(model.LayoutEditor.UnplacedDevices);
+                model.Preferences.LightingFrameRate = 60;
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
+                var reload = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+                Assert.False(reload.Settings.Application!.TestDevicesEnabled);
+                Assert.Empty(MainWindowViewModel.CreatePersistent(reload, store).LayoutEditor.UnplacedDevices);
+                await using (var locked = File.Open(Path.Combine(temp.Path, LocalStateStore.SettingsFileName),
+                    FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    await ClickAsync();
+                    Assert.Contains(LocalStateStore.SettingsFileName, model.Device.DeviceActionStatus);
+                    Assert.False(toggle.IsChecked);
+                    Assert.False(entries.IsEffectivelyVisible);
+                }
+                await ClickAsync();
+                Assert.True(toggle.IsChecked);
+                Assert.True(entries.IsEffectivelyVisible);
+                Assert.Equal(3, model.LayoutEditor.UnplacedDevices.Length);
+                Assert.True((await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!.Settings.Application!.TestDevicesEnabled);
+
+                async Task ClickAsync()
+                {
+                    window.UpdateLayout();
+                    var point = toggle.TranslatePoint(new Point(12, 12), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    while (model.IsSettingsSavePending) { await Task.Delay(10, timeout.Token); }
+                    window.UpdateLayout();
+                }
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
         private static InstalledPluginInfo Driver => new()
         {
             Id = "driver-test", DisplayName = "Test lights", IsRunning = true, IsEnabled = true,
@@ -170,7 +233,7 @@ namespace FocusRgb.App.HeadlessTests
             Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
             var editor = model.LayoutEditor;
             Assert.Empty(editor.PlacedDevices);
-            Assert.Equal(2, editor.UnplacedDevices.Length);
+            Assert.Equal(5, editor.UnplacedDevices.Length);
             editor.AddOrEnable(editor.UnplacedDevices.Single(item => item.Label == "Desk / main"));
             Assert.Single(editor.PlacedDevices);
             Assert.Equal(Core.Rendering.CanvasGrid.Center(32), editor.Current!.Placement!.Y);

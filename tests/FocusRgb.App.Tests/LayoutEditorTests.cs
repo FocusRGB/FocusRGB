@@ -322,7 +322,7 @@ namespace FocusRgb.App.Tests
             Assert.Equal(106, editor.Frame!.Samples.Length);
             editor.EditSelection(remove: true);
             Assert.Equal("Wall strip", Assert.Single(editor.PlacedDevices).Label);
-            Assert.Equal(2, editor.UnplacedDevices.Length);
+            Assert.Equal(5, editor.UnplacedDevices.Length);
         }
 
         [Fact]
@@ -512,14 +512,15 @@ namespace FocusRgb.App.Tests
             editor.RemoveFromCanvas();
             Assert.True(editor.IsDirty);
             Assert.Equal(2, editor.PlacedDevices.Length);
-            Assert.Same(Assert.Single(editor.UnplacedDevices), editor.SelectedUnplaced);
+            Assert.Equal(4, editor.UnplacedDevices.Length);
+            Assert.Same(Assert.Single(editor.UnplacedDevices, d => d.Label == "Monitor strip"), editor.SelectedUnplaced);
             Assert.Null(editor.SelectedPlaced);
             Assert.Equal(76, editor.Frame!.Samples.Length);
             Assert.Equal("Not on canvas", editor.SelectedUnplaced!.Mode);
             editor.AddToCanvas();
             Assert.Equal(moved, editor.Current!.Placement);
             Assert.Equal(106, editor.Frame!.Samples.Length);
-            Assert.Empty(editor.UnplacedDevices);
+            Assert.Equal(["Keyboard", "Mouse", "Desk Strip"], editor.UnplacedDevices.Select(d => d.Label));
             Assert.Equal("Monitor strip", editor.SelectedPlaced!.Label);
             editor.ResetSelected();
             Assert.Equal("17, 32", editor.Position);
@@ -534,7 +535,8 @@ namespace FocusRgb.App.Tests
             var custom = starter.Strips[0] with { DeviceId = "custom", Placement = new(0, 0, 90, 0.25, 2) };
             var other = starter with { Id = "other", Strips = [custom] };
             var editor = new LayoutEditorViewModel(new(1, [starter, other]), BuiltInSelection.Default, null, _ => { });
-            editor.SelectedUnplaced = Assert.Single(editor.UnplacedDevices);
+            Assert.Equal(4, editor.UnplacedDevices.Length);
+            editor.SelectedUnplaced = Assert.Single(editor.UnplacedDevices, d => d.Label == "custom / main");
             Assert.Equal("custom / main", editor.SelectedUnplaced!.Label);
             editor.AddToCanvas();
             Assert.True(editor.IsDirty);
@@ -693,8 +695,8 @@ namespace FocusRgb.App.Tests
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var editor = MainWindowViewModel.CreatePersistent(startup, store).LayoutEditor;
             Assert.Single(editor.PlacedDevices);
-            Assert.Equal(2, editor.UnplacedDevices.Length);
-            foreach (var device in editor.UnplacedDevices.ToArray())
+            Assert.Equal(5, editor.UnplacedDevices.Length);
+            foreach (var device in editor.UnplacedDevices.Take(2))
             {
                 editor.SelectedUnplaced = editor.UnplacedDevices.Single(item => item.Label == device.Label);
                 editor.AddToCanvas();

@@ -9,7 +9,7 @@ namespace FocusRgb.App.ViewModels.Items
     {
         public event PropertyChangedEventHandler? PropertyChanged;
         internal int Index { get; } = index;
-        public string Label { get; } = label ?? strip.DeviceId switch
+        public string Label { get; } = label ?? TestDevices.Name(strip.DeviceId) ?? strip.DeviceId switch
         {
             "virtual-strip" => "Monitor strip",
             "virtual-wall" => "Wall strip",

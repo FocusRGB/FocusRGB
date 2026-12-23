@@ -54,6 +54,19 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="Test devices" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <ToggleSwitch Grid.Column="1" x:Name="TestDevicesSwitch" AutomationProperties.Name="Test devices"
+                        IsChecked="{Binding Device.TestDevicesEnabled, Mode=OneWay}"
+                        IsEnabled="{Binding !IsSettingsSavePending}" Click="TestDevices_OnClick" />
+        </Grid>
+        <StackPanel x:Name="TestDeviceEntries" Spacing="6" IsVisible="{Binding Device.TestDevicesEnabled}">
+          <TextBlock Text="Keyboard" />
+          <TextBlock Text="Mouse" />
+          <TextBlock Text="Desk Strip" />
+        </StackPanel>
+      </StackPanel>
       <TextBlock Text="{Binding Device.DeviceActionStatus}" TextWrapping="Wrap" />
       <StackPanel Spacing="8" IsVisible="{Binding IsBuiltIn}">
         <TextBlock Text="Native fallback" FontSize="18" FontWeight="SemiBold" />

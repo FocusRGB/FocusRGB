@@ -154,6 +154,7 @@ namespace FocusRgb.App.ViewModels.Pages
                     Theme = ApplicationTheme.ToLowerInvariant(),
                     VerboseLogging = VerboseLogging,
                     DebuggingMode = DebuggingMode,
+                    TestDevicesEnabled = _shell.Settings.Application!.TestDevicesEnabled,
                     ShowProfileChangePopup = ShowProfileChangePopup,
                     Notification = new NotificationSettings
                     {
@@ -202,7 +203,7 @@ namespace FocusRgb.App.ViewModels.Pages
         }
 
         public void ReportSettingsAction(string message) => ApplicationSettingsStatus = message;
-        private SettingsDocument WithApplication(ApplicationSettings application) => new()
+        internal SettingsDocument WithApplication(ApplicationSettings application) => new()
         {
             SchemaVersion = _shell.Settings.SchemaVersion,
             Application = application,
