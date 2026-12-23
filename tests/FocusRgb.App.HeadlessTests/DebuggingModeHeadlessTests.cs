@@ -17,8 +17,8 @@ namespace FocusRgb.App.HeadlessTests
             {
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Header, "Settings"));
-                var mode = window.FindControl<CheckBox>("DebuggingModeCheckBox")!;
-                var logging = window.FindControl<CheckBox>("DiagnosticLoggingCheckBox")!;
+                var mode = window.SettingsView.FindControl<CheckBox>("DebuggingModeCheckBox")!;
+                var logging = window.SettingsView.FindControl<CheckBox>("DiagnosticLoggingCheckBox")!;
                 Assert.False(mode.IsChecked);
                 Assert.False(logging.IsChecked);
                 Assert.False(logging.IsEnabled);

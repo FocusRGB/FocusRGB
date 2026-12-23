@@ -106,10 +106,10 @@ namespace FocusRgb.App.Views
             _ => EditorDrafts.None
         };
 
-        private void ApplySavedApplicationPreferences()
+        internal void ApplySavedApplicationPreferences()
         {
             (Application.Current as App)?.ApplyTheme(ViewModel.ApplicationTheme);
-            AppLog.Configure(_dataDirectory, ViewModel.SavedVerboseLogging, ViewModel.SavedDebuggingMode);
+            AppLog.Configure(DataDirectory, ViewModel.SavedVerboseLogging, ViewModel.SavedDebuggingMode);
             AppLog.Write("Application preferences saved.");
             _pluginsLoaded = false;
         }

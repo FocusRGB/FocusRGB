@@ -35,9 +35,9 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.True(window.VisibleButton("Stop output preview").IsEffectivelyEnabled);
 
                 var name = window.GetVisualDescendants().OfType<TextBox>().Single(box => box.IsEffectivelyVisible);
-                var effect = window.FindControl<ComboBox>("ProfileEffectPicker")!;
-                var layout = window.FindControl<ComboBox>("ProfileLayoutPicker")!;
-                var monitor = window.FindControl<Grid>("MonitorRow")!.GetLogicalDescendants().OfType<ComboBox>().Single();
+                var effect = window.ProfilesView.FindControl<ComboBox>("ProfileEffectPicker")!;
+                var layout = window.ProfilesView.FindControl<ComboBox>("ProfileLayoutPicker")!;
+                var monitor = window.ProfilesView.FindControl<Grid>("MonitorRow")!.GetLogicalDescendants().OfType<ComboBox>().Single();
                 Assert.False(monitor.IsEffectivelyVisible);
                 name.Text = "Cinema";
                 effect.SelectedItem = model.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");

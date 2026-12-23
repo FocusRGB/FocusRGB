@@ -32,7 +32,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var source = window.FindControl<ComboBox>("LightingSourcePicker")!;
+                var source = window.SettingsView.FindControl<ComboBox>("LightingSourcePicker")!;
                 model.SelectedProfile = model.Profiles[1];
                 Assert.Equal("other-output", source.SelectedItem);
                 Assert.False(model.IsApplicationSettingsDirty);
@@ -211,7 +211,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var source = window.FindControl<ComboBox>("LightingSourcePicker")!;
+                var source = window.SettingsView.FindControl<ComboBox>("LightingSourcePicker")!;
                 Assert.Equal("SignalRGB", source.SelectedItem);
                 source.SelectedIndex = 1;
                 Assert.False(model.IsBuiltIn);
@@ -221,11 +221,11 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.True(await model.SaveApplicationSettingsAsync(token));
                 Assert.True(model.IsBuiltIn);
                 Assert.Contains("selected layout", model.ProfileResourceStatus);
-                var effect = window.FindControl<ComboBox>("ProfileEffectPicker")!;
+                var effect = window.ProfilesView.FindControl<ComboBox>("ProfileEffectPicker")!;
                 Assert.Equal(7, effect.ItemCount);
                 Assert.Equal("Solid Warm White", model.ProfileEffect);
-                Assert.Equal(1, window.FindControl<ComboBox>("ProfileLayoutPicker")!.ItemCount);
-                var monitorRow = window.FindControl<Grid>("MonitorRow")!;
+                Assert.Equal(1, window.ProfilesView.FindControl<ComboBox>("ProfileLayoutPicker")!.ItemCount);
+                var monitorRow = window.ProfilesView.FindControl<Grid>("MonitorRow")!;
                 Assert.False(monitorRow.IsVisible);
                 effect.SelectedIndex = 6;
                 Assert.Equal("Screen Ambience", model.ProfileEffect);

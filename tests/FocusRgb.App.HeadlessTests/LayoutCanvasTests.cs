@@ -174,7 +174,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Empty(editor.Devices);
                 Assert.Null(editor.Current);
                 Assert.Equal(64, editor.GridSize);
-                var fit = window.FindControl<Button>("FitCanvasButton")!;
+                var fit = window.LayoutsView.FindControl<Button>("FitCanvasButton")!;
                 ClickFit();
                 Assert.Equal(64, editor.GridSize);
                 Assert.False(editor.IsDirty);
@@ -264,7 +264,7 @@ namespace FocusRgb.App.HeadlessTests
                 {
                     var tabs = window.FindControl<TabControl>("MainTabs")!;
                     tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
-                    var picker = window.FindControl<ComboBox>("LayoutPicker")!;
+                    var picker = window.LayoutsView.FindControl<ComboBox>("LayoutPicker")!;
                     CheckSelection(0, "Default");
                     if (launch == 0)
                     {
@@ -310,9 +310,9 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                window.FindControl<TextBox>("LayoutName")!.Text = "Desk only";
-                var devices = window.FindControl<ListBox>("PlacedDevices")!;
-                var enable = window.FindControl<CheckBox>("EnableStrip")!;
+                window.LayoutsView.FindControl<TextBox>("LayoutName")!.Text = "Desk only";
+                var devices = window.LayoutsView.FindControl<ListBox>("PlacedDevices")!;
+                var enable = window.LayoutsView.FindControl<CheckBox>("EnableStrip")!;
                 for (var i = 0; i < 2; i++)
                 {
                     devices.SelectedIndex = i;
@@ -321,11 +321,11 @@ namespace FocusRgb.App.HeadlessTests
                     Assert.False(enable.IsChecked);
                     Assert.Equal("Disabled", model.LayoutEditor.Devices[i].Mode);
                     Assert.Equal(Colors.Transparent, model.LayoutEditor.Devices[i].Swatch);
-                    Assert.False(window.FindControl<CheckBox>("HideStrip")!.IsEnabled);
+                    Assert.False(window.LayoutsView.FindControl<CheckBox>("HideStrip")!.IsEnabled);
                 }
                 Assert.Equal(16, model.LayoutEditor.Frame!.Samples.Length);
-                Assert.False(window.FindControl<ComboBox>("LayoutPicker")!.IsEnabled);
-                Click(window.FindControl<Button>("CopyLayout")!);
+                Assert.False(window.LayoutsView.FindControl<ComboBox>("LayoutPicker")!.IsEnabled);
+                Click(window.LayoutsView.FindControl<Button>("CopyLayout")!);
                 for (var i = 0; i < 100 && !model.LayoutEditor.CanEdit; i++)
                 {
                     await Task.Delay(20, token);
@@ -364,7 +364,7 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
+                var canvas = window.LayoutsView.FindControl<LayoutCanvas>("LedCanvas")!;
                 var initial = editor.Current!;
                 var start = canvas.TranslatePoint(canvas.LedBounds(initial, 0).Center, window)!.Value;
                 var end = start + new Vector(22, 18);
@@ -460,7 +460,7 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
+                var canvas = window.LayoutsView.FindControl<LayoutCanvas>("LedCanvas")!;
                 var center = canvas.TranslatePoint(new Rect(canvas.Bounds.Size).Center, window)!.Value;
                 editor.ZoomIn();
                 Check(1.05, "105%");
@@ -554,8 +554,8 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
-                var list = window.FindControl<ListBox>("PlacedDevices")!;
+                var canvas = window.LayoutsView.FindControl<LayoutCanvas>("LedCanvas")!;
+                var list = window.LayoutsView.FindControl<ListBox>("PlacedDevices")!;
                 Point Led(int index) => canvas.TranslatePoint(canvas.LedBounds(editor.Draft.Strips[index], 5).Center, window)!.Value;
                 Point Row(int index) => ((ListBoxItem)list.ContainerFromIndex(index)!).TranslatePoint(new Point(18, 12), window)!.Value;
                 void Toggle(Point point)
@@ -598,7 +598,7 @@ namespace FocusRgb.App.HeadlessTests
                 Command(list, Row(0), "Group selected");
                 Assert.Same(original, editor.Draft.Strips);
                 Assert.Equal("Group 1", editor.PlacedDevices[0].GroupHeading);
-                var name = window.FindControl<TextBox>("GroupNameBox")!;
+                var name = window.LayoutsView.FindControl<TextBox>("GroupNameBox")!;
                 Assert.True(name.IsEffectivelyVisible);
                 name.Text = "Desk";
                 window.UpdateLayout();
@@ -674,7 +674,7 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
+                var canvas = window.LayoutsView.FindControl<LayoutCanvas>("LedCanvas")!;
                 var strip = editor.Current!;
                 var initial = canvas.LedBounds(strip, 0);
                 editor.ZoomIn();
@@ -799,8 +799,8 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                var unplaced = window.FindControl<ListBox>("UnplacedDevices")!;
-                var placed = window.FindControl<ListBox>("PlacedDevices")!;
+                var unplaced = window.LayoutsView.FindControl<ListBox>("UnplacedDevices")!;
+                var placed = window.LayoutsView.FindControl<ListBox>("PlacedDevices")!;
                 var emptyMessage = AssertEmptyBox(unplaced, "No unplaced devices");
                 editor.SelectArea(editor.PlacedDevices.Select(d => d.Index));
                 editor.EditSelection(remove: true);
@@ -840,10 +840,10 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
-                var placed = window.FindControl<ListBox>("PlacedDevices")!;
-                var unplaced = window.FindControl<ListBox>("UnplacedDevices")!;
-                var fit = window.FindControl<Button>("FitCanvasButton")!;
+                var canvas = window.LayoutsView.FindControl<LayoutCanvas>("LedCanvas")!;
+                var placed = window.LayoutsView.FindControl<ListBox>("PlacedDevices")!;
+                var unplaced = window.LayoutsView.FindControl<ListBox>("UnplacedDevices")!;
+                var fit = window.LayoutsView.FindControl<Button>("FitCanvasButton")!;
                 Assert.Equal("Fit canvas to placed devices", ToolTip.GetTip(fit));
                 editor.GrowCanvas();
                 window.UpdateLayout();
@@ -889,7 +889,7 @@ namespace FocusRgb.App.HeadlessTests
                 Invoke(placed, 4);
                 Assert.Null(placed.SelectedItem);
                 Assert.Same(editor.SelectedUnplaced, unplaced.SelectedItem);
-                Assert.False(window.FindControl<CheckBox>("EnableStrip")!.IsEffectivelyEnabled);
+                Assert.False(window.LayoutsView.FindControl<CheckBox>("EnableStrip")!.IsEffectivelyEnabled);
                 Assert.Equal(46, editor.Frame!.Samples.Length);
                 placed.SelectedIndex = 0;
                 Assert.Null(unplaced.SelectedItem);
@@ -976,9 +976,9 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
-                var hide = window.FindControl<CheckBox>("HideStrip")!;
-                var enable = window.FindControl<CheckBox>("EnableStrip")!;
+                var canvas = window.LayoutsView.FindControl<LayoutCanvas>("LedCanvas")!;
+                var hide = window.LayoutsView.FindControl<CheckBox>("HideStrip")!;
+                var enable = window.LayoutsView.FindControl<CheckBox>("EnableStrip")!;
                 var drawing = new DrawingGroup();
                 using (var context = drawing.Open())
                 {
@@ -1067,8 +1067,8 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                var canvas = window.FindControl<LayoutCanvas>("LedCanvas")!;
-                var grid = window.FindControl<CheckBox>("LayoutGrid")!;
+                var canvas = window.LayoutsView.FindControl<LayoutCanvas>("LedCanvas")!;
+                var grid = window.LayoutsView.FindControl<CheckBox>("LayoutGrid")!;
                 var point = grid.TranslatePoint(new Rect(grid.Bounds.Size).Center, window)!.Value;
                 window.MouseDown(point, MouseButton.Left);
                 window.MouseUp(point, MouseButton.Left);
@@ -1092,7 +1092,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.True(canvas.Cell > rect.Width);
                 Assert.False(editor.IsDirty);
                 Assert.Same(monitor, editor.Current);
-                var devices = window.FindControl<ListBox>("PlacedDevices")!;
+                var devices = window.LayoutsView.FindControl<ListBox>("PlacedDevices")!;
                 devices.SelectedIndex = 1;
                 editor.Transform(dx: monitor.Placement!.X - editor.Current!.Placement!.X,
                     dy: monitor.Placement.Y - editor.Current.Placement.Y);
@@ -1100,7 +1100,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Equal(106, editor.Frame!.Samples.Length);
                 devices.SelectedIndex = 0;
                 Assert.Same(monitor, editor.Current);
-                var effect = window.FindControl<ComboBox>("PreviewEffect")!;
+                var effect = window.LayoutsView.FindControl<ComboBox>("PreviewEffect")!;
                 effect.SelectedIndex = 4;
                 Assert.Equal("rainbow", editor.Effect.Id);
                 editor.Transform(dx: 0.006, angle: 13);

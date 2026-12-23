@@ -17,7 +17,7 @@ namespace FocusRgb.App.Views.Dialogs
 
         private async void Custom_OnClick(object? sender, RoutedEventArgs e)
         {
-            if (Owner is MainWindow main) { await main.ChooseCustomZipAsync(this); }
+            if (Owner is MainWindow main) { await main.DevicesView.ChooseCustomZipAsync(this); }
         }
 
         private async void Install_OnClick(object? sender, RoutedEventArgs e)
@@ -25,7 +25,7 @@ namespace FocusRgb.App.Views.Dialogs
             if (Owner is MainWindow main && sender is Button { CommandParameter: OfficialPluginItemViewModel item }
                 && item.Listing.IsDriver)
             {
-                await main.InstallOfficialAsync(this, item);
+                await main.DevicesView.InstallOfficialAsync(this, item);
             }
         }
     }

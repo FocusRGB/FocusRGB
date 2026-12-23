@@ -15,9 +15,9 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var size = window.FindControl<ComboBox>("NotificationSizePicker")!;
-                var background = window.FindControl<ComboBox>("NotificationBackgroundPicker")!;
-                var duration = window.FindControl<ComboBox>("NotificationDurationPicker")!;
+                var size = window.SettingsView.FindControl<ComboBox>("NotificationSizePicker")!;
+                var background = window.SettingsView.FindControl<ComboBox>("NotificationBackgroundPicker")!;
+                var duration = window.SettingsView.FindControl<ComboBox>("NotificationDurationPicker")!;
                 Assert.Equal("Medium", size.SelectedItem);
                 Assert.Equal("Dark", background.SelectedItem);
                 Assert.Equal(3, duration.SelectedItem);

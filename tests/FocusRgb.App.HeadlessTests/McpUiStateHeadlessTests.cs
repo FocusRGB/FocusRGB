@@ -24,7 +24,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.True(theme.IsEffectivelyEnabled);
                 Assert.Equal(model.ApplicationTheme, theme.SelectedItem);
                 Assert.True(window.VisibleButton("Cancel").IsEffectivelyEnabled);
-                var mcp = window.FindControl<CheckBox>("McpEnabledCheckBox")!;
+                var mcp = window.SettingsView.FindControl<CheckBox>("McpEnabledCheckBox")!;
                 Assert.False(mcp.IsEffectivelyVisible);
                 Assert.False(mcp.IsEffectivelyEnabled);
             }

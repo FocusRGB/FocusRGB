@@ -1,0 +1,154 @@
+<local:WindowPage xmlns:local="using:FocusRgb.App.Views.Pages"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:FocusRgb.App.Views.Controls"
+        xmlns:rendering="using:FocusRgb.Core.Rendering"
+        xmlns:items="using:FocusRgb.App.ViewModels.Items"
+        xmlns:pages="using:FocusRgb.App.ViewModels.Pages"
+        xmlns:vm="using:FocusRgb.App.ViewModels"
+        x:Class="FocusRgb.App.Views.Pages.FocusPage"
+        x:DataType="vm:MainWindowViewModel">
+  <Grid Margin="24,16" RowDefinitions="Auto,*" RowSpacing="16">
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="Focus" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <Border Grid.Column="1" Padding="14,8" CornerRadius="8"
+              BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <TextBlock Text="Mode" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <RadioButton Content="Manual" GroupName="SelectionMode"
+                       IsChecked="{Binding IsManual, Mode=OneWay}" IsCheckedChanged="ManualMode_OnClick" />
+          <RadioButton Content="Automatic" GroupName="SelectionMode"
+                       IsChecked="{Binding IsAutomatic, Mode=OneWay}" IsCheckedChanged="AutomaticMode_OnClick" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding IsManual}">
+      <StackPanel Spacing="20" MaxWidth="680" HorizontalAlignment="Left">
+        <Border Padding="20" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
+          <StackPanel Spacing="14">
+            <TextBlock Text="Profile" FontSize="18" FontWeight="SemiBold" />
+            <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=OneWay}"
+                      IsEnabled="{Binding !IsRuntimeCommandPending}"
+                      AutomationProperties.Name="Selected lighting profile"
+                      SelectionChanged="SelectedProfile_OnSelectionChanged"
+                      PlaceholderText="No profiles available">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="items:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+        </Border>
+        <Border Padding="20" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="150,*" RowSpacing="12">
+            <TextBlock Text="Desired profile" Opacity="0.65" /><TextBlock Grid.Column="1" Text="{Binding DesiredProfileName}" FontWeight="SemiBold" />
+            <TextBlock Grid.Row="1" Text="Applied profile" Opacity="0.65" /><TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AppliedProfileName}" FontWeight="SemiBold" />
+            <TextBlock Grid.Row="2" Text="Reason" Opacity="0.65" /><TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectionReason}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="3" Text="Runtime" Opacity="0.65" /><TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding RuntimeStatusMessage}" TextWrapping="Wrap" />
+          </Grid>
+        </Border>
+        <TextBlock Text="{Binding StartupStatusMessage}" IsVisible="{Binding HasStartupStatus}"
+                   Opacity="0.7" TextWrapping="Wrap" />
+        <Border IsVisible="{Binding HasRecoveryNotification}" Padding="16" CornerRadius="8"
+                BorderBrush="#F59E0B" BorderThickness="1">
+          <StackPanel Spacing="10">
+            <TextBlock Text="{Binding RecoveryNotificationMessage}" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Accept" Click="AcceptRecoveryOnClick" IsEnabled="{Binding !IsRuntimeCommandPending}" />
+              <Button Content="Decline" Click="DeclineRecoveryOnClick" IsEnabled="{Binding !IsRuntimeCommandPending}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Grid Grid.Row="1" IsVisible="{Binding IsAutomatic}" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock Text="Focus Library" FontSize="22" FontWeight="SemiBold" />
+          <TextBlock Text="Top row has highest priority. Drag rows or use the arrow buttons." Opacity="0.7" />
+        </StackPanel>
+        <CheckBox Grid.Column="1" Content="Live preview" IsChecked="{Binding MappingEditor.LivePreview}" VerticalAlignment="Center" />
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="390,*" ColumnSpacing="16">
+        <Grid RowDefinitions="*,Auto" RowSpacing="8">
+          <StackPanel IsVisible="{Binding MappingEditor.IsEmpty}" Spacing="10">
+            <TextBlock Text="Your Focus Library is empty." />
+            <Button x:Name="CreateEmptyFocusButton" Content="Create a new Focus" Click="CreateFocus_OnClick" />
+          </StackPanel>
+          <ListBox x:Name="FocusList" IsEnabled="{Binding !IsSettingsSavePending}" IsVisible="{Binding !MappingEditor.IsEmpty}" ItemsSource="{Binding MappingEditor.Mappings}" SelectedItem="{Binding MappingEditor.SelectedMapping}">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="items:MappingEditorItemViewModel">
+                  <Grid x:Name="FocusRow" Background="Transparent" Margin="4" MinHeight="30" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8"
+                        AutomationProperties.Name="{Binding AccessibleName}"
+                        PointerPressed="MappingDrag_OnPointerPressed" PointerCaptureLost="MappingDrag_OnPointerCaptureLost"
+                        ToolTip.Tip="Hold or drag this row to reorder">
+                    <Border x:Name="FocusLiftSurface" Grid.ColumnSpan="4" ZIndex="-1" IsVisible="False" IsHitTestVisible="False"
+                            Background="{DynamicResource ThemeControlMidBrush}" CornerRadius="6" BoxShadow="0 4 12 0 #60000000" />
+                    <StackPanel Spacing="2">
+                      <Button Content="▲" Padding="7,2" CommandParameter="{Binding}" Click="MoveMappingUp_OnClick" IsEnabled="{Binding CanMoveUp}" ToolTip.Tip="Move up" AutomationProperties.Name="{Binding MoveUpAccessibleName}" />
+                      <Button Content="▼" Padding="7,2" CommandParameter="{Binding}" Click="MoveMappingDown_OnClick" IsEnabled="{Binding CanMoveDown}" ToolTip.Tip="Move down" AutomationProperties.Name="{Binding MoveDownAccessibleName}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Position}" VerticalAlignment="Center" Opacity="0.55" />
+                    <StackPanel Grid.Column="2" Spacing="2">
+                      <TextBlock Text="{Binding SelectedTarget.DisplayName}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding SelectedProfile.DisplayName}" FontSize="12" Opacity="0.65" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Classes="row-actions" Orientation="Horizontal" Spacing="3">
+                      <Button Content="Edit" Padding="7,3" CommandParameter="{Binding}" Click="EditMapping_OnClick"
+                              AutomationProperties.Name="{Binding EditAccessibleName}" />
+                      <Button Content="Remove" Padding="7,3" CommandParameter="{Binding}" Click="RemoveMapping_OnClick"
+                              AutomationProperties.Name="{Binding RemoveAccessibleName}" />
+                    </StackPanel>
+                  </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Button Grid.Row="1" Content="Create a new Focus" IsVisible="{Binding !MappingEditor.IsEmpty}" Click="CreateFocus_OnClick" HorizontalAlignment="Left" />
+        </Grid>
+        <Border Grid.Column="1" Padding="18" CornerRadius="10" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
+          <StackPanel Spacing="12">
+          <ContentControl Content="{Binding MappingEditor.EditingMapping}">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="items:MappingEditorItemViewModel">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="Focus Details" FontSize="18" FontWeight="SemiBold" />
+                  <TextBlock Text="Application or game" FontWeight="SemiBold" />
+                  <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}"
+                            AutomationProperties.Name="Focus application or game">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="items:MappingTargetViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="Profile" FontWeight="SemiBold" />
+                  <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
+                            AutomationProperties.Name="Focus profile">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="Eligibility" FontWeight="SemiBold" />
+                  <ComboBox ItemsSource="{Binding EligibilityOptions}" SelectedItem="{Binding Eligibility}"
+                            AutomationProperties.Name="Focus eligibility" />
+                </StackPanel>
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding MappingEditor.HasEditor}" IsEnabled="{Binding !IsSettingsSavePending}">
+            <Button Content="Cancel" Click="CancelMappings_OnClick" />
+            <Button x:Name="SaveFocusButton" Content="Save" Click="ApplyMappings_OnClick" />
+            <Button x:Name="SaveFocusAsButton" Content="Save As" Click="SaveMappingAs_OnClick" />
+          </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <StackPanel>
+          <TextBlock x:Name="FocusSaveStatus" Text="{Binding MappingEditor.PreviewStatus}">
+            <TextBlock.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.25" /></Transitions></TextBlock.Transitions>
+          </TextBlock>
+          <TextBlock x:Name="FocusDraftStatusText" Text="Unsaved draft" IsVisible="{Binding MappingEditor.IsDirty}" Foreground="#FBBF24" FontWeight="SemiBold" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Grid>
+</local:WindowPage>

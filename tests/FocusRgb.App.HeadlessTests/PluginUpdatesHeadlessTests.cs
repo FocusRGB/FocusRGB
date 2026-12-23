@@ -114,7 +114,7 @@ namespace FocusRgb.App.HeadlessTests
             }
             try
             {
-                window.FindControl<Button>("AddDeviceButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.DevicesView.FindControl<Button>("AddDeviceButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var modal = Assert.IsType<AddDeviceWindow>(Assert.Single(window.OwnedWindows));
                 Assert.Equal(2, model.AvailableDrivers.Count);
                 modal.FindControl<ComboBox>("TypePicker")!.SelectedItem = "Strip";
@@ -174,7 +174,7 @@ namespace FocusRgb.App.HeadlessTests
                     Id = "desk", Version = "1.0.0", Roles = ["driver"],
                     Devices = [new() { Id = "strip", DisplayName = "Strip" }]
                 }, "hash", "manifest");
-                var choice = window.ConfirmInstallAsync(approval, "Local ZIP", "Resources: none declared",
+                var choice = ConfirmationDialog.ConfirmInstallAsync(window, approval, "Local ZIP", "Resources: none declared",
                     approval.Sha256, custom: true, collision: false);
                 var dialog = Assert.Single(window.OwnedWindows);
                 var confirm = dialog.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Install"));

@@ -112,7 +112,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var picker = window.FindControl<ComboBox>("LightingFrameRatePicker")!;
+                var picker = window.SettingsView.FindControl<ComboBox>("LightingFrameRatePicker")!;
                 Assert.Equal(30, picker.SelectedItem);
                 Assert.Equal([15, 30, 60], model.LightingFrameRates);
                 picker.SelectedIndex = 2;
@@ -185,7 +185,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var button = window.FindControl<Button>("ApplyNativeSetupButton")!;
+                var button = window.DevicesView.FindControl<Button>("ApplyNativeSetupButton")!;
                 Assert.True(button.IsEffectivelyVisible);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 while (model.IsSettingsSavePending) { await Task.Delay(10, timeout.Token); }

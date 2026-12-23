@@ -9,9 +9,9 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
 
-namespace FocusRgb.App.Views
+namespace FocusRgb.App.Views.Pages
 {
-    public sealed partial class MainWindow
+    public sealed partial class FocusPage
     {
         private IPointer? _mappingPointer;
         private Grid? _mappingPressedRow;
