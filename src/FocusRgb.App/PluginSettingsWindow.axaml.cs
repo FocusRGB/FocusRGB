@@ -272,8 +272,17 @@ namespace FocusRgb.App
                     catch (Exception) { Note("Device image unavailable or exceeds the image limits."); }
                 }
                 var readout = Note("");
-                var surface = new LedSurface(_image, node.Inset, readout) { Height = 220 };
-                Children.Insert(Children.IndexOf(readout), surface);
+                var surface = new LedSurface(_image, node.Inset, readout);
+                var frame = new Border
+                {
+                    BorderBrush = new SolidColorBrush(Colors.Gray, 0.4),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(8),
+                    Child = surface
+                };
+                frame.Bind(IsVisibleProperty, surface.GetObservable(IsVisibleProperty));
+                Children.Insert(Children.IndexOf(readout), frame);
                 if (node.LedsFile is { } file)
                 {
                     try
@@ -294,7 +303,7 @@ namespace FocusRgb.App
                         ItemsSource = devices.Select(device => SafeDisplayText(device.DisplayName)).ToArray(),
                         SelectedIndex = 0
                     };
-                    Children.Insert(Children.IndexOf(surface), selector);
+                    Children.Insert(Children.IndexOf(frame), selector);
                     selector.SelectionChanged += (_, _) =>
                     {
                         if (selector.SelectedIndex >= 0) { surface.ShowZones(devices[selector.SelectedIndex].Zones); }
@@ -312,13 +321,16 @@ namespace FocusRgb.App
         {
             private readonly List<(DriverLed Led, string Zone, int Index)> _points = [];
             private static readonly Pen Outline = new(Brushes.Black, 1.5);
-            private string? _pinned;
+            private const double MarginSize = 8;
+            private Rect _extent;
+            private int _hovered = -1;
+            private int _pinned = -1;
             internal TextBlock Readout { get; } = readout;
 
             internal void ShowZones(DriverZone[] zones)
             {
                 _points.Clear();
-                _pinned = null;
+                _hovered = _pinned = -1;
                 var index = 0;
                 foreach (var zone in zones)
                 {
@@ -329,15 +341,33 @@ namespace FocusRgb.App
                     }
                     if (zone.Leds is null) { index += zone.LedCount; }
                 }
+                if (image is null && _points.Count > 0)
+                {
+                    _extent = new Rect(
+                        new Point(_points.Min(p => p.Led.X), _points.Min(p => p.Led.Y)),
+                        new Point(_points.Max(p => p.Led.X), _points.Max(p => p.Led.Y)));
+                }
                 IsVisible = image is not null || _points.Count > 0;
                 Readout.Text = _points.Count == 0 ? "No 2D LEDs available. Check that the driver is running." : "";
+                InvalidateMeasure();
                 InvalidateVisual();
+            }
+
+            protected override Size MeasureOverride(Size availableSize)
+            {
+                if (image is not null) { return new Size(0, 220); }
+                var width = Math.Max(0, availableSize.Width - 2 * MarginSize);
+                if (_extent.Height == 0) { return new Size(0, 96); }
+                if (_extent.Width == 0) { return new Size(0, 220); }
+                var height = width * _extent.Height / _extent.Width;
+                if (inset is not null) { height *= inset.Width / inset.Height; }
+                return new Size(0, Math.Clamp(height + 2 * MarginSize, 96, 220));
             }
 
             private Rect Fit()
             {
                 var area = new Rect(Bounds.Size);
-                if (image is null) { return area; }
+                if (image is null) { return area.Deflate(new Thickness(MarginSize)); }
                 var scale = Math.Min(area.Width / image.Size.Width, area.Height / image.Size.Height);
                 return area.CenterRect(new Rect(image.Size * scale));
             }
@@ -345,8 +375,16 @@ namespace FocusRgb.App
             private Rect Map()
             {
                 var area = Fit();
-                return inset is null ? area : new Rect(area.X + inset.X * area.Width, area.Y + inset.Y * area.Height,
-                    inset.Width * area.Width, inset.Height * area.Height);
+                if (inset is not null)
+                {
+                    area = new Rect(area.X + inset.X * area.Width, area.Y + inset.Y * area.Height,
+                        inset.Width * area.Width, inset.Height * area.Height);
+                }
+                if (image is not null) { return area; }
+                var scale = Math.Min(_extent.Width > 0 ? area.Width / _extent.Width : double.PositiveInfinity,
+                    _extent.Height > 0 ? area.Height / _extent.Height : double.PositiveInfinity);
+                if (!double.IsFinite(scale)) { scale = 0; }
+                return new Rect(area.Center.X - scale * _extent.Center.X, area.Center.Y - scale * _extent.Center.Y, scale, scale);
             }
 
             private static Point Position(Rect area, DriverLed led) =>
@@ -357,13 +395,15 @@ namespace FocusRgb.App
                 context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
                 if (image is not null) { context.DrawImage(image, Fit()); }
                 var area = Map();
-                foreach (var point in _points)
+                for (var i = 0; i < _points.Count; i++)
                 {
-                    context.DrawEllipse(Brushes.DeepSkyBlue, Outline, Position(area, point.Led), 4, 4);
+                    var fill = i == _hovered ? Brushes.White : i == _pinned ? Brushes.Gold : Brushes.DeepSkyBlue;
+                    var radius = i == _hovered || i == _pinned ? 6 : 4;
+                    context.DrawEllipse(fill, Outline, Position(area, _points[i].Led), radius, radius);
                 }
             }
 
-            private string? Inspect(Point cursor)
+            private int Inspect(Point cursor)
             {
                 var area = Map();
                 double nearest = 9;
@@ -375,27 +415,37 @@ namespace FocusRgb.App
                     nearest = distance;
                     hit = i;
                 }
-                if (hit < 0) { return null; }
+                return hit;
+            }
+
+            private void UpdateInspection(int hovered, bool pin = false)
+            {
+                if (_hovered == hovered && (!pin || _pinned == hovered)) { return; }
+                _hovered = hovered;
+                if (pin) { _pinned = hovered; }
+                InvalidateVisual();
+                var hit = _hovered >= 0 ? _hovered : _pinned;
+                if (hit < 0) { Readout.Text = ""; return; }
                 var (led, zone, index) = _points[hit];
-                return SafeDisplayText($"{led.Label}  ID {led.Id}  Zone {zone}  Index {index}");
+                Readout.Text = SafeDisplayText($"{led.Label}  ID {led.Id}  Zone {zone}  Index {index}");
             }
 
             protected override void OnPointerMoved(Avalonia.Input.PointerEventArgs e)
             {
                 base.OnPointerMoved(e);
-                if (_points.Count > 0) { Readout.Text = _pinned ?? Inspect(e.GetPosition(this)) ?? ""; }
+                UpdateInspection(Inspect(e.GetPosition(this)));
             }
 
             protected override void OnPointerExited(Avalonia.Input.PointerEventArgs e)
             {
                 base.OnPointerExited(e);
-                if (_points.Count > 0) { Readout.Text = _pinned ?? ""; }
+                UpdateInspection(-1);
             }
 
             protected override void OnPointerPressed(Avalonia.Input.PointerPressedEventArgs e)
             {
                 base.OnPointerPressed(e);
-                if (_points.Count > 0) { Readout.Text = (_pinned = Inspect(e.GetPosition(this))) ?? ""; }
+                UpdateInspection(Inspect(e.GetPosition(this)), pin: true);
             }
         }
 
