@@ -1,3 +1,5 @@
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.Views;
 using FocusRgb.App.Hosting;
 using FocusRgb.App.Views.Dialogs;
@@ -11,7 +13,6 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using FocusRgb.App.Diagnostics;
 using FocusRgb.App.Mcp;
-using FocusRgb.App.Plugins;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Coordination;

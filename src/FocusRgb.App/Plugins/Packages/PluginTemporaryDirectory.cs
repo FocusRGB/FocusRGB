@@ -1,4 +1,4 @@
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Packages
 {
     internal static class PluginTemporaryDirectory
     {

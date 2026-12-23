@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Packages
 {
     /// <summary>Downloads bounded plugin release assets without trusting repository-provided file names.</summary>
     public sealed class PluginPackageDownloader

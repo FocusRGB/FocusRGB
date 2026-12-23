@@ -4,7 +4,7 @@ using System.Text.Json;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Packages
 {
     /// <summary>Resolves one explicitly enabled package without allowing paths outside its directory.</summary>
     public static class PluginPackage

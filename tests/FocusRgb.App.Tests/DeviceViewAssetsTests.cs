@@ -1,4 +1,4 @@
-using FocusRgb.App.Plugins;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.TestSupport;
 using SkiaSharp;
 

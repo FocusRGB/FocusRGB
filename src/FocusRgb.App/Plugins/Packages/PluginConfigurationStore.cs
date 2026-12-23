@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Packages
 {
     /// <summary>Loads a small package-declared field schema and persists plugin-owned values outside app settings.</summary>
     public sealed class PluginConfigurationStore : IDisposable

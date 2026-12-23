@@ -1,4 +1,4 @@
-using FocusRgb.App.Plugins;
+using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;

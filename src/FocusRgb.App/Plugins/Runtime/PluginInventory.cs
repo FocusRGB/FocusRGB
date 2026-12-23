@@ -1,7 +1,8 @@
+using FocusRgb.App.Plugins.Packages;
 using System.Text.Json;
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Runtime
 {
     /// <summary>Lists local packages and records which ones were installed through verified official discovery.</summary>
     public sealed class PluginInventory : IDisposable

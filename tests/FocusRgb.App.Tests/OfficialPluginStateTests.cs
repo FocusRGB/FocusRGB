@@ -1,4 +1,5 @@
-using FocusRgb.App.Plugins;
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.ViewModels;
 
 namespace FocusRgb.App.Tests

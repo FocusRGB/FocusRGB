@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Runtime
 {
     internal sealed partial class DriverRouter
     {

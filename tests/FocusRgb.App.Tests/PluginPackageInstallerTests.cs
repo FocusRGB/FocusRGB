@@ -1,6 +1,7 @@
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.Plugins.Packages;
 using System.IO.Compression;
 using System.Text.Json;
-using FocusRgb.App.Plugins;
 using FocusRgb.Core.Protocol;
 using FocusRgb.TestSupport;
 

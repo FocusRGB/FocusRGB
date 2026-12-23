@@ -1,3 +1,5 @@
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.Views.Dialogs.PluginSettings;
 using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.Views;
@@ -12,7 +14,6 @@ using SkiaSharp;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.Interactivity;
-using FocusRgb.App.Plugins;
 using FocusRgb.App.ViewModels;
 
 namespace FocusRgb.App.HeadlessTests

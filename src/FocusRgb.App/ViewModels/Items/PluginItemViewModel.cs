@@ -1,4 +1,5 @@
-using FocusRgb.App.Plugins;
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.Core.Protocol;
 
 namespace FocusRgb.App.ViewModels.Items

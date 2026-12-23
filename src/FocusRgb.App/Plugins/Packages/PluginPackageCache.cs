@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Packages
 {
     /// <summary>Retains verified release assets for offline-capable installs and updates.</summary>
     public sealed class PluginPackageCache(string directory)

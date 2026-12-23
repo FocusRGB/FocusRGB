@@ -1,3 +1,5 @@
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.Plugins.Packages;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -5,7 +7,6 @@ using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using FocusRgb.App.Hosting;
-using FocusRgb.App.Plugins;
 using FocusRgb.App.ViewModels;
 using FocusRgb.App.Views;
 using FocusRgb.App.Views.Dialogs;

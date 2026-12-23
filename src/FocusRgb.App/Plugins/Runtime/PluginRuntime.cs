@@ -1,6 +1,7 @@
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Runtime
 {
     /// <summary>Starts only settings-enabled local packages and isolates individual startup failures.</summary>
     public sealed class PluginRuntime : IAsyncDisposable
@@ -197,6 +198,9 @@ namespace FocusRgb.App.Plugins
         public string? ErrorCode { get; private init; }
         public string? ErrorMessage { get; private init; }
         public bool IsRunning => Client?.Health is "starting" or "healthy";
+
+        internal bool Supports(string id) => Handshake?.Capabilities.Any(item =>
+                item.Id == id && item.Support is "supported" or "unverified") == true;
 
         public static PluginRuntimeEntry Ok(
             string pluginId,

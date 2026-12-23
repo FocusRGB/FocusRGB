@@ -1,10 +1,10 @@
+using FocusRgb.App.Plugins.Runtime;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using FocusRgb.App.Mcp;
-using FocusRgb.App.Plugins;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Persistence;
 using FocusRgb.LocalMcp;

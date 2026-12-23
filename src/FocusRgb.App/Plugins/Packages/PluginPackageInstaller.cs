@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Packages
 {
     /// <summary>Validates, stages, swaps, and removes local plugin packages without touching user settings.</summary>
     public sealed class PluginPackageInstaller

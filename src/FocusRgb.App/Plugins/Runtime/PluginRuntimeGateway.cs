@@ -3,7 +3,7 @@ using FocusRgb.App.Diagnostics;
 using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Coordination;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Runtime
 {
     /// <summary>Adapts supervised plugin processes to the portable output coordinator.</summary>
     public sealed class PluginRuntimeGateway : IPluginOutputGateway, INativeOutput
@@ -72,9 +72,7 @@ namespace FocusRgb.App.Plugins
             var client = Client(pluginId);
             if (client is null) return Missing<PluginCatalogResult>(pluginId);
             var result = await client.ListCatalogAsync(kind, cancellationToken).ConfigureAwait(false);
-            return result.IsSuccess
-                ? new PluginGatewayResult<PluginCatalogResult>(result.Value!)
-                : new PluginGatewayResult<PluginCatalogResult>(result.ErrorCode!, result.ErrorMessage!);
+            return ToGatewayResult(result);
         }
 
         public Task<PluginGatewayResult<PluginCatalogResult>> ListGameCatalogAsync(
@@ -101,9 +99,7 @@ namespace FocusRgb.App.Plugins
             var client = Client(pluginId);
             if (client is null) return Missing<BindingApplyResult>(pluginId);
             var result = await client.ApplyBindingAsync(parameters, cancellationToken).ConfigureAwait(false);
-            return result.IsSuccess
-                ? new PluginGatewayResult<BindingApplyResult>(result.Value!)
-                : new PluginGatewayResult<BindingApplyResult>(result.ErrorCode!, result.ErrorMessage!);
+            return ToGatewayResult(result);
         }
 
         public async Task<PluginGatewayResult<BindingReleaseResult>> ReleaseBindingAsync(
@@ -114,9 +110,7 @@ namespace FocusRgb.App.Plugins
             var client = Client(pluginId);
             if (client is null) return Missing<BindingReleaseResult>(pluginId);
             var result = await client.ReleaseBindingAsync(parameters, cancellationToken).ConfigureAwait(false);
-            return result.IsSuccess
-                ? new PluginGatewayResult<BindingReleaseResult>(result.Value!)
-                : new PluginGatewayResult<BindingReleaseResult>(result.ErrorCode!, result.ErrorMessage!);
+            return ToGatewayResult(result);
         }
 
         public async Task<PluginDeactivateResult?> DeactivateAsync(
@@ -125,8 +119,7 @@ namespace FocusRgb.App.Plugins
         {
             if (!_entries.TryGetValue(pluginId, out var entry) || !entry.IsRunning
                 || entry.Handshake is not { ContractVersion: "1.4" or "1.5" or "1.6" or "1.7" or "1.8" } handshake
-                || !handshake.Capabilities.Any(capability => capability is
-                    { Id: "plugin.deactivate", Support: "supported" or "unverified" }))
+                || !entry.Supports("plugin.deactivate"))
             {
                 return null;
             }
@@ -142,6 +135,9 @@ namespace FocusRgb.App.Plugins
 
         private PluginProcessClient? Client(string pluginId) =>
             _entries.TryGetValue(pluginId, out var entry) && entry.IsRunning ? entry.Client : null;
+
+        private static PluginGatewayResult<T> ToGatewayResult<T>(PluginCallResult<T> result) =>
+            result.IsSuccess ? new(result.Value!) : new(result.ErrorCode!, result.ErrorMessage!);
 
         private static PluginGatewayResult<T> Missing<T>(string pluginId) =>
             new("plugin-absent", $"Plugin '{pluginId}' is not running.");

@@ -1,10 +1,11 @@
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using FocusRgb.App.Diagnostics;
-using FocusRgb.App.Plugins;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;

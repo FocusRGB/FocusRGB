@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Runtime
 {
     // One session object per process generation. A retired session cannot claim devices again.
     internal sealed partial class DriverRouter
@@ -44,13 +44,11 @@ namespace FocusRgb.App.Plugins
 
         public void Attach(PluginRuntimeEntry entry)
         {
-            bool Supports(string id) => entry.Handshake?.Capabilities.Any(item =>
-                item.Id == id && item.Support is "supported" or "unverified") == true;
             lock (_gate)
             {
-                AttachPreview(entry, Supports("preview.devices"));
+                AttachPreview(entry, entry.Supports("preview.devices"));
             }
-            if (entry.Client is not { } client || !Supports("driver.devices"))
+            if (entry.Client is not { } client || !entry.Supports("driver.devices"))
             {
                 lock (_gate)
                 {
@@ -59,7 +57,7 @@ namespace FocusRgb.App.Plugins
                 }
                 return;
             }
-            var session = new Session(entry.PluginId, client, Supports("driver.frames"), entry.Handshake!.ContractVersion is "1.6" or "1.7" or "1.8");
+            var session = new Session(entry.PluginId, client, entry.Supports("driver.frames"), entry.Handshake!.ContractVersion is "1.6" or "1.7" or "1.8");
             lock (_gate)
             {
                 if (_sessions.TryGetValue(entry.PluginId, out var previous))
@@ -81,7 +79,7 @@ namespace FocusRgb.App.Plugins
                     }
                 };
                 client.DriverStopping += () => StopAsync(session);
-                if (Supports("driver.status"))
+                if (entry.Supports("driver.status"))
                 {
                     client.DriverStatusChanged += (_, _) => Refresh(session);
                 }

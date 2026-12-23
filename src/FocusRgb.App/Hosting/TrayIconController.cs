@@ -11,7 +11,6 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using FocusRgb.App.Diagnostics;
 using FocusRgb.App.Mcp;
-using FocusRgb.App.Plugins;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Coordination;

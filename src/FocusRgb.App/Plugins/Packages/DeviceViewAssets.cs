@@ -1,9 +1,10 @@
+using FocusRgb.App.Plugins.Runtime;
 using System.Text.Json;
 using Avalonia.Media.Imaging;
 using FocusRgb.Core.Protocol;
 using SkiaSharp;
 
-namespace FocusRgb.App.Plugins
+namespace FocusRgb.App.Plugins.Packages
 {
     internal static class DeviceViewAssets
     {

@@ -16,7 +16,6 @@ using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using FocusRgb.App.Diagnostics;
 using FocusRgb.App.Mcp;
-using FocusRgb.App.Plugins;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Commands;
 using FocusRgb.Platform.Windows;
