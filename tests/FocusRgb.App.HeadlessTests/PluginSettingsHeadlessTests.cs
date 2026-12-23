@@ -1,3 +1,4 @@
+using FocusRgb.App.Views.Dialogs.PluginSettings;
 using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.Views;
 using FocusRgb.App.Views.Dialogs;
@@ -62,7 +63,7 @@ namespace FocusRgb.App.HeadlessTests
             Assert.True(loaded.IsSuccess, loaded.Error);
             var plugin = new InstalledPluginInfo { Id = "example", DisplayName = "Example", SelectedDeviceIds = ["desk"] };
             var window = new PluginSettingsWindow(plugin, loaded.Schema!, loaded.Values!, devices: Inventory());
-            PluginSettingsWindow.LedSurface Surface() => Assert.Single(window.GetLogicalDescendants().OfType<PluginSettingsWindow.LedSurface>());
+            LedSurface Surface() => Assert.Single(window.GetLogicalDescendants().OfType<LedSurface>());
             window.Show();
             try
             {
@@ -104,7 +105,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void LedSurface_PreviewsAnotherLedAndRestoresPin_WhenPointerMovesOrExits()
         {
-            var view = new PluginSettingsWindow.LedSurface(null, null, new TextBlock());
+            var view = new LedSurface(null, null, new TextBlock());
             view.ShowZones([new DriverZone("keys", 2, [new DriverLed("a", 0, 0), new DriverLed("b", 1, 0)])]);
             var window = new Window { Width = 400, Height = 300, Content = new StackPanel { Children = { view } } };
             window.Show();
@@ -136,7 +137,7 @@ namespace FocusRgb.App.HeadlessTests
         [AvaloniaFact]
         public void LedSurface_FitsBothCornersInsidePadding_WhenMapHasNoImage()
         {
-            var view = new PluginSettingsWindow.LedSurface(null, null, new TextBlock());
+            var view = new LedSurface(null, null, new TextBlock());
             view.ShowZones([new DriverZone("keys", 2, [new DriverLed("a", 0, 0), new DriverLed("b", 1, 1)])]);
             var window = new Window { Width = 400, Height = 220, Content = view };
             window.Show();
@@ -171,7 +172,7 @@ namespace FocusRgb.App.HeadlessTests
                 window.Show();
                 try
                 {
-                    var view = Assert.Single(window.GetLogicalDescendants().OfType<PluginSettingsWindow.LedSurface>());
+                    var view = Assert.Single(window.GetLogicalDescendants().OfType<LedSurface>());
                     if (devices.Length > 0)
                     {
                         Assert.Empty(view.Readout.Text!);
@@ -200,7 +201,7 @@ namespace FocusRgb.App.HeadlessTests
         [InlineData("http://127.0.0.1:80/%xx")]
         public void LoopbackUrl_RejectsMalformedOrExternalAddresses(string text)
         {
-            Assert.Null(PluginSettingsWindow.LoopbackUrl(text));
+            Assert.Null(SettingsForm.LoopbackUrl(text));
         }
 
         [AvaloniaFact]

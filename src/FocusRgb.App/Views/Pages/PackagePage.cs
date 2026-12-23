@@ -1,3 +1,4 @@
+using FocusRgb.App.Hosting;
 using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.Views.Controls;
@@ -69,23 +70,28 @@ namespace FocusRgb.App.Views.Pages
             }
         }
 
-        internal async Task ChooseCustomZipAsync(Window owner)
+        internal static async Task<string?> PickZipAsync(Window owner, bool driver)
         {
-            var driver = owner is AddDeviceWindow;
-            var files = await RunUiActionAsync(() => owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = driver ? "Choose a FocusRGB driver ZIP" : "Choose a FocusRGB plugin ZIP",
                 AllowMultiple = false,
                 FileTypeFilter = [new FilePickerFileType("ZIP archive") { Patterns = ["*.zip"] }]
-            }));
-            var path = files?.SingleOrDefault()?.TryGetLocalPath();
+            });
+            return files?.SingleOrDefault()?.TryGetLocalPath();
+        }
+
+        internal async Task ChooseCustomZipAsync(Window owner)
+        {
+            var driver = owner is AddDeviceWindow;
+            var path = await RunUiActionAsync(() => Shell.PickZip(owner, driver));
             if (path is null) { return; }
             if (!string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
             {
                 ViewModel.ReportPluginAction("Choose a ZIP package.", driver);
                 return;
             }
-            if (Application.Current is not App app || !ViewModel.BeginPluginAction()) { return; }
+            if (Shell.PluginActions is not { } app || !ViewModel.BeginPluginAction()) { return; }
             try
             {
                 await InstallCustomArchiveCoreAsync(app, path, owner, driver);
@@ -100,7 +106,7 @@ namespace FocusRgb.App.Views.Pages
             }
         }
 
-        private async Task InstallCustomArchiveCoreAsync(App app, string path, Window owner, bool driver)
+        private async Task InstallCustomArchiveCoreAsync(IPluginActions app, string path, Window owner, bool driver)
         {
             var inspected = await app.InspectCustomPluginAsync(path, driver);
             if (!inspected.IsSuccess)
@@ -132,7 +138,7 @@ namespace FocusRgb.App.Views.Pages
         protected async void ConfigurePluginOnClick(object? sender, RoutedEventArgs e)
         {
             if (sender is not Button { CommandParameter: InstalledPluginItemViewModel item }
-                || !item.CanConfigure || Application.Current is not App app
+                || !item.CanConfigure || Shell.PluginActions is not { } app
                 || !ViewModel.BeginPluginAction()) return;
             try
             {
@@ -162,7 +168,7 @@ namespace FocusRgb.App.Views.Pages
         private async Task SetPluginEnabledAsync(object? sender, bool enabled)
         {
             if (sender is not Button { CommandParameter: InstalledPluginItemViewModel item }
-                || Application.Current is not App app || !ViewModel.BeginPluginAction()) return;
+                || Shell.PluginActions is not { } app || !ViewModel.BeginPluginAction()) return;
             try
             {
                 var result = await app.SetPluginEnabledAsync(item.Id, enabled);

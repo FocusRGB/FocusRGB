@@ -1,3 +1,4 @@
+using FocusRgb.App.Hosting;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Configuration;
@@ -153,7 +154,7 @@ namespace FocusRgb.App.Tests
             var (viewModel, _) = await CreateAsync();
             var loadCalls = 0;
 
-            await App.RefreshManagedGameCatalogAsync(
+            await PluginManager.RefreshManagedGameCatalogAsync(
                 viewModel,
                 "steam",
                 _ =>
@@ -162,7 +163,7 @@ namespace FocusRgb.App.Tests
                     return Task.FromResult(SupportedCatalog());
                 },
                 TestContext.Current.CancellationToken);
-            await App.RefreshManagedGameCatalogAsync(
+            await PluginManager.RefreshManagedGameCatalogAsync(
                 viewModel, "steam", null, TestContext.Current.CancellationToken);
 
             Assert.Equal(1, loadCalls);

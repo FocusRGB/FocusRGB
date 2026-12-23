@@ -33,7 +33,7 @@ namespace FocusRgb.App.Views.Pages
 
         internal async Task LoadPluginsAsync(bool refresh)
         {
-            if (Application.Current is not App app || !ViewModel.BeginPluginAction()) return;
+            if (Shell.PluginActions is not { } app || !ViewModel.BeginPluginAction()) return;
             try
             {
                 ViewModel.ReportPluginAction(refresh ? "Refreshing official plugins…" : "Loading plugins…");

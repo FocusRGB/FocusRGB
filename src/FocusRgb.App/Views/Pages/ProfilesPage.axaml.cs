@@ -41,7 +41,7 @@ namespace FocusRgb.App.Views.Pages
             {
                 await RunUiActionAsync(async () =>
                 {
-                    if (Application.Current is App app) await app.RequestProfilePreviewAsync(profile.Id, cancellation.Token);
+                    if (Shell.McpActions is { } app) await app.RequestProfilePreviewAsync(profile.Id, cancellation.Token);
                 });
             }
             finally { _previewCancellation = null; }
@@ -51,7 +51,7 @@ namespace FocusRgb.App.Views.Pages
             await RunUiActionAsync(async () =>
             {
                 _previewCancellation?.Cancel();
-                if (Application.Current is App app) await app.CancelProfilePreviewAsync();
+                if (Shell.McpActions is { } app) await app.CancelProfilePreviewAsync();
             });
         private async void SaveProfileAs_OnClick(object? sender, RoutedEventArgs e) =>
             await RunUiActionAsync(() => ViewModel.Profile.SaveProfileAsAsync());

@@ -31,7 +31,7 @@ namespace FocusRgb.App.Views.Pages
         private IDisposable? _gameStatusTimer;
         private async void RefreshGames_OnClick(object? sender, RoutedEventArgs e)
         {
-            if (Application.Current is not App app || !ViewModel.BeginPluginAction()) return;
+            if (Shell.PluginActions is not { } app || !ViewModel.BeginPluginAction()) return;
             try
             {
                 await app.RefreshGameCatalogsAsync();

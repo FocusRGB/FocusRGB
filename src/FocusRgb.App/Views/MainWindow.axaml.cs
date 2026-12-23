@@ -1,3 +1,5 @@
+using FocusRgb.App.Hosting;
+using FocusRgb.App.Views.Pages;
 using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.Views.Controls;
@@ -72,7 +74,11 @@ namespace FocusRgb.App.Views
         public event EventHandler? HiddenToTray;
         public event EventHandler<McpApprovalDecisionEventArgs>? McpApprovalDecided;
 
-        internal IPluginPackageActions? PackageActions { get; init; } = Application.Current as App;
+        internal IPluginPackageActions? PackageActions { get; init; } = (Application.Current as App)?.Manager;
+        internal IPluginActions? PluginActions { get; init; } = (Application.Current as App)?.Manager;
+        internal IMcpActions? McpActions { get; init; } = (Application.Current as App)?.Mcp;
+        internal Action<string> ApplyTheme { get; init; } = theme => (Application.Current as App)?.ApplyTheme(theme);
+        internal Func<Window, bool, Task<string?>> PickZip { get; init; } = PackagePage.PickZipAsync;
 
         internal MainWindowViewModel ViewModel => (MainWindowViewModel)DataContext!;
 
@@ -207,7 +213,7 @@ namespace FocusRgb.App.Views
 
         internal async Task LoadDriversAsync(bool refresh)
         {
-            if (Application.Current is not App app) { return; }
+            if (PluginActions is not { } app) { return; }
             if (_driversIncludeBeta != ViewModel.Preferences.SavedIncludeBetaPlugins)
             {
                 _driversIncludeBeta = ViewModel.Preferences.SavedIncludeBetaPlugins;

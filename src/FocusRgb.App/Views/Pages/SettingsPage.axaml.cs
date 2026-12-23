@@ -1,3 +1,4 @@
+using FocusRgb.App.Hosting;
 using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.Views.Controls;
@@ -58,12 +59,12 @@ namespace FocusRgb.App.Views.Pages
         private void ApplicationTheme_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             if (sender is ComboBox { SelectedItem: string theme })
-                (Application.Current as App)?.ApplyTheme(theme);
+                Shell.ApplyTheme(theme);
         }
 
         private async void McpEnabled_OnClick(object? sender, RoutedEventArgs e)
         {
-            if (Application.Current is not App app) return;
+            if (Shell.McpActions is not { } app) return;
             McpEnabledCheckBox.IsEnabled = false;
             try
             {
@@ -78,7 +79,7 @@ namespace FocusRgb.App.Views.Pages
         }
 
         internal void UpdateMcpControls() =>
-            UpdateMcpControls((Application.Current as App)?.McpState ?? McpUiState.Unavailable);
+            UpdateMcpControls(Shell.McpActions?.McpState ?? McpUiState.Unavailable);
 
         internal void UpdateMcpControls(McpUiState state)
         {
@@ -91,7 +92,7 @@ namespace FocusRgb.App.Views.Pages
         private void CancelApplicationSettings_OnClick(object? sender, RoutedEventArgs e)
         {
             ViewModel.Preferences.CancelApplicationSettings();
-            (Application.Current as App)?.ApplyTheme(ViewModel.SavedApplicationTheme);
+            Shell.ApplyTheme(ViewModel.SavedApplicationTheme);
         }
 
         private void OpenSettingsFolder_OnClick(object? sender, RoutedEventArgs e) =>

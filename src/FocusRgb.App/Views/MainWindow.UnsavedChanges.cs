@@ -39,11 +39,11 @@ namespace FocusRgb.App.Views
                         if (saved && settingsChanged) ApplySavedApplicationPreferences();
                         return saved;
                     case UnsavedChangesChoice.Discard:
-                        if (editors.HasFlag(EditorDrafts.Profiles) && Application.Current is App app)
+                        if (editors.HasFlag(EditorDrafts.Profiles) && McpActions is { } app)
                             await app.CancelProfilePreviewAsync();
                         ViewModel.DiscardUnsavedChanges(editors);
                         if (editors.HasFlag(EditorDrafts.Settings))
-                            (Application.Current as App)?.ApplyTheme(ViewModel.Preferences.ApplicationTheme);
+                            ApplyTheme(ViewModel.Preferences.ApplicationTheme);
                         return true;
                     default:
                         return false;
@@ -108,7 +108,7 @@ namespace FocusRgb.App.Views
 
         internal void ApplySavedApplicationPreferences()
         {
-            (Application.Current as App)?.ApplyTheme(ViewModel.Preferences.ApplicationTheme);
+            ApplyTheme(ViewModel.Preferences.ApplicationTheme);
             AppLog.Configure(DataDirectory, ViewModel.SavedVerboseLogging, ViewModel.SavedDebuggingMode);
             AppLog.Write("Application preferences saved.");
             _pluginsLoaded = false;
