@@ -19,20 +19,20 @@ namespace FocusRgb.App.Tests
             var (viewModel, store) = await CreateAsync();
             var statePath = Path.Combine(_directory, LocalStateStore.StateFileName);
             var stateBefore = await File.ReadAllTextAsync(statePath, TestContext.Current.CancellationToken);
-            var effectBefore = viewModel.SelectedProfileEffect!.ResourceId;
-            viewModel.CloseButtonBehavior = "Exit application";
-            viewModel.StartMinimized = true;
-            viewModel.ApplicationTheme = "Dark";
-            viewModel.DebuggingMode = true;
-            viewModel.VerboseLogging = true;
-            viewModel.ShowProfileChangePopup = false;
-            viewModel.NotificationSize = "Large";
-            viewModel.NotificationBackground = "Light";
-            viewModel.NotificationDurationSeconds = 5;
-            viewModel.IncludeBetaPlugins = false;
-            viewModel.SwitchingSpeed = "Fast (300 ms)";
+            var effectBefore = viewModel.Profile.SelectedProfileEffect!.ResourceId;
+            viewModel.Preferences.CloseButtonBehavior = "Exit application";
+            viewModel.Preferences.StartMinimized = true;
+            viewModel.Preferences.ApplicationTheme = "Dark";
+            viewModel.Preferences.DebuggingMode = true;
+            viewModel.Preferences.VerboseLogging = true;
+            viewModel.Preferences.ShowProfileChangePopup = false;
+            viewModel.Preferences.NotificationSize = "Large";
+            viewModel.Preferences.NotificationBackground = "Light";
+            viewModel.Preferences.NotificationDurationSeconds = 5;
+            viewModel.Preferences.IncludeBetaPlugins = false;
+            viewModel.Preferences.SwitchingSpeed = "Fast (300 ms)";
 
-            var saved = await viewModel.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken);
+            var saved = await viewModel.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken);
             var restarted = await store.InitializeAsync(Start.AddMinutes(1), TestContext.Current.CancellationToken);
 
             Assert.True(saved);
@@ -45,7 +45,7 @@ namespace FocusRgb.App.Tests
             Assert.Equal("light", restarted.Snapshot.Settings.Application.Notification.Background);
             Assert.Equal(5, restarted.Snapshot.Settings.Application.Notification.DurationSeconds);
             Assert.False(restarted.Snapshot.Settings.Application.IncludeBetaPlugins);
-            Assert.False(viewModel.SavedIncludeBetaPlugins);
+            Assert.False(viewModel.Preferences.SavedIncludeBetaPlugins);
             Assert.Equal("fast", restarted.Snapshot.Settings.Application.SwitchingSpeed);
             Assert.Equal(stateBefore, await File.ReadAllTextAsync(statePath, TestContext.Current.CancellationToken));
             Assert.Equal(effectBefore, restarted.Snapshot.Settings.Profiles!
@@ -59,13 +59,13 @@ namespace FocusRgb.App.Tests
             var recoveryPath = Path.Combine(_directory, LocalStateStore.SettingsRecoveryFileName);
             await using var locked = new FileStream(
                 recoveryPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            viewModel.ApplicationTheme = "Dark";
+            viewModel.Preferences.ApplicationTheme = "Dark";
 
-            var saved = await viewModel.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken);
+            var saved = await viewModel.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken);
 
             Assert.True(saved);
             Assert.False(viewModel.IsApplicationSettingsDirty);
-            Assert.Contains("Warning:", viewModel.ApplicationSettingsStatus, StringComparison.Ordinal);
+            Assert.Contains("Warning:", viewModel.Preferences.ApplicationSettingsStatus, StringComparison.Ordinal);
             Assert.Equal("dark", SettingsJson.Load(await File.ReadAllTextAsync(
                 Path.Combine(_directory, LocalStateStore.SettingsFileName),
                 TestContext.Current.CancellationToken)).Settings!.Application!.Theme);
@@ -77,18 +77,18 @@ namespace FocusRgb.App.Tests
             var (viewModel, _) = await CreateAsync();
             Assert.True(viewModel.ShouldMinimizeOnClose);
 
-            viewModel.CloseButtonBehavior = "Exit application";
-            viewModel.ApplicationTheme = "Dark";
-            Assert.True(viewModel.IncludeBetaPlugins);
-            viewModel.IncludeBetaPlugins = false;
-            Assert.True(viewModel.SavedIncludeBetaPlugins);
+            viewModel.Preferences.CloseButtonBehavior = "Exit application";
+            viewModel.Preferences.ApplicationTheme = "Dark";
+            Assert.True(viewModel.Preferences.IncludeBetaPlugins);
+            viewModel.Preferences.IncludeBetaPlugins = false;
+            Assert.True(viewModel.Preferences.SavedIncludeBetaPlugins);
 
             Assert.True(viewModel.ShouldMinimizeOnClose);
             Assert.True(viewModel.IsApplicationSettingsDirty);
-            viewModel.CancelApplicationSettings();
-            Assert.Equal("Minimize to system tray", viewModel.CloseButtonBehavior);
-            Assert.Equal("System", viewModel.ApplicationTheme);
-            Assert.True(viewModel.IncludeBetaPlugins);
+            viewModel.Preferences.CancelApplicationSettings();
+            Assert.Equal("Minimize to system tray", viewModel.Preferences.CloseButtonBehavior);
+            Assert.Equal("System", viewModel.Preferences.ApplicationTheme);
+            Assert.True(viewModel.Preferences.IncludeBetaPlugins);
             Assert.False(viewModel.IsApplicationSettingsDirty);
         }
 
@@ -103,8 +103,8 @@ namespace FocusRgb.App.Tests
                 store,
                 canMinimizeToTray: false);
 
-            Assert.Equal(["Exit application"], viewModel.CloseButtonBehaviors);
-            Assert.Equal("Exit application", viewModel.CloseButtonBehavior);
+            Assert.Equal(["Exit application"], viewModel.Preferences.CloseButtonBehaviors);
+            Assert.Equal("Exit application", viewModel.Preferences.CloseButtonBehavior);
             Assert.False(viewModel.ShouldMinimizeOnClose);
         }
 
@@ -113,7 +113,7 @@ namespace FocusRgb.App.Tests
         {
             var (viewModel, store) = await CreateAsync();
 
-            Assert.Null(await viewModel.SetPluginEnabledAsync(
+            Assert.Null(await viewModel.Plugin.SetPluginEnabledAsync(
                 "test-plugin", true, TestContext.Current.CancellationToken));
             Assert.Equal(["test-plugin"], viewModel.EnabledPluginIds);
 
@@ -121,7 +121,7 @@ namespace FocusRgb.App.Tests
                 Start.AddMinutes(1), TestContext.Current.CancellationToken);
             Assert.Equal(["test-plugin"], enabled.Snapshot!.Settings.Plugins!.Enabled);
 
-            Assert.Null(await viewModel.SetPluginEnabledAsync(
+            Assert.Null(await viewModel.Plugin.SetPluginEnabledAsync(
                 "test-plugin", false, TestContext.Current.CancellationToken));
             Assert.Empty(viewModel.EnabledPluginIds);
         }
@@ -140,7 +140,7 @@ namespace FocusRgb.App.Tests
 
             Assert.True(applied.IsSuccess);
             Assert.False(viewModel.HasSettingsConflict);
-            Assert.Equal("Dark", viewModel.ApplicationTheme);
+            Assert.Equal("Dark", viewModel.Preferences.ApplicationTheme);
         }
 
         [Fact]
@@ -148,8 +148,8 @@ namespace FocusRgb.App.Tests
         {
             var (viewModel, service) = await CreateWithServiceAsync();
             var removed = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.EditingProfile = removed;
-            viewModel.ProfileName = "Unsaved draft";
+            viewModel.Profile.EditingProfile = removed;
+            viewModel.Profile.ProfileName = "Unsaved draft";
 
             var applied = await service.ApplySettingsAsync(
                 WithoutProfile(service.Current.Settings, "movie"),
@@ -159,14 +159,14 @@ namespace FocusRgb.App.Tests
 
             Assert.True(applied.IsSuccess);
             Assert.True(viewModel.HasSettingsConflict);
-            Assert.Equal("Unsaved draft", viewModel.ProfileName);
-            Assert.Contains("Reload", viewModel.ProfileEditorStatus, StringComparison.Ordinal);
-            viewModel.CancelProfile();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "music");
-            viewModel.EditingProfile = removed;
-            Assert.Equal("Movie", viewModel.ProfileName);
+            Assert.Equal("Unsaved draft", viewModel.Profile.ProfileName);
+            Assert.Contains("Reload", viewModel.Profile.ProfileEditorStatus, StringComparison.Ordinal);
+            viewModel.Profile.CancelProfile();
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "music");
+            viewModel.Profile.EditingProfile = removed;
+            Assert.Equal("Movie", viewModel.Profile.ProfileName);
 
-            var pluginError = await viewModel.SetPluginEnabledAsync(
+            var pluginError = await viewModel.Plugin.SetPluginEnabledAsync(
                 "test-plugin", true, TestContext.Current.CancellationToken);
             Assert.Contains("Settings changed elsewhere", pluginError, StringComparison.Ordinal);
 
@@ -182,31 +182,31 @@ namespace FocusRgb.App.Tests
             viewModel.ReloadSettingsAfterConflict();
             Assert.False(viewModel.HasSettingsConflict);
             Assert.DoesNotContain(viewModel.Profiles, profile => profile.Id == "movie");
-            Assert.Equal("Dark", viewModel.ApplicationTheme);
+            Assert.Equal("Dark", viewModel.Preferences.ApplicationTheme);
         }
 
         [Fact]
         public async Task SavedIncludeBetaPlugins_UsesCurrentServiceSettings_WhenEditorHasConflict()
         {
             var (viewModel, service) = await CreateWithServiceAsync();
-            viewModel.ProfileName = "Unsaved draft";
+            viewModel.Profile.ProfileName = "Unsaved draft";
             var applied = await service.ApplySettingsAsync(
                 WithTheme(service.Current.Settings, "dark", includeBetaPlugins: false),
                 service.Current.SettingsRevision, "mcp", TestContext.Current.CancellationToken);
 
             Assert.True(applied.IsSuccess);
             Assert.True(viewModel.HasSettingsConflict);
-            Assert.True(viewModel.IncludeBetaPlugins);
-            Assert.False(viewModel.SavedIncludeBetaPlugins);
+            Assert.True(viewModel.Preferences.IncludeBetaPlugins);
+            Assert.False(viewModel.Preferences.SavedIncludeBetaPlugins);
         }
 
         [Fact]
         public async Task ExternalSettingsChange_PreservesNewGroupDraftWithoutASelection()
         {
             var (viewModel, service) = await CreateWithServiceAsync();
-            viewModel.EditingApplicationGroup = null;
-            viewModel.ApplicationGroupName = "New group";
-            viewModel.AddDraftExecutable("NewApp.exe");
+            viewModel.Groups.EditingApplicationGroup = null;
+            viewModel.Groups.ApplicationGroupName = "New group";
+            viewModel.Groups.AddDraftExecutable("NewApp.exe");
 
             var applied = await service.ApplySettingsAsync(
                 WithTheme(service.Current.Settings, "dark"),
@@ -216,17 +216,17 @@ namespace FocusRgb.App.Tests
 
             Assert.True(applied.IsSuccess);
             Assert.True(viewModel.HasSettingsConflict);
-            Assert.Null(viewModel.EditingApplicationGroup);
-            Assert.Equal("New group", viewModel.ApplicationGroupName);
-            Assert.Equal(["NewApp.exe"], viewModel.DraftExecutables);
+            Assert.Null(viewModel.Groups.EditingApplicationGroup);
+            Assert.Equal("New group", viewModel.Groups.ApplicationGroupName);
+            Assert.Equal(["NewApp.exe"], viewModel.Groups.DraftExecutables);
         }
 
         [Fact]
         public void DiagnosticExport_ExcludesProfileMappingAndPathContent()
         {
             var viewModel = MainWindowViewModel.CreatePreview();
-            viewModel.ProfileName = "secret-profile-value";
-            viewModel.ApplicationGroupName = @"C:\Private\secret-app.exe";
+            viewModel.Profile.ProfileName = "secret-profile-value";
+            viewModel.Groups.ApplicationGroupName = @"C:\Private\secret-app.exe";
 
             var json = DiagnosticExport.CreateJson(viewModel, Start);
 
@@ -241,10 +241,10 @@ namespace FocusRgb.App.Tests
         public void DiagnosticExport_UsesSavedPreferences_NotDrafts()
         {
             var viewModel = MainWindowViewModel.CreatePreview();
-            viewModel.ApplicationTheme = "Dark";
-            viewModel.CloseButtonBehavior = "Exit application";
-            viewModel.StartMinimized = true;
-            viewModel.VerboseLogging = true;
+            viewModel.Preferences.ApplicationTheme = "Dark";
+            viewModel.Preferences.CloseButtonBehavior = "Exit application";
+            viewModel.Preferences.StartMinimized = true;
+            viewModel.Preferences.VerboseLogging = true;
 
             var json = DiagnosticExport.CreateJson(viewModel, Start);
 

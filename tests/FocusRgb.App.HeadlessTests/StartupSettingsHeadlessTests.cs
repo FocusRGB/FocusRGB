@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Platform.Windows;
 
@@ -24,7 +25,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var toggle = window.FindControl<CheckBox>("StartWithWindowsCheckBox")!;
+                var toggle = window.SettingsView.FindControl<CheckBox>("StartWithWindowsCheckBox")!;
                 var minimized = settings.GetLogicalDescendants().OfType<CheckBox>()
                     .Single(box => AutomationProperties.GetName(box) == "Start minimized");
                 Assert.True(toggle.IsEnabled);
@@ -36,7 +37,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.False(viewModel.SavedStartMinimized);
                 Assert.Equal(8, SettingsJson.CurrentSchemaVersion);
                 minimized.IsChecked = true;
-                Assert.True(viewModel.StartMinimized);
+                Assert.True(viewModel.Preferences.StartMinimized);
                 Assert.False(viewModel.SavedStartMinimized);
                 Assert.Equal(1, registration.Changes);
                 settings.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Cancel"))
@@ -64,11 +65,11 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var toggle = window.FindControl<CheckBox>("StartWithWindowsCheckBox")!;
+                var toggle = window.SettingsView.FindControl<CheckBox>("StartWithWindowsCheckBox")!;
                 toggle.IsChecked = true;
                 Assert.False(toggle.IsChecked);
                 Assert.False(toggle.IsEnabled);
-                Assert.Contains("denied", window.FindControl<TextBlock>("StartupStatusText")!.Text!, StringComparison.Ordinal);
+                Assert.Contains("denied", window.SettingsView.FindControl<TextBlock>("StartupStatusText")!.Text!, StringComparison.Ordinal);
             }
             finally
             {
@@ -87,7 +88,7 @@ namespace FocusRgb.App.HeadlessTests
             try
             {
                 window.UpdateLayout();
-                var startup = window.FindControl<CheckBox>("StartWithWindowsCheckBox")!;
+                var startup = window.SettingsView.FindControl<CheckBox>("StartWithWindowsCheckBox")!;
                 var minimized = settings.GetLogicalDescendants().OfType<CheckBox>()
                     .Single(box => AutomationProperties.GetName(box) == "Start minimized");
                 Assert.Equal("Run Focus when system starts", AutomationProperties.GetName(startup));

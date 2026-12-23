@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.HeadlessTests
 {

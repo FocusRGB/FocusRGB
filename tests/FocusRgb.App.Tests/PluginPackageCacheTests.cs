@@ -3,8 +3,10 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using FocusRgb.App.Plugins;
+using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
 using FocusRgb.Core.Protocol;
 using FocusRgb.TestSupport;
 
@@ -237,22 +239,22 @@ namespace FocusRgb.App.Tests
         {
             var viewModel = MainWindowViewModel.CreatePreview();
             var listing = Listing("1.10.0");
-            viewModel.SetOfficialPlugins(OfficialPluginCatalogResult.Fresh(
+            viewModel.Plugin.SetOfficialPlugins(OfficialPluginCatalogResult.Fresh(
                 DateTimeOffset.UtcNow, [listing], "Ready"), _ => false);
-            Assert.False(Assert.Single(viewModel.OfficialPlugins).IsCached);
-            viewModel.SetOfficialPlugins(OfficialPluginCatalogResult.Fresh(
+            Assert.False(Assert.Single(viewModel.Plugin.OfficialPlugins).IsCached);
+            viewModel.Plugin.SetOfficialPlugins(OfficialPluginCatalogResult.Fresh(
                 DateTimeOffset.UtcNow, [listing], "Ready"), _ => true);
-            Assert.True(Assert.Single(viewModel.OfficialPlugins).IsCached);
+            Assert.True(Assert.Single(viewModel.Plugin.OfficialPlugins).IsCached);
             viewModel.SetInstalledPlugins([new InstalledPluginInfo
             {
                 Id = listing.Id, DisplayName = listing.Name, Version = "1.9.0", IsOfficial = true
             }]);
 
-            Assert.Empty(viewModel.OfficialPlugins);
-            Assert.Equal("Update to v1.10.0", Assert.Single(viewModel.InstalledPlugins).UpdateText);
-            Assert.Equal("1.10.0", Assert.Single(viewModel.InstalledPlugins).AvailableVersion);
+            Assert.Empty(viewModel.Plugin.OfficialPlugins);
+            Assert.Equal("Update to v1.10.0", Assert.Single(viewModel.Plugin.InstalledPlugins).UpdateText);
+            Assert.Equal("1.10.0", Assert.Single(viewModel.Plugin.InstalledPlugins).AvailableVersion);
             viewModel.SetInstalledPlugins([]);
-            Assert.Single(viewModel.OfficialPlugins);
+            Assert.Single(viewModel.Plugin.OfficialPlugins);
         }
 
         [Theory]

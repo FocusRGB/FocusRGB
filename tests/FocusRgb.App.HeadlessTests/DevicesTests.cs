@@ -3,8 +3,10 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
-using FocusRgb.App.Plugins;
+using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Persistence;
@@ -26,8 +28,8 @@ namespace FocusRgb.App.HeadlessTests
         {
             var model = MainWindowViewModel.CreatePreview();
             model.SetInstalledPlugins([Driver, new() { Id = "regular", DisplayName = "Regular" }]);
-            Assert.Equal("regular", Assert.Single(model.InstalledPlugins).Id);
-            var driver = Assert.Single(model.Drivers);
+            Assert.Equal("regular", Assert.Single(model.Plugin.InstalledPlugins).Id);
+            var driver = Assert.Single(model.Device.Drivers);
             Assert.True(driver.CanDisable);
             var window = new MainWindow(model);
             var tab = window.FindControl<TabItem>("DevicesTab")!;
@@ -97,9 +99,9 @@ namespace FocusRgb.App.HeadlessTests
                 await coordinator.ReportAvailabilityAsync(id, false, token);
                 await coordinator.ReportAvailabilityAsync(id, true, token);
             }
-            Assert.True(Assert.Single(model.Drivers).NeedsRecovery);
+            Assert.True(Assert.Single(model.Device.Drivers).NeedsRecovery);
             await model.RespondToRecoveryAsync(false, Driver.Id, token);
-            Assert.False(Assert.Single(model.Drivers).NeedsRecovery);
+            Assert.False(Assert.Single(model.Device.Drivers).NeedsRecovery);
             Assert.Equal("other", Assert.Single(coordinator.CurrentStatus!.Notifications).PluginId);
         }
 
@@ -111,15 +113,15 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var picker = window.FindControl<ComboBox>("LightingFrameRatePicker")!;
+                var picker = window.SettingsView.FindControl<ComboBox>("LightingFrameRatePicker")!;
                 Assert.Equal(30, picker.SelectedItem);
-                Assert.Equal([15, 30, 60], model.LightingFrameRates);
+                Assert.Equal([15, 30, 60], model.Preferences.LightingFrameRates);
                 picker.SelectedIndex = 2;
-                Assert.Equal(60, model.LightingFrameRate);
-                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                Assert.Equal(60, model.Preferences.LightingFrameRate);
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
                 picker.SelectedIndex = 0;
-                Assert.Equal(15, model.LightingFrameRate);
-                model.CancelApplicationSettings();
+                Assert.Equal(15, model.Preferences.LightingFrameRate);
+                model.Preferences.CancelApplicationSettings();
                 Assert.Equal(60, picker.SelectedItem);
             }
             finally
@@ -158,14 +160,14 @@ namespace FocusRgb.App.HeadlessTests
             gateway.Attach([PluginRuntimeEntry.Ok(Driver.Id, client, started.Handshake!)]);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
-            while (model.Drivers[0].Devices.Count == 0) { await Task.Delay(10, timeout.Token); }
-            var summary = model.Drivers[0].DeviceSummary;
+            while (model.Device.Drivers[0].Devices.Count == 0) { await Task.Delay(10, timeout.Token); }
+            var summary = model.Device.Drivers[0].DeviceSummary;
             Assert.Contains("Desk (Online)", summary);
             Assert.Contains("Second (Offline)", summary);
             Assert.Contains("main (1 LED)", summary);
-            model.LightingSource = "FocusRGB Built-in";
-            model.LightingFrameRate = 60;
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            model.Preferences.LightingSource = "FocusRGB Built-in";
+            model.Preferences.LightingFrameRate = 60;
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
             var editor = model.LayoutEditor;
             Assert.Empty(editor.PlacedDevices);
             Assert.Equal(2, editor.UnplacedDevices.Length);
@@ -173,7 +175,7 @@ namespace FocusRgb.App.HeadlessTests
             Assert.Single(editor.PlacedDevices);
             Assert.Equal(Core.Rendering.CanvasGrid.Center(32), editor.Current!.Placement!.Y);
             Assert.True(editor.IsDirty);
-            await model.ApplyNativeSetupAsync(token);
+            await model.Device.ApplyNativeSetupAsync(token);
             Assert.Equal(original, await File.ReadAllTextAsync(path, token));
             await editor.SaveAsync();
             Assert.False(editor.IsDirty);
@@ -184,11 +186,11 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var button = window.FindControl<Button>("ApplyNativeSetupButton")!;
+                var button = window.DevicesView.FindControl<Button>("ApplyNativeSetupButton")!;
                 Assert.True(button.IsEffectivelyVisible);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 while (model.IsSettingsSavePending) { await Task.Delay(10, timeout.Token); }
-                Assert.StartsWith("Saved", model.NativeSetupStatus);
+                Assert.StartsWith("Saved", model.Device.NativeSetupStatus);
                 var saved = NativeSetupJson.Load(await File.ReadAllTextAsync(path, token)).NativeSetup!;
                 Assert.Equal("user-applied", saved.Origin);
                 Assert.NotNull(saved.AppliedAt);
@@ -198,12 +200,12 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Equal(["strip"], binding.DeviceScope!.DeviceIds);
                 Assert.Equal("starter", binding.Layout!.ResourceId);
                 Assert.Equal("aurora", binding.Effect!.ResourceId);
-                model.LightingSource = model.LightingSources[0];
-                Assert.True(await model.SaveApplicationSettingsAsync(token));
+                model.Preferences.LightingSource = model.Preferences.LightingSources[0];
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
                 Assert.Equal("fallback", coordinator.CurrentStatus!.Effective.Source);
                 Assert.Empty(coordinator.CurrentStatus.Pending);
                 await gateway.DetachAsync(Driver.Id);
-                while (model.Drivers[0].Devices.Count != 0) { await Task.Delay(10, timeout.Token); }
+                while (model.Device.Drivers[0].Devices.Count != 0) { await Task.Delay(10, timeout.Token); }
                 Assert.False(editor.IsDirty);
                 Assert.Contains(editor.PlacedDevices, item => item.Label.Contains("offline", StringComparison.Ordinal));
                 model.SetInstalledPlugins([]);

@@ -63,33 +63,33 @@ namespace FocusRgb.App.Tests
         public async Task ProfileEditor_SaveAndSaveAsFollowGlobalItemActions()
         {
             var viewModel = MainWindowViewModel.CreatePreview();
-            viewModel.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
-            viewModel.ProfileName = "Cinema";
-            await viewModel.SaveProfileAsync(TestContext.Current.CancellationToken);
+            viewModel.Profile.EditingProfile = viewModel.Profiles.Single(profile => profile.Id == "movie");
+            viewModel.Profile.ProfileName = "Cinema";
+            await viewModel.Profile.SaveProfileAsync(TestContext.Current.CancellationToken);
 
-            Assert.Equal("Cinema", viewModel.EditingProfile.DisplayName);
+            Assert.Equal("Cinema", viewModel.Profile.EditingProfile.DisplayName);
 
-            viewModel.ProfileName = "Cinema Copy";
-            await viewModel.SaveProfileAsAsync(TestContext.Current.CancellationToken);
+            viewModel.Profile.ProfileName = "Cinema Copy";
+            await viewModel.Profile.SaveProfileAsAsync(TestContext.Current.CancellationToken);
 
             Assert.Equal(5, viewModel.Profiles.Count);
-            Assert.Equal("Cinema Copy", viewModel.EditingProfile.DisplayName);
+            Assert.Equal("Cinema Copy", viewModel.Profile.EditingProfile.DisplayName);
         }
 
         [Fact]
         public async Task ApplicationGroupEditor_SavesDraftExecutablesAndProtectsReferencedGroup()
         {
             var viewModel = MainWindowViewModel.CreatePreview();
-            viewModel.EditingApplicationGroup = viewModel.ApplicationGroups[0];
-            viewModel.ApplicationGroupName = "Editors";
-            viewModel.AddDraftExecutable(@"C:\Tools\Rider.exe");
-            await viewModel.SaveApplicationGroupAsync(TestContext.Current.CancellationToken);
+            viewModel.Groups.EditingApplicationGroup = viewModel.ApplicationGroups[0];
+            viewModel.Groups.ApplicationGroupName = "Editors";
+            viewModel.Groups.AddDraftExecutable(@"C:\Tools\Rider.exe");
+            await viewModel.Groups.SaveApplicationGroupAsync(TestContext.Current.CancellationToken);
 
             Assert.Equal("Editors", viewModel.ApplicationGroups[0].DisplayName);
             Assert.Contains("Rider.exe", viewModel.ApplicationGroups[0].Executables);
 
-            await viewModel.RemoveApplicationGroupAsync(TestContext.Current.CancellationToken);
-            Assert.Contains("first", viewModel.ApplicationGroupEditorStatus, StringComparison.OrdinalIgnoreCase);
+            await viewModel.Groups.RemoveApplicationGroupAsync(TestContext.Current.CancellationToken);
+            Assert.Contains("first", viewModel.Groups.ApplicationGroupEditorStatus, StringComparison.OrdinalIgnoreCase);
         }
 
         [Fact]
@@ -99,9 +99,9 @@ namespace FocusRgb.App.Tests
             var group = viewModel.ApplicationGroups[0];
             var mapping = viewModel.MappingEditor.Mappings.Single(item => item.SelectedApplicationGroup.Id == group.Id);
             viewModel.MappingEditor.Remove(mapping);
-            viewModel.EditingApplicationGroup = group;
+            viewModel.Groups.EditingApplicationGroup = group;
 
-            await viewModel.RemoveApplicationGroupAsync(TestContext.Current.CancellationToken);
+            await viewModel.Groups.RemoveApplicationGroupAsync(TestContext.Current.CancellationToken);
             viewModel.MappingEditor.Cancel();
 
             Assert.Contains(group, viewModel.ApplicationGroups);
@@ -112,7 +112,7 @@ namespace FocusRgb.App.Tests
         public async Task ApplicationGroupEditor_AcceptsDetectedAndManualExecutables()
         {
             var viewModel = MainWindowViewModel.CreatePreview();
-            viewModel.EditingApplicationGroup = viewModel.ApplicationGroups[0];
+            viewModel.Groups.EditingApplicationGroup = viewModel.ApplicationGroups[0];
             await viewModel.ObserveApplicationsAsync(new ApplicationObservation
             {
                 RunningExecutables = ["Rider.exe", "Code.exe", "rider.EXE"]
@@ -123,14 +123,14 @@ namespace FocusRgb.App.Tests
                 RunningExecutables = ["Code.exe", "Rider.exe", "Spotify.exe"]
             }, TestContext.Current.CancellationToken);
             Assert.Equal("Rider.exe", viewModel.SelectedDetectedExecutable);
-            viewModel.AddDetectedExecutable();
-            viewModel.ManualExecutable = "tool.exe";
-            viewModel.AddManualExecutable();
+            viewModel.Groups.AddDetectedExecutable();
+            viewModel.Groups.ManualExecutable = "tool.exe";
+            viewModel.Groups.AddManualExecutable();
 
             Assert.Equal(["Code.exe", "Rider.exe", "Spotify.exe"], viewModel.DetectedExecutables);
-            Assert.Contains("Rider.exe", viewModel.DraftExecutables);
-            Assert.Contains("tool.exe", viewModel.DraftExecutables);
-            Assert.False(viewModel.AddDraftExecutable("not-an-executable"));
+            Assert.Contains("Rider.exe", viewModel.Groups.DraftExecutables);
+            Assert.Contains("tool.exe", viewModel.Groups.DraftExecutables);
+            Assert.False(viewModel.Groups.AddDraftExecutable("not-an-executable"));
         }
 
         [Fact]
@@ -153,10 +153,10 @@ namespace FocusRgb.App.Tests
                 startup = await new LocalStateStore(directory).InitializeAsync(
                     DateTimeOffset.UtcNow.AddMilliseconds(1), TestContext.Current.CancellationToken);
                 var viewModel = MainWindowViewModel.CreatePersistent(startup.Snapshot!, store);
-                viewModel.EditingApplicationGroup = viewModel.ApplicationGroups[0];
-                viewModel.ApplicationGroupName = "Development tools";
-                viewModel.AddDraftExecutable("Rider.exe");
-                await viewModel.SaveApplicationGroupAsync(TestContext.Current.CancellationToken);
+                viewModel.Groups.EditingApplicationGroup = viewModel.ApplicationGroups[0];
+                viewModel.Groups.ApplicationGroupName = "Development tools";
+                viewModel.Groups.AddDraftExecutable("Rider.exe");
+                await viewModel.Groups.SaveApplicationGroupAsync(TestContext.Current.CancellationToken);
                 viewModel.MappingEditor.Mappings[0].Eligibility = "while-running";
                 await viewModel.SaveMappingsAsync(TestContext.Current.CancellationToken);
 

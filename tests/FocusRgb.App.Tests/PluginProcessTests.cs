@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
-using FocusRgb.App.Plugins;
-using FocusRgb.Core.Protocol;
+using FocusRgb.App.Plugins.Packages;
+using FocusRgb.App.Plugins.Runtime;
+using FocusRgb.App.Views.Dialogs;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
+using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Selection;
 using FocusRgb.TestSupport;
 

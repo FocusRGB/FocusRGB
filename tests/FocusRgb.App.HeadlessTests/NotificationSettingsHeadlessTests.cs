@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.HeadlessTests
 {
@@ -14,9 +15,9 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var size = window.FindControl<ComboBox>("NotificationSizePicker")!;
-                var background = window.FindControl<ComboBox>("NotificationBackgroundPicker")!;
-                var duration = window.FindControl<ComboBox>("NotificationDurationPicker")!;
+                var size = window.SettingsView.FindControl<ComboBox>("NotificationSizePicker")!;
+                var background = window.SettingsView.FindControl<ComboBox>("NotificationBackgroundPicker")!;
+                var duration = window.SettingsView.FindControl<ComboBox>("NotificationDurationPicker")!;
                 Assert.Equal("Medium", size.SelectedItem);
                 Assert.Equal("Dark", background.SelectedItem);
                 Assert.Equal(3, duration.SelectedItem);
@@ -24,9 +25,9 @@ namespace FocusRgb.App.HeadlessTests
                 background.SelectedItem = "Blue";
                 duration.SelectedItem = 2;
                 Assert.True(model.IsApplicationSettingsDirty);
-                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
                 size.SelectedItem = "Large";
-                model.CancelApplicationSettings();
+                model.Preferences.CancelApplicationSettings();
                 Assert.Equal("Small", size.SelectedItem);
                 Assert.Equal("Blue", background.SelectedItem);
                 Assert.Equal(2, duration.SelectedItem);

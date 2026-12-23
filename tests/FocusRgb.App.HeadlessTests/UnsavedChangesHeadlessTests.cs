@@ -5,6 +5,8 @@ using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.HeadlessTests
 {
@@ -64,7 +66,7 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 var source = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Header, "Profiles"));
                 tabs.SelectedItem = source;
-                model.ProfileEffect = "";
+                model.Profile.ProfileEffect = "";
                 Assert.True(model.IsProfileDirty);
                 if (close) window.Close();
                 else tabs.SelectedIndex = 0;
@@ -178,7 +180,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                model.CloseButtonBehavior = "Exit application";
+                model.Preferences.CloseButtonBehavior = "Exit application";
                 var exits = 0;
                 window.ExitRequested += (_, _) => exits++;
                 window.UnsavedChangesPrompt = () => Task.FromResult(UnsavedChangesChoice.Save);
@@ -240,7 +242,7 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 var source = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Header, "Profiles"));
                 tabs.SelectedItem = source;
-                model.ProfileEffect = "";
+                model.Profile.ProfileEffect = "";
                 Assert.True(model.IsProfileDirty);
                 window.UnsavedChangesPrompt = () => Task.FromResult(UnsavedChangesChoice.Save);
                 if (close) window.Close();
@@ -260,11 +262,11 @@ namespace FocusRgb.App.HeadlessTests
         {
             switch (editor)
             {
-                case "Settings": model.DebuggingMode = true; model.VerboseLogging = true; break;
+                case "Settings": model.Preferences.DebuggingMode = true; model.Preferences.VerboseLogging = true; break;
                 case "Focus": model.MappingEditor.BeginCreate(); break;
                 case "Profiles":
-                    model.EditingProfile = model.Profiles.First(profile => profile.Id != "default");
-                    model.ProfileName = "Changed profile";
+                    model.Profile.EditingProfile = model.Profiles.First(profile => profile.Id != "default");
+                    model.Profile.ProfileName = "Changed profile";
                     break;
             }
             Assert.True(model.HasUnsavedChanges(EditorDrafts.All));
@@ -272,9 +274,9 @@ namespace FocusRgb.App.HeadlessTests
 
         private static void AssertDraftValues(MainWindowViewModel model, string editor, int answer)
         {
-            if (editor == "Settings" && answer != 0) Assert.Equal(answer == 2, model.VerboseLogging);
+            if (editor == "Settings" && answer != 0) Assert.Equal(answer == 2, model.Preferences.VerboseLogging);
             if (editor == "Profiles" && answer != 0)
-                Assert.Equal(answer == 2, model.ProfileName == "Changed profile");
+                Assert.Equal(answer == 2, model.Profile.ProfileName == "Changed profile");
             if (editor == "Focus" && answer != 0) Assert.False(model.MappingEditor.HasEditor);
         }
     }

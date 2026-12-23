@@ -40,8 +40,8 @@ namespace FocusRgb.App.Tests
             };
             if (savePreferences)
             {
-                model.ApplicationTheme = "Dark";
-                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                model.Preferences.ApplicationTheme = "Dark";
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
             }
             var before = await File.ReadAllBytesAsync(Path.Combine(directory.Path, LocalStateStore.StateFileName), TestContext.Current.CancellationToken);
             foreach (var foreground in new[] { "chrome.exe", "chrome.exe", "Code.exe", "chrome.exe" })

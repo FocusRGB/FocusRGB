@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.HeadlessTests
 {
@@ -17,15 +18,15 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var toggle = window.FindControl<CheckBox>("IncludeBetaPluginsCheckBox")!;
+                var toggle = window.SettingsView.FindControl<CheckBox>("IncludeBetaPluginsCheckBox")!;
                 Assert.True(toggle.IsChecked);
                 toggle.IsChecked = false;
-                Assert.False(viewModel.IncludeBetaPlugins);
-                Assert.True(viewModel.SavedIncludeBetaPlugins);
-                viewModel.CancelApplicationSettings();
+                Assert.False(viewModel.Preferences.IncludeBetaPlugins);
+                Assert.True(viewModel.Preferences.SavedIncludeBetaPlugins);
+                viewModel.Preferences.CancelApplicationSettings();
                 Assert.True(toggle.IsChecked);
 
-                window.FindControl<Button>("AboutButton")!
+                window.SettingsView.FindControl<Button>("AboutButton")!
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var about = Assert.Single(window.OwnedWindows);
                 Assert.Equal("About FocusRGB", about.Title);

@@ -2,11 +2,12 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
+using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Rendering;
-using FocusRgb.Core.Persistence;
 using FocusRgb.TestSupport;
 
 namespace FocusRgb.App.HeadlessTests
@@ -31,7 +32,7 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var source = window.FindControl<ComboBox>("LightingSourcePicker")!;
+                var source = window.SettingsView.FindControl<ComboBox>("LightingSourcePicker")!;
                 model.SelectedProfile = model.Profiles[1];
                 Assert.Equal("other-output", source.SelectedItem);
                 Assert.False(model.IsApplicationSettingsDirty);
@@ -39,7 +40,7 @@ namespace FocusRgb.App.HeadlessTests
                 model.SelectedProfile = model.Profiles[0];
                 Assert.Equal("FocusRGB Built-in", source.SelectedItem);
                 Assert.True(model.IsApplicationSettingsDirty);
-                model.CancelApplicationSettings();
+                model.Preferences.CancelApplicationSettings();
                 Assert.Equal("SignalRGB", source.SelectedItem);
             }
             finally
@@ -65,15 +66,15 @@ namespace FocusRgb.App.HeadlessTests
             coordinator.ExternalApplicationStillRunning += (_, item) => notice = item.PluginId;
             var model = MainWindowViewModel.CreatePersistent(startup, store, outputCoordinator: coordinator,
                 runtimeStatus: initial, pluginGateway: gateway);
-            model.LightingSource = "FocusRGB Built-in";
+            model.Preferences.LightingSource = "FocusRGB Built-in";
             Assert.Single(gateway.Calls);
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
             Assert.Equal(["apply", "release", "deactivate"], gateway.Calls);
             Assert.Equal("signalrgb", notice);
             Assert.Contains("No frame rendered", model.RuntimeStatusMessage);
             Assert.Null(sink.Latest);
-            model.LightingSource = "SignalRGB";
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            model.Preferences.LightingSource = "SignalRGB";
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
             Assert.Equal(["apply", "release", "deactivate", "apply"], gateway.Calls);
             Assert.Null(sink.Latest);
         }
@@ -99,8 +100,8 @@ namespace FocusRgb.App.HeadlessTests
             await editor.SaveAsync();
             Assert.Single(gateway.Calls);
             Assert.Null(sink.Latest);
-            model.LightingSource = "FocusRGB Built-in";
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            model.Preferences.LightingSource = "FocusRGB Built-in";
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
             Assert.Equal(46, sink.Latest!.Samples.Length);
             editor.Index = 2;
             editor.ToggleEnabled();
@@ -128,27 +129,27 @@ namespace FocusRgb.App.HeadlessTests
             var sink = new InMemoryFrameSink();
             using var coordinator = new OutputCoordinator(gateway, startup.NativeSetup, startup.NativeLayouts, sink);
             var model = MainWindowViewModel.CreatePersistent(startup, store, outputCoordinator: coordinator, pluginGateway: gateway);
-            model.SelectedProfileLayout = model.ProfileLayoutOptions.Single(item => item.ResourceId == "desk");
-            await model.SaveProfileAsync(token);
-            model.LightingSource = model.LightingSources[0];
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
-            Assert.Null(model.SelectedProfileEffect);
+            model.Profile.SelectedProfileLayout = model.Profile.ProfileLayoutOptions.Single(item => item.ResourceId == "desk");
+            await model.Profile.SaveProfileAsync(token);
+            model.Preferences.LightingSource = model.Preferences.LightingSources[0];
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
+            Assert.Null(model.Profile.SelectedProfileEffect);
             Assert.False(model.IsProfileDirty);
             Assert.Equal("fallback", coordinator.CurrentStatus!.Effective.Source);
             Assert.Equal("native-output-unavailable", Assert.Single(coordinator.CurrentStatus.Pending).ReasonCode);
             Assert.Empty(gateway.Calls);
-            model.SelectedProfileEffect = Assert.Single(model.ProfileEffectOptions);
-            model.CancelProfile();
-            Assert.Null(model.SelectedProfileEffect);
-            model.SelectedProfileEffect = Assert.Single(model.ProfileEffectOptions);
+            model.Profile.SelectedProfileEffect = Assert.Single(model.Profile.ProfileEffectOptions);
+            model.Profile.CancelProfile();
+            Assert.Null(model.Profile.SelectedProfileEffect);
+            model.Profile.SelectedProfileEffect = Assert.Single(model.Profile.ProfileEffectOptions);
             Assert.Empty(gateway.Calls);
-            await model.SaveProfileAsync(token);
+            await model.Profile.SaveProfileAsync(token);
             Assert.Contains("apply", gateway.Calls);
-            model.EditingProfile = model.Profiles.Single(item => item.Id == "movie");
-            Assert.Null(model.SelectedProfileEffect);
-            model.LightingSource = model.LightingSources[1];
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
-            Assert.True(model.IsScreenAmbience);
+            model.Profile.EditingProfile = model.Profiles.Single(item => item.Id == "movie");
+            Assert.Null(model.Profile.SelectedProfileEffect);
+            model.Preferences.LightingSource = model.Preferences.LightingSources[1];
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
+            Assert.True(model.Profile.IsScreenAmbience);
             Assert.Equal(16, sink.Latest!.Samples.Length);
             var saved = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!.Settings;
             Assert.Equal(new BuiltInSelection("aurora", "desk"), saved.Profiles![0].BuiltIn);
@@ -210,35 +211,35 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var source = window.FindControl<ComboBox>("LightingSourcePicker")!;
+                var source = window.SettingsView.FindControl<ComboBox>("LightingSourcePicker")!;
                 Assert.Equal("SignalRGB", source.SelectedItem);
                 source.SelectedIndex = 1;
                 Assert.False(model.IsBuiltIn);
-                model.CancelApplicationSettings();
+                model.Preferences.CancelApplicationSettings();
                 Assert.Equal(0, source.SelectedIndex);
                 source.SelectedItem = "FocusRGB Built-in";
-                Assert.True(await model.SaveApplicationSettingsAsync(token));
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
                 Assert.True(model.IsBuiltIn);
-                Assert.Contains("selected layout", model.ProfileResourceStatus);
-                var effect = window.FindControl<ComboBox>("ProfileEffectPicker")!;
+                Assert.Contains("selected layout", model.Profile.ProfileResourceStatus);
+                var effect = window.ProfilesView.FindControl<ComboBox>("ProfileEffectPicker")!;
                 Assert.Equal(7, effect.ItemCount);
-                Assert.Equal("Solid Warm White", model.ProfileEffect);
-                Assert.Equal(1, window.FindControl<ComboBox>("ProfileLayoutPicker")!.ItemCount);
-                var monitorRow = window.FindControl<Grid>("MonitorRow")!;
+                Assert.Equal("Solid Warm White", model.Profile.ProfileEffect);
+                Assert.Equal(1, window.ProfilesView.FindControl<ComboBox>("ProfileLayoutPicker")!.ItemCount);
+                var monitorRow = window.ProfilesView.FindControl<Grid>("MonitorRow")!;
                 Assert.False(monitorRow.IsVisible);
                 effect.SelectedIndex = 6;
-                Assert.Equal("Screen Ambience", model.ProfileEffect);
+                Assert.Equal("Screen Ambience", model.Profile.ProfileEffect);
                 Assert.True(monitorRow.IsVisible);
                 effect.SelectedIndex = 3;
                 Assert.False(monitorRow.IsVisible);
-                Assert.Equal("Sunset Gradient", model.ProfileEffect);
-                await model.SaveProfileAsync(token);
+                Assert.Equal("Sunset Gradient", model.Profile.ProfileEffect);
+                await model.Profile.SaveProfileAsync(token);
                 var restart = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
-                Assert.Equal("Sunset Gradient", MainWindowViewModel.CreatePersistent(restart, store).ProfileEffect);
-                model.ProfileName = "Duplicate";
-                await model.SaveProfileAsAsync(token);
+                Assert.Equal("Sunset Gradient", MainWindowViewModel.CreatePersistent(restart, store).Profile.ProfileEffect);
+                model.Profile.ProfileName = "Duplicate";
+                await model.Profile.SaveProfileAsAsync(token);
                 source.SelectedIndex = 0;
-                Assert.True(await model.SaveApplicationSettingsAsync(token));
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
                 var saved = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!.Settings;
                 Assert.Equal(8, saved.SchemaVersion);
                 Assert.Equal("external", saved.Application!.LightingSource);

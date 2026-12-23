@@ -1,6 +1,7 @@
-using FocusRgb.LocalMcp;
 using Avalonia;
 using Avalonia.Threading;
+using FocusRgb.App.Hosting;
+using FocusRgb.LocalMcp;
 
 namespace FocusRgb.App
 {

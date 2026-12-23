@@ -1,6 +1,6 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -8,6 +8,8 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Pages;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.HeadlessTests
 {
@@ -28,7 +30,7 @@ namespace FocusRgb.App.HeadlessTests
             try
             {
                 window.UpdateLayout();
-                var list = window.FindControl<ListBox>("FocusList")!;
+                var list = window.FocusView.FindControl<ListBox>("FocusList")!;
                 var scroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
                 var row = list.GetVisualDescendants().OfType<Grid>().First(grid => grid.Name == "FocusRow");
                 var start = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
@@ -198,7 +200,7 @@ namespace FocusRgb.App.HeadlessTests
         }
         private static TextBlock ObserveDraftStatus(MainWindow window, MappingEditorViewModel editor, bool editing)
         {
-            var status = window.FindControl<TextBlock>("FocusDraftStatusText")!;
+            var status = window.FocusView.FindControl<TextBlock>("FocusDraftStatusText")!;
             Assert.Equal(editing, editor.IsDirty);
             Assert.Equal(editing, status.IsVisible);
             editor.PropertyChanged += (_, _) => Assert.Equal(editing, editor.IsDirty);

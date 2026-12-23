@@ -3,6 +3,8 @@ using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Rendering;
@@ -27,25 +29,25 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                Assert.Equal("default", model.EditingProfile!.Id);
+                Assert.Equal("default", model.Profile.EditingProfile!.Id);
                 Assert.False(window.VisibleButton("Remove").IsEffectivelyEnabled);
                 Assert.True(window.VisibleButton("Preview saved output (10s)").IsEffectivelyEnabled);
                 Assert.True(window.VisibleButton("Stop output preview").IsEffectivelyEnabled);
 
                 var name = window.GetVisualDescendants().OfType<TextBox>().Single(box => box.IsEffectivelyVisible);
-                var effect = window.FindControl<ComboBox>("ProfileEffectPicker")!;
-                var layout = window.FindControl<ComboBox>("ProfileLayoutPicker")!;
-                var monitor = window.FindControl<Grid>("MonitorRow")!.GetLogicalDescendants().OfType<ComboBox>().Single();
+                var effect = window.ProfilesView.FindControl<ComboBox>("ProfileEffectPicker")!;
+                var layout = window.ProfilesView.FindControl<ComboBox>("ProfileLayoutPicker")!;
+                var monitor = window.ProfilesView.FindControl<Grid>("MonitorRow")!.GetLogicalDescendants().OfType<ComboBox>().Single();
                 Assert.False(monitor.IsEffectivelyVisible);
                 name.Text = "Cinema";
-                effect.SelectedItem = model.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
-                layout.SelectedItem = model.ProfileLayoutOptions.Single(item => item.ResourceId == "desk");
+                effect.SelectedItem = model.Profile.ProfileEffectOptions.Single(item => item.ResourceId == "screen-ambience");
+                layout.SelectedItem = model.Profile.ProfileLayoutOptions.Single(item => item.ResourceId == "desk");
                 Assert.True(monitor.IsEffectivelyVisible);
-                monitor.SelectedItem = model.MonitorOptions.Single(item => item.ResourceId == "second");
+                monitor.SelectedItem = model.Profile.MonitorOptions.Single(item => item.ResourceId == "second");
                 var copied = await window.ClickAndReadSettingsAsync("Save As", temp.Path);
                 var copy = copied.Profiles!.Single(profile => profile.DisplayName == "Cinema");
                 Assert.NotEqual("default", copy.Id);
-                Assert.Equal(copy.Id, model.EditingProfile!.Id);
+                Assert.Equal(copy.Id, model.Profile.EditingProfile!.Id);
                 Assert.Equal("screen-ambience", copy.BuiltIn!.EffectId);
                 Assert.Equal("desk", copy.BuiltIn.LayoutId);
                 Assert.Equal("second", copy.BuiltIn.ScreenAmbience!.MonitorId);
@@ -55,7 +57,7 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Equal("Evening", saved.Profiles!.Single(profile => profile.Id == copy.Id).DisplayName);
                 name.Text = "Discard";
                 monitor.SelectedIndex = 0;
-                Assert.Equal("", model.SelectedMonitor!.ResourceId);
+                Assert.Equal("", model.Profile.SelectedMonitor!.ResourceId);
                 Assert.True(model.IsProfileDirty);
                 window.ClickButton("Cancel");
                 Assert.False(model.IsProfileDirty);

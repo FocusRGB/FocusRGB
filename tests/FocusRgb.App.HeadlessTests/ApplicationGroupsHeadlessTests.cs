@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 using FocusRgb.Core.Persistence;
 using FocusRgb.TestSupport;
 
@@ -23,12 +24,12 @@ namespace FocusRgb.App.HeadlessTests
             window.Show();
             try
             {
-                var original = model.EditingApplicationGroup!.Id;
+                var original = model.Groups.EditingApplicationGroup!.Id;
                 var boxes = window.GetVisualDescendants().OfType<TextBox>();
                 var manual = boxes.Single(box => AutomationProperties.GetName(box) == "Manual executable name" && box.IsEffectivelyVisible);
                 var name = boxes.Single(box => AutomationProperties.GetName(box) == "Application group name");
-                var list = window.GetVisualDescendants().OfType<ListBox>().Single(box => ReferenceEquals(box.ItemsSource, model.DraftExecutables));
-                var initial = model.DraftExecutables.ToArray();
+                var list = window.GetVisualDescendants().OfType<ListBox>().Single(box => ReferenceEquals(box.ItemsSource, model.Groups.DraftExecutables));
+                var initial = model.Groups.DraftExecutables.ToArray();
                 var expected = initial.Append("editor.exe");
                 manual.Text = "editor.exe";
                 window.ClickButton("Add name");
@@ -40,7 +41,7 @@ namespace FocusRgb.App.HeadlessTests
                 var copy = copied.ApplicationGroups!.Single(group => group.DisplayName == "Tools");
                 Assert.NotEqual(original, copy.Id);
                 Assert.Equal(expected, copy.Executables);
-                Assert.Equal(copy.Id, model.EditingApplicationGroup!.Id);
+                Assert.Equal(copy.Id, model.Groups.EditingApplicationGroup!.Id);
 
                 list.SelectedItem = "editor.exe";
                 window.ClickButton("Remove application");

@@ -1,0 +1,70 @@
+<local:WindowPage xmlns:local="using:FocusRgb.App.Views.Pages"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:items="using:FocusRgb.App.ViewModels.Items"
+        xmlns:vm="using:FocusRgb.App.ViewModels"
+        x:Class="FocusRgb.App.Views.Pages.ProfilesPage"
+        x:DataType="vm:MainWindowViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="28,16" Spacing="16" MaxWidth="720" HorizontalAlignment="Stretch">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Profiles" FontSize="26" FontWeight="SemiBold" />
+        <CheckBox Grid.Column="1" Content="Live preview" IsChecked="{Binding Profile.ProfileLivePreview}" VerticalAlignment="Center" />
+      </Grid>
+      <TextBlock Text="Each profile contains exactly one effect and one layout." Opacity="0.7" />
+      <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile.EditingProfile}"
+                AutomationProperties.Name="Profile to edit"
+                IsEnabled="{Binding !IsSettingsSavePending}" PlaceholderText="No profiles available">
+        <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+      <Border IsVisible="{Binding Profile.HasEditingProfile}" Padding="16" CornerRadius="8" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="12">
+            <TextBlock Text="Name" VerticalAlignment="Center" /><TextBox Grid.Column="1" Text="{Binding Profile.ProfileName}" />
+            <TextBlock Grid.Row="1" Text="Effect" VerticalAlignment="Center" />
+            <ComboBox x:Name="ProfileEffectPicker" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Profile.ProfileEffectOptions}"
+                      SelectedItem="{Binding Profile.SelectedProfileEffect}"
+                      AutomationProperties.Name="Provider effect" PlaceholderText="No provider effects available">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Grid.Row="2" Text="Layout" VerticalAlignment="Center" />
+            <ComboBox x:Name="ProfileLayoutPicker" Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Profile.ProfileLayoutOptions}"
+                      SelectedItem="{Binding Profile.SelectedProfileLayout}"
+                      AutomationProperties.Name="Provider layout" PlaceholderText="No provider layouts available">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Grid x:Name="MonitorRow" IsVisible="{Binding Profile.IsScreenAmbience}" ColumnDefinitions="120,*" ColumnSpacing="12">
+            <TextBlock Text="Monitor" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Profile.MonitorOptions}" SelectedItem="{Binding Profile.SelectedMonitor}"
+                      AutomationProperties.Name="Monitor">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <TextBlock Text="{Binding Profile.ProfileResourceStatus}" Opacity="0.7" TextWrapping="Wrap" />
+          <Grid IsVisible="{Binding !IsBuiltIn}" ColumnDefinitions="120,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="12">
+            <TextBlock Text="Fallback" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Profile.ProfileFallbackKinds}" SelectedItem="{Binding Profile.ProfileFallbackKind}"
+                      AutomationProperties.Name="Fallback kind" />
+            <TextBlock Grid.Row="1" Text="Fallback profile" VerticalAlignment="Center" IsVisible="{Binding Profile.IsProfileFallback}" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Profiles}"
+                      SelectedItem="{Binding Profile.ProfileFallbackProfile}" IsVisible="{Binding Profile.IsProfileFallback}"
+                      AutomationProperties.Name="Fallback profile"
+                      PlaceholderText="Select a fallback profile">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !IsSettingsSavePending}">
+            <Button Content="Save" Click="SaveProfile_OnClick" />
+            <Button Content="Save As" Click="SaveProfileAs_OnClick" />
+            <Button Content="Preview saved output (10s)" Click="PreviewProfile_OnClick" IsEnabled="{Binding Profile.HasEditingProfile}" />
+            <Button Content="Stop output preview" Click="StopPreview_OnClick" />
+            <Button Content="Cancel" Click="CancelProfile_OnClick" />
+            <Button Content="Remove" Click="RemoveProfile_OnClick" IsEnabled="{Binding Profile.CanRemoveEditingProfile}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <TextBlock Text="{Binding Profile.ProfileEditorStatus}" Opacity="0.7" />
+    </StackPanel>
+  </ScrollViewer>
+</local:WindowPage>

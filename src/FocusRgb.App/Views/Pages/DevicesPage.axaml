@@ -1,0 +1,68 @@
+<local:PackagePage xmlns:local="using:FocusRgb.App.Views.Pages"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:items="using:FocusRgb.App.ViewModels.Items"
+        xmlns:vm="using:FocusRgb.App.ViewModels"
+        x:Class="FocusRgb.App.Views.Pages.DevicesPage"
+        x:DataType="vm:MainWindowViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="28,16" Spacing="16">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="Devices" FontSize="26" FontWeight="SemiBold" />
+        <Button Grid.Column="1" x:Name="AddDeviceButton" Content="Add device" Click="AddDevice_OnClick" />
+      </Grid>
+      <TextBlock Text="No drivers installed. Choose Add device to install one."
+                 IsVisible="{Binding Device.HasNoDrivers}" TextWrapping="Wrap" />
+      <ItemsControl x:Name="InstalledDrivers" ItemsSource="{Binding Device.Drivers}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="items:InstalledPluginItemViewModel">
+            <Border Padding="16" Margin="0,0,0,10" CornerRadius="8"
+                    BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="1">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Id}" Opacity="0.7" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Content="Enable" IsVisible="{Binding !CanDisable}" IsEnabled="{Binding CanEnable}"
+                            CommandParameter="{Binding}" Click="EnablePluginOnClick" />
+                    <Button Content="Disable" IsVisible="{Binding CanDisable}"
+                            CommandParameter="{Binding}" Click="DisablePluginOnClick" />
+                    <Button Content="Configure" IsEnabled="{Binding CanConfigure}"
+                            CommandParameter="{Binding}" Click="ConfigurePluginOnClick" />
+                  </StackPanel>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding Version}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Origin}" VerticalAlignment="Center" />
+                  <Button Content="{Binding UpdateText}" IsVisible="{Binding HasUpdate}"
+                          CommandParameter="{Binding}" Click="UpdatePluginOnClick" />
+                  <Button Content="Uninstall" CommandParameter="{Binding}" Click="UninstallPluginOnClick" />
+                </StackPanel>
+                <TextBlock Text="{Binding DeviceSummary}" TextWrapping="Wrap" />
+                <StackPanel IsVisible="{Binding NeedsRecovery}" Spacing="8">
+                  <TextBlock Text="This driver recovered. Resume lighting?" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Accept" CommandParameter="{Binding}" Click="AcceptRecoveryOnClick" />
+                    <Button Content="Decline" CommandParameter="{Binding}" Click="DeclineRecoveryOnClick" />
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="{Binding Device.DeviceActionStatus}" TextWrapping="Wrap" />
+      <StackPanel Spacing="8" IsVisible="{Binding IsBuiltIn}">
+        <TextBlock Text="Native fallback" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock Text="Save the active profile's built-in effect, layout and assigned devices for fallback."
+                   TextWrapping="Wrap" />
+        <Button x:Name="ApplyNativeSetupButton" Content="Apply native setup"
+                IsEnabled="{Binding !IsSettingsSavePending}" Click="ApplyNativeSetup_OnClick" />
+        <TextBlock Text="{Binding Device.NativeSetupStatus}" TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</local:PackagePage>

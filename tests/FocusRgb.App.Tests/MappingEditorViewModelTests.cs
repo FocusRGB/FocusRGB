@@ -94,7 +94,7 @@ namespace FocusRgb.App.Tests
         [InlineData(182, 6)]
         [InlineData(210, 12)]
         public void MappingAutoScroll_ScalesAndBoundsSpeedAtEdges(double pointerY, double expected) =>
-            Assert.Equal(expected, MainWindow.MappingAutoScrollDelta(pointerY, 200));
+            Assert.Equal(expected, FocusRgb.App.Views.Pages.FocusPage.MappingAutoScrollDelta(pointerY, 200));
 
         [Theory]
         [InlineData(0, -1, 0)]
@@ -134,7 +134,7 @@ namespace FocusRgb.App.Tests
         [InlineData(4, 0, true)]
         [InlineData(0, -4, true)]
         public void MappingDrag_WaitsForMovementThreshold(double x, double y, bool expected) =>
-            Assert.Equal(expected, MainWindow.HasMappingDragThreshold(default, new Avalonia.Point(x, y)));
+            Assert.Equal(expected, FocusRgb.App.Views.Pages.FocusPage.HasMappingDragThreshold(default, new Avalonia.Point(x, y)));
 
         [Fact]
         public void CreatePreview_LoadsNamedGroupsAndMappingsInSavedOrder()

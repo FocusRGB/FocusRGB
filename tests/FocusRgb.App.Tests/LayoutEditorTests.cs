@@ -1,4 +1,6 @@
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Rendering;
@@ -422,8 +424,8 @@ namespace FocusRgb.App.Tests
             Assert.True((await store.SaveLayoutsAsync(LegacyLayouts.Create(), token)).IsSuccess);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var model = MainWindowViewModel.CreatePersistent(startup, store);
-            model.LightingSource = "FocusRGB Built-in";
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            model.Preferences.LightingSource = "FocusRGB Built-in";
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
             var editor = model.LayoutEditor;
             await editor.RemoveAsync();
             Assert.Contains("protected", editor.Status);
@@ -438,13 +440,13 @@ namespace FocusRgb.App.Tests
             editor.ZoomIn();
             await editor.SaveAsAsync();
             Assert.False(editor.IsDirty);
-            Assert.Equal(2, model.ProfileLayoutOptions.Count);
-            Assert.Equal("starter", model.SelectedProfileLayout!.ResourceId);
-            model.SelectedProfileLayout = model.ProfileLayoutOptions[1];
-            model.SelectedProfileEffect = model.ProfileEffectOptions[3];
-            await model.SaveProfileAsync(token);
+            Assert.Equal(2, model.Profile.ProfileLayoutOptions.Count);
+            Assert.Equal("starter", model.Profile.SelectedProfileLayout!.ResourceId);
+            model.Profile.SelectedProfileLayout = model.Profile.ProfileLayoutOptions[1];
+            model.Profile.SelectedProfileEffect = model.Profile.ProfileEffectOptions[3];
+            await model.Profile.SaveProfileAsync(token);
             await editor.RemoveAsync();
-            Assert.Contains(model.ProfileName, editor.Status);
+            Assert.Contains(model.Profile.ProfileName, editor.Status);
             var restart = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var restored = MainWindowViewModel.CreatePersistent(restart, store).LayoutEditor;
             Assert.Equal("Monitor", restored.Name);
@@ -453,10 +455,10 @@ namespace FocusRgb.App.Tests
             Assert.Equal("sunset", restored.Effect.Id);
             Assert.False(restored.Grid);
             Assert.Equal(1, restored.Zoom);
-            model.SelectedProfileLayout = model.ProfileLayoutOptions[0];
-            await model.SaveProfileAsync(token);
+            model.Profile.SelectedProfileLayout = model.Profile.ProfileLayoutOptions[0];
+            await model.Profile.SaveProfileAsync(token);
             await editor.RemoveAsync();
-            Assert.Single(model.ProfileLayoutOptions);
+            Assert.Single(model.Profile.ProfileLayoutOptions);
             Assert.Equal("starter", editor.Selected!.Id);
         }
 
@@ -468,8 +470,8 @@ namespace FocusRgb.App.Tests
             var store = new LocalStateStore(temp.Path);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var model = MainWindowViewModel.CreatePersistent(startup, store);
-            model.EditingProfile = model.Profiles[1];
-            model.ProfileName = "Pending profile";
+            model.Profile.EditingProfile = model.Profiles[1];
+            model.Profile.ProfileName = "Pending profile";
             model.LayoutEditor.Name = "";
 
             Assert.False(await model.SaveUnsavedChangesAsync(EditorDrafts.Layouts));
@@ -487,8 +489,8 @@ namespace FocusRgb.App.Tests
             var store = new LocalStateStore(temp.Path);
             var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
             var model = MainWindowViewModel.CreatePersistent(startup, store);
-            model.LightingSource = "FocusRGB Built-in";
-            Assert.True(await model.SaveApplicationSettingsAsync(token));
+            model.Preferences.LightingSource = "FocusRGB Built-in";
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
             var editor = model.LayoutEditor;
             editor.Name = "Unsaved";
             var file = Path.Combine(temp.Path, LocalStateStore.LayoutsFileName);
@@ -497,7 +499,7 @@ namespace FocusRgb.App.Tests
             await editor.SaveAsAsync();
             Assert.True(editor.IsDirty);
             Assert.NotEmpty(editor.Status);
-            Assert.Single(model.ProfileLayoutOptions);
+            Assert.Single(model.Profile.ProfileLayoutOptions);
             Assert.Equal(newer, await File.ReadAllTextAsync(file, token));
         }
 

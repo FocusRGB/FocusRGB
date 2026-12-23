@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using FocusRgb.App.ViewModels;
+using FocusRgb.App.Views;
 
 namespace FocusRgb.App.HeadlessTests
 {
@@ -16,8 +17,8 @@ namespace FocusRgb.App.HeadlessTests
             {
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab => Equals(tab.Header, "Settings"));
-                var mode = window.FindControl<CheckBox>("DebuggingModeCheckBox")!;
-                var logging = window.FindControl<CheckBox>("DiagnosticLoggingCheckBox")!;
+                var mode = window.SettingsView.FindControl<CheckBox>("DebuggingModeCheckBox")!;
+                var logging = window.SettingsView.FindControl<CheckBox>("DiagnosticLoggingCheckBox")!;
                 Assert.False(mode.IsChecked);
                 Assert.False(logging.IsChecked);
                 Assert.False(logging.IsEnabled);
@@ -26,20 +27,20 @@ namespace FocusRgb.App.HeadlessTests
                 logging.IsChecked = true;
                 Assert.False(model.SavedDebuggingMode);
                 Assert.False(model.SavedVerboseLogging);
-                model.CancelApplicationSettings();
+                model.Preferences.CancelApplicationSettings();
                 Assert.False(logging.IsEnabled);
                 Assert.False(logging.IsChecked);
 
                 mode.IsChecked = true;
                 logging.IsChecked = true;
-                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
                 Assert.True(model.SavedDebuggingMode);
                 Assert.True(model.SavedVerboseLogging);
                 mode.IsChecked = false;
                 Assert.False(logging.IsEnabled);
                 Assert.False(logging.IsChecked);
                 Assert.True(model.SavedDebuggingMode);
-                Assert.True(await model.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
+                Assert.True(await model.Preferences.SaveApplicationSettingsAsync(TestContext.Current.CancellationToken));
                 Assert.False(model.SavedDebuggingMode);
                 Assert.True(model.SavedVerboseLogging);
                 mode.IsChecked = true;

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using FocusRgb.App.Plugins;
+using FocusRgb.App.Plugins.Packages;
 using FocusRgb.Core.Protocol;
 using FocusRgb.TestSupport;
 

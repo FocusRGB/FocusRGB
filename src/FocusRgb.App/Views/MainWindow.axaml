@@ -1,0 +1,81 @@
+<Window xmlns:local="using:FocusRgb.App.Views.Pages"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FocusRgb.App.ViewModels"
+        x:Class="FocusRgb.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="FocusRGB" Width="1040" Height="680" MinWidth="820" MinHeight="560"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <Border Padding="22,16" BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Text="FocusRGB" FontSize="24" FontWeight="SemiBold" />
+          <TextBlock Text="Lighting profiles that follow what you do" Opacity="0.65" />
+          <TextBlock IsVisible="{Binding HasReleaseWarning}" FontWeight="Bold" TextWrapping="Wrap"
+                     Text="External output release is unconfirmed. The provider may still control lights." />
+        </StackPanel>
+        <Border Grid.Column="1" Padding="10,5" CornerRadius="12" Background="#253B82F6">
+          <TextBlock Text="Local runtime · coordinated plugin output" Foreground="{DynamicResource ThemeForegroundBrush}" />
+        </Border>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" IsVisible="{Binding HasSettingsConflict}" Margin="12,10,12,0" Padding="12"
+            CornerRadius="8" BorderBrush="#F59E0B" BorderThickness="1">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="Settings changed elsewhere. Reload before saving the current editor draft."
+                   TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="Reload settings" Click="ReloadSettings_OnClick" />
+      </Grid>
+    </Border>
+
+    <Border x:Name="McpApprovalPanel" Grid.Row="2" IsVisible="False" Margin="12,10,12,0" Padding="14"
+            CornerRadius="8" BorderBrush="#3B82F6" BorderThickness="1">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="5">
+          <TextBlock Text="Command approval" FontWeight="SemiBold" />
+          <TextBlock x:Name="McpApprovalDetailsText" Opacity="0.7" TextWrapping="Wrap" />
+          <TextBlock x:Name="McpApprovalSummaryText" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Decline" Click="DeclineMcpApproval_OnClick" />
+          <Button Content="Approve" Click="ApproveMcpApproval_OnClick" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <TabControl x:Name="MainTabs" Grid.Row="3" TabStripPlacement="Left" Margin="12"
+                SelectionChanged="MainTabs_OnSelectionChanged">
+      <TabItem Header="Focus">
+        <local:FocusPage x:Name="FocusView" />
+      </TabItem>
+
+      <TabItem Header="Profiles">
+        <local:ProfilesPage x:Name="ProfilesView" />
+      </TabItem>
+
+      <TabItem Header="Layouts">
+        <local:LayoutsPage x:Name="LayoutsView" />
+      </TabItem>
+
+      <TabItem Header="Application Groups">
+        <local:ApplicationGroupsPage x:Name="ApplicationGroupsView" />
+      </TabItem>
+
+      <TabItem Header="Games">
+        <local:GamesPage x:Name="GamesView" />
+      </TabItem>
+
+      <TabItem Header="Plugins">
+        <local:PluginsPage x:Name="PluginsView" />
+      </TabItem>
+      <TabItem x:Name="DevicesTab" Header="Devices" IsEnabled="True">
+        <local:DevicesPage x:Name="DevicesView" />
+      </TabItem>
+      <TabItem Header="Settings">
+        <local:SettingsPage x:Name="SettingsView" />
+      </TabItem>
+    </TabControl>
+  </Grid>
+</Window>

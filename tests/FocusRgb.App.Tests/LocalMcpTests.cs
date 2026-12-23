@@ -4,7 +4,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using FocusRgb.App.Mcp;
-using FocusRgb.App.Plugins;
+using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.Core.Commands;
 using FocusRgb.Core.Persistence;
 using FocusRgb.LocalMcp;
