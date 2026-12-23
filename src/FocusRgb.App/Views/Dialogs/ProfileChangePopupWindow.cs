@@ -9,7 +9,7 @@ using Avalonia.Threading;
 using FocusRgb.App.Diagnostics;
 using FocusRgb.Core.Configuration;
 
-namespace FocusRgb.App
+namespace FocusRgb.App.Views.Dialogs
 {
     /// <summary>A single passive selection announcement; never an output confirmation.</summary>
     public sealed class ProfileChangePopupWindow : Window

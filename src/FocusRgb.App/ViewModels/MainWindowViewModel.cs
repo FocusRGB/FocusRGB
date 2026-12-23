@@ -1,3 +1,5 @@
+using FocusRgb.App.ViewModels.Pages;
+using FocusRgb.App.ViewModels.Items;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;

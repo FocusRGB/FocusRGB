@@ -1,8 +1,10 @@
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using FocusRgb.App.ViewModels;
 
-namespace FocusRgb.App
+namespace FocusRgb.App.Views.Dialogs
 {
     public sealed partial class AddDeviceWindow : Window
     {

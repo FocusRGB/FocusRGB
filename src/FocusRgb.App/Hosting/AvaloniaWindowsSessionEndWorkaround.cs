@@ -2,7 +2,7 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Platform;
 
-namespace FocusRgb.App
+namespace FocusRgb.App.Hosting
 {
     internal static class AvaloniaWindowsSessionEndWorkaround
     {

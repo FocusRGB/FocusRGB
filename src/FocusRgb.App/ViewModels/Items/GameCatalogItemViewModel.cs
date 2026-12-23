@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using FocusRgb.Core.Configuration;
 
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     /// <summary>Projects one cached or manually entered launcher-scoped game.</summary>
     public sealed class GameCatalogItemViewModel

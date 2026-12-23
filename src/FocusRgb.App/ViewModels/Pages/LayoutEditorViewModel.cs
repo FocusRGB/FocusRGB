@@ -1,3 +1,4 @@
+using FocusRgb.App.ViewModels.Items;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
@@ -8,7 +9,7 @@ using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Rendering;
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Pages
 {
     public sealed class LayoutDeviceViewModel(Strip strip, int index, string? label = null, int? count = null) : INotifyPropertyChanged
     {

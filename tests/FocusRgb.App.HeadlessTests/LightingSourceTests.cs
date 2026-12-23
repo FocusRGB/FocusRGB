@@ -1,3 +1,4 @@
+using FocusRgb.App.Views;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;

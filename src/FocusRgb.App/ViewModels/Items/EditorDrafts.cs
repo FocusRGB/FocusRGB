@@ -1,4 +1,4 @@
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     [Flags]
     internal enum EditorDrafts

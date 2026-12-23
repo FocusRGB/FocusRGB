@@ -1,3 +1,4 @@
+using FocusRgb.App.Hosting;
 using FocusRgb.LocalMcp;
 using Avalonia;
 using Avalonia.Threading;

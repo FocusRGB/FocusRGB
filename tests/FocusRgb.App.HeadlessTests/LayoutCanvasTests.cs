@@ -1,3 +1,6 @@
+using FocusRgb.App.ViewModels.Pages;
+using FocusRgb.App.Views;
+using FocusRgb.App.Views.Controls;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;

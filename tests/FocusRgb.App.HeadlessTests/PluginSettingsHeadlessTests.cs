@@ -1,3 +1,6 @@
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
+using FocusRgb.App.Views.Dialogs;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;

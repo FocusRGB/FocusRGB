@@ -1,4 +1,4 @@
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     /// <summary>One provider resource shown by the profile editor.</summary>
     public sealed class ProviderResourceOptionViewModel

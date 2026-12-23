@@ -1,7 +1,8 @@
+using FocusRgb.App.ViewModels.Pages;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     /// <summary>Edits one ordered application-or-game mapping draft.</summary>
     public sealed class MappingEditorItemViewModel : INotifyPropertyChanged

@@ -1,9 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:app="using:FocusRgb.App"
+        xmlns:app="using:FocusRgb.App.Views.Controls"
         xmlns:rendering="using:FocusRgb.Core.Rendering"
+        xmlns:items="using:FocusRgb.App.ViewModels.Items"
+        xmlns:pages="using:FocusRgb.App.ViewModels.Pages"
         xmlns:vm="using:FocusRgb.App.ViewModels"
-        x:Class="FocusRgb.App.MainWindow"
+        x:Class="FocusRgb.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="FocusRGB" Width="1040" Height="680" MinWidth="820" MinHeight="560"
         WindowStartupLocation="CenterScreen">
@@ -75,7 +77,7 @@
                             SelectionChanged="SelectedProfile_OnSelectionChanged"
                             PlaceholderText="No profiles available">
                     <ComboBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
+                      <DataTemplate x:DataType="items:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
                     </ComboBox.ItemTemplate>
                   </ComboBox>
                 </StackPanel>
@@ -122,7 +124,7 @@
                     <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
                   </ListBox.ItemsPanel>
                   <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:MappingEditorItemViewModel">
+                    <DataTemplate x:DataType="items:MappingEditorItemViewModel">
                         <Grid x:Name="FocusRow" Background="Transparent" Margin="4" MinHeight="30" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8"
                               AutomationProperties.Name="{Binding AccessibleName}"
                               PointerPressed="MappingDrag_OnPointerPressed" PointerCaptureLost="MappingDrag_OnPointerCaptureLost"
@@ -154,18 +156,18 @@
                 <StackPanel Spacing="12">
                 <ContentControl Content="{Binding MappingEditor.EditingMapping}">
                   <ContentControl.ContentTemplate>
-                    <DataTemplate x:DataType="vm:MappingEditorItemViewModel">
+                    <DataTemplate x:DataType="items:MappingEditorItemViewModel">
                       <StackPanel Spacing="10">
                         <TextBlock Text="Focus Details" FontSize="18" FontWeight="SemiBold" />
                         <TextBlock Text="Application or game" FontWeight="SemiBold" />
                         <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}"
                                   AutomationProperties.Name="Focus application or game">
-                          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:MappingTargetViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                          <ComboBox.ItemTemplate><DataTemplate x:DataType="items:MappingTargetViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
                         </ComboBox>
                         <TextBlock Text="Profile" FontWeight="SemiBold" />
                         <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
                                   AutomationProperties.Name="Focus profile">
-                          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                          <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
                         </ComboBox>
                         <TextBlock Text="Eligibility" FontWeight="SemiBold" />
                         <ComboBox ItemsSource="{Binding EligibilityOptions}" SelectedItem="{Binding Eligibility}"
@@ -205,7 +207,7 @@
             <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding EditingProfile}"
                       AutomationProperties.Name="Profile to edit"
                       IsEnabled="{Binding !IsSettingsSavePending}" PlaceholderText="No profiles available">
-              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
             </ComboBox>
             <Border IsVisible="{Binding HasEditingProfile}" Padding="16" CornerRadius="8" BorderBrush="{DynamicResource ThemeBorderMidBrush}" BorderThickness="1">
               <StackPanel Spacing="10">
@@ -215,20 +217,20 @@
                   <ComboBox x:Name="ProfileEffectPicker" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ProfileEffectOptions}"
                             SelectedItem="{Binding SelectedProfileEffect}"
                             AutomationProperties.Name="Provider effect" PlaceholderText="No provider effects available">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
                   </ComboBox>
                   <TextBlock Grid.Row="2" Text="Layout" VerticalAlignment="Center" />
                   <ComboBox x:Name="ProfileLayoutPicker" Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ProfileLayoutOptions}"
                             SelectedItem="{Binding SelectedProfileLayout}"
                             AutomationProperties.Name="Provider layout" PlaceholderText="No provider layouts available">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
                   </ComboBox>
                 </Grid>
                 <Grid x:Name="MonitorRow" IsVisible="{Binding IsScreenAmbience}" ColumnDefinitions="120,*" ColumnSpacing="12">
                   <TextBlock Text="Monitor" VerticalAlignment="Center" />
                   <ComboBox Grid.Column="1" ItemsSource="{Binding MonitorOptions}" SelectedItem="{Binding SelectedMonitor}"
                             AutomationProperties.Name="Monitor">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProviderResourceOptionViewModel"><TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" /></DataTemplate></ComboBox.ItemTemplate>
                   </ComboBox>
                 </Grid>
                 <TextBlock Text="{Binding ProfileResourceStatus}" Opacity="0.7" TextWrapping="Wrap" />
@@ -241,7 +243,7 @@
                             SelectedItem="{Binding ProfileFallbackProfile}" IsVisible="{Binding IsProfileFallback}"
                             AutomationProperties.Name="Fallback profile"
                             PlaceholderText="Select a fallback profile">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ProfileOptionViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
                   </ComboBox>
                 </Grid>
                 <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !IsSettingsSavePending}">
@@ -260,7 +262,7 @@
       </TabItem>
 
       <TabItem Header="Layouts">
-        <Grid DataContext="{Binding LayoutEditor}" x:DataType="vm:LayoutEditorViewModel"
+        <Grid DataContext="{Binding LayoutEditor}" x:DataType="pages:LayoutEditorViewModel"
               Margin="18,12" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" IsEnabled="{Binding CanEdit}">
           <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" ColumnSpacing="6" RowSpacing="6">
             <ComboBox x:Name="LayoutPicker" ItemsSource="{Binding Layouts}" SelectedItem="{Binding Selected}"
@@ -321,7 +323,7 @@
                   </Style>
                 </StackPanel.Styles>
                 <StackPanel.Resources>
-                    <DataTemplate x:Key="LayoutDevice" x:DataType="vm:LayoutDeviceViewModel">
+                    <DataTemplate x:Key="LayoutDevice" x:DataType="pages:LayoutDeviceViewModel">
                       <Border BorderBrush="#658BAF" BorderThickness="{Binding GroupBorder}" CornerRadius="{Binding GroupCorners}">
                       <StackPanel Margin="6,3">
                         <TextBlock Text="{Binding GroupHeading}" TextTrimming="CharacterEllipsis" IsVisible="{Binding GroupHeading, Converter={x:Static ObjectConverters.IsNotNull}}" FontWeight="SemiBold" />
@@ -428,7 +430,7 @@
             <ComboBox ItemsSource="{Binding ApplicationGroups}" SelectedItem="{Binding EditingApplicationGroup}"
                       AutomationProperties.Name="Application group to edit"
                       PlaceholderText="No application groups available">
-              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ApplicationGroupViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="items:ApplicationGroupViewModel"><TextBlock Text="{Binding DisplayName}" /></DataTemplate></ComboBox.ItemTemplate>
             </ComboBox>
             <Button IsVisible="{Binding HasNoEditingApplicationGroup}" Content="Save As"
                     Click="SaveApplicationGroupAs_OnClick" HorizontalAlignment="Left" />
@@ -487,7 +489,7 @@
                       AutomationProperties.Name="Game to inspect or edit"
                       PlaceholderText="{Binding GamePickerPlaceholder}">
               <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:GameCatalogItemViewModel">
+                <DataTemplate x:DataType="items:GameCatalogItemViewModel">
                   <StackPanel>
                     <TextBlock Text="{Binding DisplayLabel}" />
                     <TextBlock Text="{Binding Status}" FontSize="11" Opacity="0.65" />
@@ -511,7 +513,7 @@
                   <ListBox x:Name="DiscoveredGameExecutables" ItemsSource="{Binding GameExecutableOptions}" MinHeight="70" MaxHeight="240"
                            AutomationProperties.Name="Executables used for game matching">
                     <ListBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:GameExecutableOptionViewModel">
+                      <DataTemplate x:DataType="items:GameExecutableOptionViewModel">
                         <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" />
                       </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -578,7 +580,7 @@
                 <TextBlock Text="Installed" FontSize="18" FontWeight="SemiBold" />
                 <ItemsControl ItemsSource="{Binding InstalledPlugins}">
                   <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:InstalledPluginItemViewModel">
+                    <DataTemplate x:DataType="items:InstalledPluginItemViewModel">
                       <Border Padding="12" Margin="0,0,0,8" CornerRadius="8"
                               BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="1">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -617,7 +619,7 @@
                 </StackPanel>
                 <ItemsControl ItemsSource="{Binding OfficialPlugins}">
                   <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:OfficialPluginItemViewModel">
+                    <DataTemplate x:DataType="items:OfficialPluginItemViewModel">
                       <Border Padding="12" Margin="0,0,0,8" CornerRadius="8"
                               BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="1">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -664,7 +666,7 @@
                        IsVisible="{Binding HasNoDrivers}" TextWrapping="Wrap" />
             <ItemsControl x:Name="InstalledDrivers" ItemsSource="{Binding Drivers}">
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:InstalledPluginItemViewModel">
+                <DataTemplate x:DataType="items:InstalledPluginItemViewModel">
                   <Border Padding="16" Margin="0,0,0,10" CornerRadius="8"
                           BorderBrush="{DynamicResource ThemeBorderLowBrush}" BorderThickness="1">
                     <StackPanel Spacing="10">

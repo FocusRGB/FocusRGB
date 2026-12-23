@@ -1,3 +1,4 @@
+using FocusRgb.App.Hosting;
 namespace FocusRgb.App.Tests
 {
     public sealed class WindowsSessionEndMessageTests

@@ -12,7 +12,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using FocusRgb.App.Plugins;
 
-namespace FocusRgb.App
+namespace FocusRgb.App.Views.Dialogs
 {
     public sealed partial class PluginSettingsWindow : Window
     {

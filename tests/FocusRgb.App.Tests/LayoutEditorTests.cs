@@ -1,3 +1,5 @@
+using FocusRgb.App.ViewModels.Pages;
+using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Persistence;

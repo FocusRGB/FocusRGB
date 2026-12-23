@@ -1,3 +1,6 @@
+using FocusRgb.App.Views;
+using FocusRgb.App.Hosting;
+using FocusRgb.App.Views.Dialogs;
 using System.Collections.Concurrent;
 using Avalonia;
 using Avalonia.Controls;

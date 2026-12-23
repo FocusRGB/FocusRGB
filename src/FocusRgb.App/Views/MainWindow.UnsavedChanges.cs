@@ -1,3 +1,4 @@
+using FocusRgb.App.ViewModels.Items;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -5,7 +6,7 @@ using Avalonia.Layout;
 using FocusRgb.App.Diagnostics;
 using FocusRgb.App.ViewModels;
 
-namespace FocusRgb.App
+namespace FocusRgb.App.Views
 {
     internal enum UnsavedChangesChoice { Cancel, Discard, Save }
 

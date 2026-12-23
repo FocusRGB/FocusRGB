@@ -1,3 +1,4 @@
+using FocusRgb.App.ViewModels.Pages;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -10,7 +11,7 @@ using Avalonia.Media;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Rendering;
 
-namespace FocusRgb.App
+namespace FocusRgb.App.Views.Controls
 {
     public sealed class LayoutCanvas : Control
     {

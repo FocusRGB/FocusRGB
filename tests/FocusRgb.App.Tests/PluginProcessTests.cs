@@ -1,3 +1,4 @@
+using FocusRgb.App.Views.Dialogs;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using FocusRgb.App.Plugins;

@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     /// <summary>A named, reusable group of executable names used by mappings.</summary>
     public sealed class ApplicationGroupViewModel : INotifyPropertyChanged

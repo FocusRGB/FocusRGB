@@ -1,7 +1,7 @@
 using FocusRgb.App.Plugins;
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     /// <summary>Presents one official catalog entry without losing its verified release metadata.</summary>
     public sealed class OfficialPluginItemViewModel

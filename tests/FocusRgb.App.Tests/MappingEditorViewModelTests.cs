@@ -1,3 +1,4 @@
+using FocusRgb.App.Views;
 using System.Text.Json.Nodes;
 using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Configuration;

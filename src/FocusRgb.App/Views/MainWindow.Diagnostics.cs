@@ -1,7 +1,7 @@
 using Avalonia.Controls;
 using FocusRgb.App.Mcp;
 
-namespace FocusRgb.App
+namespace FocusRgb.App.Views
 {
     public sealed partial class MainWindow
     {

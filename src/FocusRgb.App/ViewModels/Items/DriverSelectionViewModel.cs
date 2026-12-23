@@ -1,6 +1,6 @@
 using FocusRgb.Core.Protocol;
 
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     internal sealed class DriverSelectionViewModel(IReadOnlyList<DriverModel> devices, string[]? installed)
     {

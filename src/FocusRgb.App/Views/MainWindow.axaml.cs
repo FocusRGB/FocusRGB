@@ -1,3 +1,7 @@
+using FocusRgb.App.ViewModels.Pages;
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views.Controls;
+using FocusRgb.App.Views.Dialogs;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Animation;
@@ -16,7 +20,7 @@ using FocusRgb.App.ViewModels;
 using FocusRgb.Core.Commands;
 using FocusRgb.Platform.Windows;
 
-namespace FocusRgb.App
+namespace FocusRgb.App.Views
 {
     /// <summary>Hosts persisted local state and minimizes to the tray while the runtime continues.</summary>
     public sealed partial class MainWindow : Window

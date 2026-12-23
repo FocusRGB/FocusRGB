@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     public sealed class GameExecutableOptionViewModel(string name, bool selected) : INotifyPropertyChanged
     {

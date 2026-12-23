@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     /// <summary>Projects an application group, any known game, or one launcher-scoped game.</summary>
     public sealed class MappingTargetViewModel : INotifyPropertyChanged

@@ -1,4 +1,4 @@
-namespace FocusRgb.App
+namespace FocusRgb.App.Hosting
 {
     internal static class WindowsSessionEndMessage
     {

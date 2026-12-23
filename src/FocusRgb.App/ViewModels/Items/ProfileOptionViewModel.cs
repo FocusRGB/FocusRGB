@@ -1,4 +1,4 @@
-namespace FocusRgb.App.ViewModels
+namespace FocusRgb.App.ViewModels.Items
 {
     /// <summary>Provides the small profile projection needed by the settings shell.</summary>
     public sealed class ProfileOptionViewModel : System.ComponentModel.INotifyPropertyChanged

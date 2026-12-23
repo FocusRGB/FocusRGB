@@ -1,3 +1,5 @@
+using FocusRgb.App.ViewModels.Items;
+using FocusRgb.App.Views;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;

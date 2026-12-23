@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:items="using:FocusRgb.App.ViewModels.Items"
         xmlns:vm="using:FocusRgb.App.ViewModels"
-        x:Class="FocusRgb.App.AddDeviceWindow" x:DataType="vm:MainWindowViewModel"
+        x:Class="FocusRgb.App.Views.Dialogs.AddDeviceWindow" x:DataType="vm:MainWindowViewModel"
         Title="Add device" Width="640" Height="520" MinWidth="460" MinHeight="360"
         WindowStartupLocation="CenterOwner">
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="12">
@@ -19,7 +20,7 @@
         <TextBlock Text="No matching drivers available." IsVisible="{Binding !AvailableDrivers.Count}" />
         <ItemsControl ItemsSource="{Binding AvailableDrivers}">
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:OfficialPluginItemViewModel">
+            <DataTemplate x:DataType="items:OfficialPluginItemViewModel">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,8">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
