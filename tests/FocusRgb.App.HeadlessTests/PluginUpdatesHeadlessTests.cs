@@ -10,6 +10,50 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class PluginUpdatesHeadlessTests
     {
+        [AvaloniaTheory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Plugins_BindsActionsAndConfirmsUninstall_WhenPluginIsInstalled(bool enabled)
+        {
+            var model = MainWindowViewModel.CreatePreview();
+            model.SetInstalledPlugins([new InstalledPluginInfo
+            {
+                Id = "tools", DisplayName = "Tools", Version = "1.0.0", IsEnabled = enabled
+            }]);
+            var actions = new PackageActions(model);
+            var window = new MainWindow(model) { PackageActions = actions };
+            window.GetLogicalDescendants().OfType<TabItem>().Single(tab => Equals(tab.Header, "Plugins")).IsSelected = true;
+            window.Show();
+            try
+            {
+                var refresh = window.VisibleButton("Refresh");
+                Assert.Same(model, refresh.DataContext);
+                Assert.True(refresh.IsEffectivelyEnabled);
+                var plugin = Assert.Single(model.InstalledPlugins);
+                var enable = window.VisibleButton("Enable");
+                var disable = window.VisibleButton("Disable");
+                Assert.Same(plugin, enable.CommandParameter);
+                Assert.Same(plugin, disable.CommandParameter);
+                Assert.Equal(!enabled, enable.IsEffectivelyEnabled);
+                Assert.Equal(enabled, disable.IsEffectivelyEnabled);
+
+                window.ClickButton("Uninstall");
+                var dialog = Assert.Single(window.OwnedWindows);
+                Assert.Equal("Uninstall plugin", dialog.Title);
+                Assert.Null(actions.UninstalledId);
+                Assert.Same(plugin, Assert.Single(model.InstalledPlugins));
+                dialog.ClickButton("Continue");
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                Assert.Equal("tools", actions.UninstalledId);
+                Assert.Empty(model.InstalledPlugins);
+            }
+            finally
+            {
+                window.AllowClose();
+                window.Close();
+            }
+        }
+
         [AvaloniaFact]
         public void PluginsTab_RendersOneDownloadActionForCachedAndUncachedReleases()
         {
@@ -168,8 +212,11 @@ namespace FocusRgb.App.HeadlessTests
                 return Task.FromResult(PluginManagementResult.Ok("Installed"));
             }
 
+            public string? UninstalledId { get; private set; }
+
             public Task<PluginManagementResult> UninstallPluginAsync(string pluginId, CancellationToken cancellationToken)
             {
+                UninstalledId = pluginId;
                 model.SetInstalledPlugins([]);
                 return Task.FromResult(PluginManagementResult.Ok("Removed"));
             }
