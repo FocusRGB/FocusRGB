@@ -271,7 +271,7 @@ namespace FocusRgb.Core.Coordination
             var desired = settings.Profiles!.Single(profile => profile.Id == desiredId);
             if (settings.Application!.LightingSource == "built-in")
             {
-                var scene = _rendering.Scene(desired, null);
+                var scene = _rendering.Scene(desired, null, settings.Application.TestDevicesEnabled);
                 if (scene is not null && _ownedBinding is null && Native is not null)
                 {
                     _rendering.Start([scene], desired, _settings!.Application!.LightingFramePeriod);
@@ -280,7 +280,7 @@ namespace FocusRgb.Core.Coordination
                 {
                     await Native.ReleaseAsync().ConfigureAwait(false);
                 }
-                return RenderOffline(desired, state, reason);
+                return RenderOffline(desired, state, reason, scene);
             }
             _rendering.Clear();
             var failedPlugins = new Dictionary<string, (string ReasonCode, string Message)>(StringComparer.Ordinal);
@@ -390,7 +390,8 @@ namespace FocusRgb.Core.Coordination
         {
             var binding = bindings[0];
             var scenes = bindings.Where(item => item.RenderingAuthority == "application")
-                .Select(item => _rendering.Scene(profile, item)).OfType<NativeScene>().ToArray();
+                .Select(item => _rendering.Scene(profile, item, _settings!.Application!.TestDevicesEnabled))
+                .OfType<NativeScene>().ToArray();
             if (scenes.Length == 0 || Native is null)
             {
                 return ProfileAttempt.Fail(profile.Id!, binding, "resource-not-found", "Native effect or layout unavailable.");
@@ -403,9 +404,10 @@ namespace FocusRgb.Core.Coordination
             return ProfileAttempt.Applied(profile.Id!, binding, new BindingApplyResult { Outcome = "unverified" });
         }
 
-        private SelectionRuntimeStatus RenderOffline(ProfileSettings profile, SelectionStateDocument state, SelectionReason reason)
+        private SelectionRuntimeStatus RenderOffline(ProfileSettings profile, SelectionStateDocument state,
+            SelectionReason reason, NativeScene? scene)
         {
-            var (available, detail) = _rendering.RenderOffline(profile);
+            var detail = _rendering.RenderOffline(scene);
             var pending = new List<PendingBinding>();
             if (_ownedBinding is { } owner)
             {
@@ -413,7 +415,7 @@ namespace FocusRgb.Core.Coordination
                 pending.Add(new() { BindingId = owner.BindingId, ReasonCode = "release-unconfirmed", Message = warning });
                 detail = warning + " " + detail;
             }
-            if (!available)
+            if (scene is null)
             {
                 pending.Add(new() { BindingId = profile.Bindings!.FirstOrDefault()?.Id ?? "built-in", ReasonCode = "resource-not-found", Message = detail });
             }

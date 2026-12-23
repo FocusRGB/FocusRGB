@@ -10,7 +10,7 @@ namespace FocusRgb.App.ViewModels.Pages
             {
                 return;
             }
-            var placed = editor.Draft.Strips.Where(s => s.Placement is not null && !s.Excluded).ToArray();
+            var placed = editor.Draft.Strips.Where(s => editor.Available(s) && s.Placement is not null && !s.Excluded).ToArray();
             if (placed.Length == 0)
             {
                 ResizeCanvas(editor, CanvasGrid.Size);
@@ -33,7 +33,7 @@ namespace FocusRgb.App.ViewModels.Pages
             for (var i = 0; i < strips.Length; i++)
             {
                 var strip = strips[i];
-                if (strip.Placement is not { } p)
+                if (!editor.Available(strip) || strip.Placement is not { } p)
                 {
                     continue;
                 }
@@ -60,6 +60,7 @@ namespace FocusRgb.App.ViewModels.Pages
             foreach (var group in editor.Draft.Groups)
             {
                 var indices = editor.Indices(group);
+                if (indices.Length == 0) { continue; }
                 var resized = LayoutGroupGeometry.Resize(indices.Select(i => strips[i]).ToArray(), editor.GridSize, size);
                 for (var i = 0; i < indices.Length; i++)
                 {
@@ -68,7 +69,7 @@ namespace FocusRgb.App.ViewModels.Pages
             }
             for (var i = 0; i < strips.Length; i++)
             {
-                if (strips[i].Placement is { } p && editor.GroupOf(i) is null)
+                if (editor.Available(strips[i]) && strips[i].Placement is { } p && editor.GroupOf(i) is null)
                 {
                     strips[i] = strips[i] with { Placement = ResizePlacement(strips[i], p, editor.GridSize, size) };
                 }

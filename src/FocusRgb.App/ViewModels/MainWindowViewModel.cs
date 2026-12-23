@@ -98,6 +98,7 @@ namespace FocusRgb.App.ViewModels
             LayoutEditor = new(layouts, choice ?? BuiltInSelection.Default, applicationState, LayoutsSaved);
             MappingEditor = mappingEditor;
             Settings = settings;
+            Device.RefreshTestDevices();
             Preferences.RefreshLightingSources();
             GameCatalog = gameCatalog;
             _selectionState = selectionState;
@@ -587,6 +588,7 @@ namespace FocusRgb.App.ViewModels
                         GameCatalog = snapshot.GameCatalog;
                         SettingsRevision = snapshot.SettingsRevision;
                         if (snapshot.Source != "ui") ReloadSettingsProjection();
+                        Device.RefreshTestDevices();
                     }
                 }
             }
@@ -649,6 +651,7 @@ namespace FocusRgb.App.ViewModels
             if (!HasSettingsConflict || ApplicationState is null) return;
             var current = ApplicationState.Current;
             Settings = current.Settings;
+            Device.RefreshTestDevices();
             GameCatalog = current.GameCatalog;
             SettingsRevision = current.SettingsRevision;
             _selectionState = current.SelectionState;

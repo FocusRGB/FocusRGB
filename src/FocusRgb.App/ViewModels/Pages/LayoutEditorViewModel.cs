@@ -21,6 +21,17 @@ namespace FocusRgb.App.ViewModels.Pages
         private Strip[] _missing = [];
         private readonly Dictionary<(string Device, string Zone), (string Label, DriverZone Zone)> _reported = [];
 
+        private bool _testDevicesEnabled = true;
+
+        internal bool Available(Strip strip) => _testDevicesEnabled || TestDevices.Name(strip.DeviceId) is null;
+
+        internal void SetTestDevicesEnabled(bool enabled)
+        {
+            if (_testDevicesEnabled == enabled) { return; }
+            _testDevicesEnabled = enabled;
+            ResetDevices(_selected.Index >= Draft.Strips.Length ? Current : null);
+        }
+
         internal void SetDrivers(IReadOnlyCollection<InstalledPluginItemViewModel> drivers)
         {
             var selected = _selected.Index >= Draft.Strips.Length ? Current : null;
@@ -248,7 +259,8 @@ namespace FocusRgb.App.ViewModels.Pages
         }
 
         internal int[] Indices(LayoutGroup group) => group.Members
-            .Select(member => Array.FindIndex(Draft.Strips, s => LayoutMember.From(s) == member)).ToArray();
+            .Select(member => Array.FindIndex(Draft.Strips, s => LayoutMember.From(s) == member))
+            .Where(i => Available(Draft.Strips[i])).ToArray();
 
         internal bool IsSelected(int index) => _selected.Members.Contains(index)
             || (!Multiple && GroupOf(index) is { } group && group == ActiveGroup);
@@ -433,7 +445,9 @@ namespace FocusRgb.App.ViewModels.Pages
                 var index = Array.FindIndex(_missing, s => s.DeviceId == selected.DeviceId && s.ZoneId == selected.ZoneId);
                 _selected.Index = index < 0 ? -1 : Draft.Strips.Length + index;
             }
-            var placed = Devices.Where(d => Draft.Strips.ElementAtOrDefault(d.Index)?.Placement is not null);
+            // Keep the full index map for draft edits, even when some rows are unavailable.
+            var visible = Devices.Where(d => d.Index >= Draft.Strips.Length || Available(Draft.Strips[d.Index])).ToArray();
+            var placed = visible.Where(d => Draft.Strips.ElementAtOrDefault(d.Index)?.Placement is not null);
             var rows = new List<LayoutDeviceViewModel>();
             var seen = new HashSet<LayoutGroup>();
             foreach (var device in placed)
@@ -457,12 +471,12 @@ namespace FocusRgb.App.ViewModels.Pages
                 }
             }
             PlacedDevices = rows.ToArray();
-            UnplacedDevices = Devices.Except(PlacedDevices).ToArray();
-            if (_selected.Index < 0 && Devices.Length > 0)
+            UnplacedDevices = visible.Except(PlacedDevices).ToArray();
+            if (Current is null || !Available(Current))
             {
-                _selected.Index = 0;
+                _selected.Index = visible.FirstOrDefault()?.Index ?? -1;
             }
-            _selected.Members.RemoveWhere(i => Draft.Strips.ElementAtOrDefault(i)?.Placement is null);
+            _selected.Members.RemoveWhere(i => Draft.Strips.ElementAtOrDefault(i)?.Placement is null || !Available(Draft.Strips[i]));
             if (IsPlaced)
             {
                 _selected.Members.Add(_selected.Index);
@@ -494,12 +508,14 @@ namespace FocusRgb.App.ViewModels.Pages
 
         private void Render(bool phaseOnly = false)
         {
-            OfflineRenderer.Render("preview", Draft, Effect, _sink, snapToGrid: true, phase: Phase);
+            OfflineRenderer.Render("preview", Draft, Effect, _sink, snapToGrid: true, phase: Phase,
+                testDevicesEnabled: _testDevicesEnabled);
             var frame = Frame;
             var offset = 0;
             for (var i = 0; i < Draft.Strips.Length; i++)
             {
                 var strip = Draft.Strips[i];
+                if (!Available(strip)) { continue; }
                 Rgb? color = null;
                 if (!strip.Excluded && strip.Placement is not null && frame is not null)
                 {
@@ -544,7 +560,8 @@ namespace FocusRgb.App.ViewModels.Pages
             // Allocate per-LED data only when adding a reported zone to the draft.
             return _reported.Keys.Select(key => new Strip(key.Device, key.Zone, []))
                 .Concat(Layouts.SelectMany(l => l.Strips))
-                .Where(s => known.Add((s.DeviceId, s.ZoneId)));
+                .Concat(TestDevices.All)
+                .Where(s => Available(s) && known.Add((s.DeviceId, s.ZoneId)));
         }
 
         private Placement Centered(Strip strip)

@@ -13,6 +13,34 @@ namespace FocusRgb.App.ViewModels.Pages
 
         internal DevicePageViewModel(MainWindowViewModel shell) => _shell = shell;
 
+        public bool TestDevicesEnabled => _shell.Settings.Application!.TestDevicesEnabled;
+
+        internal void RefreshTestDevices()
+        {
+            _shell.LayoutEditor.SetTestDevicesEnabled(TestDevicesEnabled);
+            RaiseChanged(nameof(TestDevicesEnabled));
+        }
+
+        public async Task ToggleTestDevicesAsync(CancellationToken cancellationToken = default)
+        {
+            if (!_shell.BeginSettingsSave())
+            {
+                RaiseChanged(nameof(TestDevicesEnabled));
+                return;
+            }
+            try
+            {
+                var application = _shell.Settings.Application!.WithTestDevices(!TestDevicesEnabled);
+                var error = await _shell.SaveCandidateAsync(_shell.Preferences.WithApplication(application), cancellationToken);
+                DeviceActionStatus = error ?? _shell.SavedStatus("");
+            }
+            finally
+            {
+                RefreshTestDevices();
+                _shell.EndSettingsSave();
+            }
+        }
+
         private string _nativeSetupStatus = "";
         private string _deviceActionStatus = "";
         internal bool HasListing(string id) => _driverCatalog.Any(item => item.Id == id);

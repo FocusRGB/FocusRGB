@@ -36,7 +36,7 @@ namespace FocusRgb.Core.Configuration
                     {
                         SchemaVersion = CurrentSchemaVersion,
                         Application = document.SchemaVersion == 1
-                            ? CreateDefaultApplicationSettings()
+                            ? CreateDefaultApplicationSettings().WithTestDevices(document.Application?.TestDevicesEnabled ?? true)
                             : MigrateApplication(document.Application, document.SchemaVersion!.Value),
                         Plugins = document.SchemaVersion is 1 or 2
                             ? CreateDefaultPluginSettings()
@@ -93,6 +93,7 @@ namespace FocusRgb.Core.Configuration
 
         private static ApplicationSettings? MigrateApplication(ApplicationSettings? application, int schemaVersion) => application is null ? null : new()
         {
+            TestDevicesEnabled = application.TestDevicesEnabled,
             LightingFrameRate = application.LightingFrameRate,
             LightingSource = application.LightingSource,
             CloseButtonBehavior = application.CloseButtonBehavior,

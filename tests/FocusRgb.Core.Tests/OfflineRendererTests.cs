@@ -6,6 +6,27 @@ namespace FocusRgb.Core.Tests
     public sealed class OfflineRendererTests
     {
         [Fact]
+        public void Render_UsesDistinctTestGeometry_WhenManuallyPlaced()
+        {
+            var strips = TestDevices.All.Select(s => s with { Placement = new(0, 0) }).ToArray();
+            Assert.Equal([75, 6, 30], strips.Select(s => s.Leds.Length));
+            Assert.Equal(15, strips[0].Leds.Select(led => led.Position!.Value.X).Distinct().Count());
+            Assert.Equal(5, strips[0].Leds.Select(led => led.Position!.Value.Y).Distinct().Count());
+            Assert.All(strips, strip => Assert.Equal(strip.Leds.Length,
+                Enumerable.Range(0, strip.Leds.Length).Select(strip.SamplePosition).Distinct().Count()));
+            Assert.All(strips[2].Leds, led => Assert.Null(led.Position));
+            var layout = new NativeLayout("id", "Test", strips);
+            var sink = new InMemoryFrameSink();
+            foreach (var effect in OfflineRenderer.Effects)
+            {
+                OfflineRenderer.Render("test", layout, effect, sink);
+                Assert.Equal(111, sink.Latest!.Samples.Length);
+                OfflineRenderer.Render("test", layout, effect, sink, testDevicesEnabled: false);
+                Assert.Null(sink.Latest);
+            }
+        }
+
+        [Fact]
         public void Scale_PreservesSamplePositions_WhenRoundTrippedThroughSchemaOne()
         {
             var strip = new Strip("panel", "zone", [new("0"), new("1"), new("2")],

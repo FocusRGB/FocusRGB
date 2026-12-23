@@ -436,7 +436,7 @@ namespace FocusRgb.App.Views.Controls
 
         private static IEnumerable<int> VisibleStrips(LayoutEditorViewModel editor) =>
             Enumerable.Range(0, editor.Draft.Strips.Length).Where(i =>
-                !editor.IsHidden(i) && editor.Draft.Strips[i] is { Excluded: false, Placement: not null });
+                editor.Available(editor.Draft.Strips[i]) && !editor.IsHidden(i) && editor.Draft.Strips[i] is { Excluded: false, Placement: not null });
 
         internal (int Strip, int Led)? HitLed(Point point)
         {

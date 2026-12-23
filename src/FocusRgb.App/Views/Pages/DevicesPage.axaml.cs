@@ -17,6 +17,9 @@ namespace FocusRgb.App.Views.Pages
             await new AddDeviceWindow { DataContext = ViewModel }.ShowDialog(Shell);
         }
 
+        private async void TestDevices_OnClick(object? sender, RoutedEventArgs e) =>
+            await RunUiActionAsync(() => ViewModel.Device.ToggleTestDevicesAsync());
+
         private async void ApplyNativeSetup_OnClick(object? sender, RoutedEventArgs e) =>
             await RunUiActionAsync(() => ViewModel.Device.ApplyNativeSetupAsync());
     }

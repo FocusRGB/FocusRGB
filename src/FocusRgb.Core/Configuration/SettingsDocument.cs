@@ -39,6 +39,16 @@ namespace FocusRgb.Core.Configuration
         public bool? StartMinimized { get; init; }
         public string? Theme { get; init; }
         public bool? VerboseLogging { get; init; }
+        private bool _testDevicesEnabled = true;
+        public bool TestDevicesEnabled { get => _testDevicesEnabled; init => _testDevicesEnabled = value; }
+
+        public ApplicationSettings WithTestDevices(bool enabled)
+        {
+            var copy = (ApplicationSettings)MemberwiseClone();
+            copy._testDevicesEnabled = enabled;
+            return copy;
+        }
+
         public bool? DebuggingMode { get; init; } = false;
         public bool? ShowProfileChangePopup { get; init; } = true;
         public NotificationSettings? Notification { get; init; } = new();

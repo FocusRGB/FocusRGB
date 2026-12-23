@@ -5,6 +5,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FocusRgb.App.ViewModels;
 using FocusRgb.App.ViewModels.Items;
@@ -160,6 +161,62 @@ namespace FocusRgb.App.HeadlessTests
         }
 
         [AvaloniaFact]
+        public async Task TestDevices_PreserveGroupsAndDrafts_WhenDisabledAndRestored()
+        {
+            using var temp = new TempDirectory(nameof(LayoutCanvasTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var layouts = LegacyLayouts.Create();
+            var keyboard = TestDevices.All[0] with { Placement = new(0.1, 0.1, ScaleX: 0.2, ScaleY: 0.2) };
+            var desk = layouts.Layouts[0].Strips[2];
+            layouts.Layouts[0] = layouts.Layouts[0] with
+            {
+                Strips = [keyboard, desk],
+                Groups = [new("mixed", [LayoutMember.From(keyboard), LayoutMember.From(desk)])]
+            };
+            Assert.True((await store.SaveLayoutsAsync(layouts, token)).IsSuccess);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var model = MainWindowViewModel.CreatePersistent(startup, store, dispatch: action => Dispatcher.UIThread.Post(action));
+            var editor = model.LayoutEditor;
+            var canvas = new LayoutCanvas { DataContext = editor };
+            var window = new Window { Content = canvas, Width = 600, Height = 600 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var point = canvas.LedBounds(keyboard, 0).Center;
+                Assert.Equal((0, 0), canvas.HitLed(point));
+                Assert.Equal(["Mouse", "Desk Strip"], editor.UnplacedDevices.Select(d => d.Label));
+                editor.AddOrEnable(editor.UnplacedDevices[0]);
+                Assert.Equal(97, editor.Frame!.Samples.Length);
+                var draft = editor.Draft;
+                await model.Device.ToggleTestDevicesAsync(token);
+                Assert.Same(draft, editor.Draft);
+                Assert.True(editor.IsDirty);
+                Assert.Null(canvas.HitLed(point));
+                Assert.Empty(editor.UnplacedDevices);
+                Assert.Equal("Desk strip", Assert.Single(editor.PlacedDevices).Label);
+                Assert.Equal(1, editor.Index);
+                Assert.Equal(16, editor.Frame!.Samples.Length);
+                Assert.All(editor.Frame.Samples, s => Assert.Equal("virtual-desk", s.Target.DeviceId));
+                await editor.SaveAsync();
+                Assert.False(editor.IsDirty);
+                var reload = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+                var restored = MainWindowViewModel.CreatePersistent(reload, store);
+                Assert.Single(restored.LayoutEditor.PlacedDevices);
+                Assert.Equal(2, Assert.Single(restored.LayoutEditor.Draft.Groups).Members.Length);
+                Assert.Equal(keyboard.Placement, restored.LayoutEditor.Draft.Strips[0].Placement);
+                await restored.Device.ToggleTestDevicesAsync(token);
+                Assert.Equal(3, restored.LayoutEditor.PlacedDevices.Length);
+                Assert.Equal(97, restored.LayoutEditor.Frame!.Samples.Length);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaFact]
         public void FitCanvas_KeepsDefaultSize_WhenStartingWithNoDevices()
         {
             var model = MainWindowViewModel.CreatePreview();
@@ -171,8 +228,12 @@ namespace FocusRgb.App.HeadlessTests
                 var tabs = window.FindControl<TabControl>("MainTabs")!;
                 tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => Equals(t.Header, "Layouts"));
                 window.UpdateLayout();
-                Assert.Empty(editor.Devices);
-                Assert.Null(editor.Current);
+                Assert.Empty(editor.Draft.Strips);
+                Assert.Equal(3, editor.Devices.Length);
+                Assert.Null(editor.Current?.Placement);
+                Assert.Empty(editor.PlacedDevices);
+                Assert.Equal(["Keyboard", "Mouse", "Desk Strip"], editor.UnplacedDevices.Select(d => d.Label));
+                Assert.Null(editor.Frame);
                 Assert.Equal(64, editor.GridSize);
                 var fit = window.LayoutsView.FindControl<Button>("FitCanvasButton")!;
                 ClickFit();
@@ -801,6 +862,8 @@ namespace FocusRgb.App.HeadlessTests
                 window.UpdateLayout();
                 var unplaced = window.LayoutsView.FindControl<ListBox>("UnplacedDevices")!;
                 var placed = window.LayoutsView.FindControl<ListBox>("PlacedDevices")!;
+                editor.SetTestDevicesEnabled(false);
+                window.UpdateLayout();
                 var emptyMessage = AssertEmptyBox(unplaced, "No unplaced devices");
                 editor.SelectArea(editor.PlacedDevices.Select(d => d.Index));
                 editor.EditSelection(remove: true);
@@ -905,7 +968,7 @@ namespace FocusRgb.App.HeadlessTests
                 window.UpdateLayout();
                 QuickAdd(unplaced, 0);
                 Assert.Equal(1, placed.SelectedIndex);
-                Assert.Empty(editor.UnplacedDevices);
+                Assert.Equal(["Keyboard", "Mouse", "Desk Strip"], editor.UnplacedDevices.Select(d => d.Label));
                 editor.ToggleEnabled();
                 QuickAdd(placed, 1);
                 Assert.True(editor.Enabled);
@@ -969,7 +1032,7 @@ namespace FocusRgb.App.HeadlessTests
             editor.Effect = editor.Effects[0]; // Keep the frame stable while the click pumps the dispatcher.
             var monitor = editor.Current!;
             var wall = editor.Draft.Strips[1];
-            var window = new MainWindow(model);
+            var window = new MainWindow(model) { Height = 1100 };
             window.Show();
             try
             {

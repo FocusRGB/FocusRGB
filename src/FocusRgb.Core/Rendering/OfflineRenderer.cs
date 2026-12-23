@@ -138,17 +138,18 @@ namespace FocusRgb.Core.Rendering
         public static ImmutableArray<Preset> Effects { get; } =
             Presets.Add(new(ScreenAmbienceId, "Screen Ambience", [default]));
 
-        public static bool Includes(Strip strip, Preset effect) =>
+        public static bool Includes(Strip strip, Preset effect, bool testDevicesEnabled = true) =>
+            (testDevicesEnabled || TestDevices.Name(strip.DeviceId) is null) &&
             !strip.Excluded && (effect.Id != ScreenAmbienceId || strip.Placement is not null);
 
         // The selected layout is the profile's assignment list. Omitted devices have no samples.
         public static void Render(string profileId, NativeLayout layout, Preset effect, IRgbFrameSink sink,
-            bool snapToGrid = false, double phase = 0, ScreenImage? screen = null)
+            bool snapToGrid = false, double phase = 0, ScreenImage? screen = null, bool testDevicesEnabled = true)
         {
             var samples = ImmutableArray.CreateBuilder<LedSample>();
             foreach (var strip in layout.Strips)
             {
-                if (!Includes(strip, effect))
+                if (!Includes(strip, effect, testDevicesEnabled))
                 {
                     continue;
                 }

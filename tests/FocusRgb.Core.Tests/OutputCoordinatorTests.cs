@@ -555,6 +555,42 @@ namespace FocusRgb.Core.Tests
             Assert.Equal(expected, gateway.Calls);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ApplyAsync_OmitsTestDevicesOfflineAndLive_WhenDisabled(bool mixed)
+        {
+            var token = TestContext.Current.CancellationToken;
+            var gateway = new ScreenGateway { Attached = true };
+            var sink = new InMemoryFrameSink();
+            var legacy = LegacyLayouts.Create().Layouts[0];
+            var strips = TestDevices.All.Select(s => s with { Placement = new(0, 0) }).ToList();
+            if (mixed) { strips.Add(legacy.Strips.Single(s => s.DeviceId == "virtual-desk")); }
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault(),
+                new(1, [legacy with { Strips = strips.ToArray() }]), sink);
+            var settings = SettingsJson.LoadDefaults().Settings!;
+            await coordinator.ApplyAsync(settings, State("default"), SelectionReason.Manual(), token);
+            Assert.Equal(mixed ? 127 : 111, sink.Latest!.Samples.Length);
+            var json = JsonNode.Parse(SettingsJson.Serialize(settings))!;
+            json["application"]!["testDevicesEnabled"] = false;
+            await coordinator.ApplyAsync(SettingsJson.Load(json.ToJsonString()).Settings!, State("default"), SelectionReason.Manual(), token);
+            if (!mixed)
+            {
+                Assert.Null(sink.Latest);
+                return;
+            }
+            Assert.Equal(16, sink.Latest!.Samples.Length);
+            Assert.All(sink.Latest.Samples, s => Assert.Equal("virtual-desk", s.Target.DeviceId));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            RgbFrame frame;
+            do
+            {
+                frame = await gateway.Frames.Reader.ReadAsync(timeout.Token);
+            } while (frame.Samples.Length == 127);
+            Assert.Equal(sink.Latest.Samples.ToArray(), frame.Samples.ToArray());
+        }
+
         [Fact]
         public async Task ApplyAsync_ClearsFrameWithoutProviderFallback_WhenLayoutDisappears()
         {
