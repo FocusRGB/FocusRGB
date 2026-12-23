@@ -3,6 +3,7 @@ using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Persistence;
 using FocusRgb.Core.Selection;
+using static FocusRgb.Core.Commands.SnapshotProjection;
 
 namespace FocusRgb.Core.Commands
 {
@@ -25,8 +26,7 @@ namespace FocusRgb.Core.Commands
         private long _settingsRevision = 1;
         private bool _commandActive;
         private bool _outputChangedDuringCommand;
-        private ProfilePreview? _preview;
-        private CancellationTokenSource? _previewCancellation;
+        private PreviewSession? _preview;
 
         public ApplicationStateService(
             SettingsDocument settings,
@@ -282,8 +282,7 @@ namespace FocusRgb.Core.Commands
             if (durationSeconds is < 1 or > 30)
                 return ApplicationCommandResult.Fail(Current, "invalid-duration", "Preview duration must be 1–30 seconds.");
             await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            ProfilePreview? preview = null;
-            CancellationTokenSource? lifetime = null;
+            PreviewSession? preview = null;
             var publish = false;
             BeginCommand();
             try
@@ -299,26 +298,17 @@ namespace FocusRgb.Core.Commands
                 var journal = await _store.SavePreviewJournalAsync(profileId, cancellationToken).ConfigureAwait(false);
                 if (!journal.IsSuccess)
                     return ApplicationCommandResult.Fail(Current, "persistence-failed", journal.Error!.Message);
-                lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                lifetime.CancelAfter(TimeSpan.FromSeconds(durationSeconds));
-                preview = new ProfilePreview(Guid.NewGuid().ToString("N"), profileId,
-                    DateTimeOffset.UtcNow.AddSeconds(durationSeconds), source);
-                lock (_snapshotGate) { _preview = preview; _previewCancellation = lifetime; }
+                preview = new PreviewSession(profileId, durationSeconds, source, cancellationToken);
+                lock (_snapshotGate) { _preview = preview; }
                 // Selection keeps tracking/persisting observations, but only the preview owns output.
                 _selectionCommands = new SelectionCommandService(_store);
-                var temporary = new SelectionStateDocument
-                {
-                    SchemaVersion = _selectionState.SchemaVersion, Mode = "manual",
-                    ManualProfile = profileId, LastSelectedProfile = profileId, UpdatedAt = _selectionState.UpdatedAt
-                };
-                await _outputCoordinator.ApplyAsync(_settings, temporary,
-                    new SelectionReason { Kind = "preview" }, cancellationToken: lifetime.Token).ConfigureAwait(false);
+                await preview.ApplyAsync(_outputCoordinator, _settings, _selectionState).ConfigureAwait(false);
                 publish = true;
             }
             catch
             {
                 try { if (preview is not null) await EndPreviewCoreAsync().ConfigureAwait(false); }
-                finally { lifetime?.Dispose(); }
+                finally { preview?.Dispose(); }
                 throw;
             }
             finally
@@ -330,16 +320,16 @@ namespace FocusRgb.Core.Commands
 
             try
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, lifetime!.Token).ConfigureAwait(false);
+                await Task.Delay(Timeout.InfiniteTimeSpan, preview!.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (lifetime!.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (preview!.Token.IsCancellationRequested) { }
             finally
             {
                 await _commandGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 BeginCommand();
                 try
                 {
-                    if (_preview?.Id == preview.Id) await EndPreviewCoreAsync().ConfigureAwait(false);
+                    if (_preview?.Preview.Id == preview.Preview.Id) await EndPreviewCoreAsync().ConfigureAwait(false);
                 }
                 finally
                 {
@@ -347,7 +337,7 @@ namespace FocusRgb.Core.Commands
                     var snapshot = EndCommand("preview-ended", ref publish);
                     _commandGate.Release();
                     SnapshotChanged?.Invoke(this, snapshot);
-                    lifetime!.Dispose();
+                    preview!.Dispose();
                 }
             }
             return ApplicationCommandResult.Ok(Current);
@@ -372,8 +362,8 @@ namespace FocusRgb.Core.Commands
 
         private async Task EndPreviewCoreAsync()
         {
-            _previewCancellation?.Cancel();
-            lock (_snapshotGate) { _preview = null; _previewCancellation = null; }
+            _preview?.Cancel();
+            lock (_snapshotGate) { _preview = null; }
             _selectionCommands = new SelectionCommandService(_store, _outputCoordinator);
             // Never use the disconnected caller's token when restoring saved intent.
             var restored = await _selectionCommands.ReapplyAsync(_settings, _selectionState,
@@ -707,7 +697,7 @@ namespace FocusRgb.Core.Commands
             SelectionState = Clone(_selectionState),
             SelectionReason = _selectionReason,
             RuntimeStatus = _runtimeStatus,
-            Preview = _preview,
+            Preview = _preview?.Preview,
             SettingsRevision = _settingsRevision,
             Source = source
         };
@@ -734,47 +724,6 @@ namespace FocusRgb.Core.Commands
                 UpdatedAt = DateTimeOffset.UtcNow,
                 AdditionalProperties = state.AdditionalProperties
             };
-        }
-
-        private static SelectionRuntimeStatus ProjectRuntimeStatus(
-            SelectionStateDocument state,
-            SelectionReason reason,
-            SelectionRuntimeStatus? current)
-        {
-            if (current is null) return SelectionCommandService.GetStatus(state, reason);
-            return new SelectionRuntimeStatus
-            {
-                Sequence = current.Sequence,
-                Mode = state.Mode!,
-                Desired = new SelectionDecision
-                {
-                    ProfileId = state.Mode == "manual" ? state.ManualProfile! : state.LastSelectedProfile!,
-                    Reason = reason
-                },
-                Effective = current.Effective,
-                Applied = current.Applied,
-                Pending = current.Pending,
-                Notifications = current.Notifications,
-                AppliedDetail = current.AppliedDetail
-            };
-        }
-
-        private static SettingsDocument Clone(SettingsDocument settings)
-        {
-            var result = SettingsJson.Load(SettingsJson.Serialize(settings));
-            return result.Settings ?? throw new InvalidOperationException("Validated settings could not be copied.");
-        }
-
-        private static SelectionStateDocument Clone(SelectionStateDocument state)
-        {
-            var result = StateJson.Load(StateJson.Serialize(state));
-            return result.State ?? throw new InvalidOperationException("Validated selection state could not be copied.");
-        }
-
-        private static GameCatalogDocument Clone(GameCatalogDocument catalog)
-        {
-            var result = GameCatalogJson.Load(GameCatalogJson.Serialize(catalog));
-            return result.Catalog ?? throw new InvalidOperationException("Validated game catalog could not be copied.");
         }
 
         private static string FormatErrors(IEnumerable<ConfigurationError> errors) =>

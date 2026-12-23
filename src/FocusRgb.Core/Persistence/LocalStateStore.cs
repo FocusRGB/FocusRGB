@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Selection;
+using static FocusRgb.Core.Persistence.StateFiles;
 
 namespace FocusRgb.Core.Persistence
 {
@@ -29,12 +30,14 @@ namespace FocusRgb.Core.Persistence
         private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates =
             new(StringComparer.OrdinalIgnoreCase);
         private readonly string _directory;
+        private readonly StateFiles _files;
         private readonly SemaphoreSlim _gate;
 
         public LocalStateStore(string directory)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(directory);
             _directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+            _files = new(_directory);
             _gate = Gates.GetOrAdd(_directory, static _ => new SemaphoreSlim(1, 1));
         }
 
@@ -48,11 +51,11 @@ namespace FocusRgb.Core.Persistence
             try
             {
                 Directory.CreateDirectory(_directory);
-                CleanupTemporaryFiles();
+                _files.CleanupTemporaryFiles();
                 var recoveries = new List<RecoveryNotice>();
-                if (File.Exists(PathFor(PreviewJournalFileName)))
+                if (File.Exists(_files.PathFor(PreviewJournalFileName)))
                 {
-                    recoveries.Add(ArchiveInvalid(PreviewJournalFileName, "interrupted", now,
+                    recoveries.Add(_files.ArchiveInvalid(PreviewJournalFileName, "interrupted", now,
                         [new ConfigurationError { Path = "preview", Message = "An interrupted output preview was discarded. Only saved selection intent is restored." }]));
                 }
 
@@ -125,10 +128,10 @@ namespace FocusRgb.Core.Persistence
             try
             {
                 if (profileId is not null)
-                    return await SerializeAndWriteAsync(PreviewJournalFileName,
+                    return await _files.SerializeAndWriteAsync(PreviewJournalFileName,
                         () => JsonSerializer.Serialize(new { profileId, restore = "saved-selection-only" }), cancellationToken)
                         .ConfigureAwait(false);
-                File.Delete(PathFor(PreviewJournalFileName));
+                File.Delete(_files.PathFor(PreviewJournalFileName));
                 return SaveResult.Ok();
             }
             catch (Exception exception) when (IsPersistenceException(exception))
@@ -164,12 +167,12 @@ namespace FocusRgb.Core.Persistence
             ArgumentNullException.ThrowIfNull(catalog);
             var errors = GameCatalogJson.Validate(catalog);
             if (errors.Count > 0) return Invalid(GameCatalogFileName, errors);
-            var saved = await SerializeAndWriteAsync(
+            var saved = await _files.SerializeAndWriteAsync(
                 GameCatalogFileName,
                 () => GameCatalogJson.Serialize(catalog),
                 cancellationToken).ConfigureAwait(false);
             if (!saved.IsSuccess) return saved;
-            var recovery = await SerializeAndWriteAsync(GameCatalogRecoveryFileName,
+            var recovery = await _files.SerializeAndWriteAsync(GameCatalogRecoveryFileName,
                 () => GameCatalogJson.Serialize(catalog), cancellationToken).ConfigureAwait(false);
             return recovery.IsSuccess ? SaveResult.Ok() : SaveResult.Ok(recovery.Error);
         }
@@ -201,12 +204,12 @@ namespace FocusRgb.Core.Persistence
                 return Invalid(SettingsFileName, errors);
             }
 
-            var current = await SerializeAndWriteAsync(
+            var current = await _files.SerializeAndWriteAsync(
                 SettingsFileName,
                 () => SettingsJson.Serialize(settings),
                 cancellationToken).ConfigureAwait(false);
             if (!current.IsSuccess) return current;
-            var recovery = await SerializeAndWriteAsync(
+            var recovery = await _files.SerializeAndWriteAsync(
                 SettingsRecoveryFileName,
                 () => SettingsJson.Serialize(settings),
                 cancellationToken).ConfigureAwait(false);
@@ -245,7 +248,7 @@ namespace FocusRgb.Core.Persistence
                 return Invalid(StateFileName, errors);
             }
 
-            return await SerializeAndWriteAsync(
+            return await _files.SerializeAndWriteAsync(
                 StateFileName,
                 () => StateJson.Serialize(state),
                 cancellationToken).ConfigureAwait(false);
@@ -278,7 +281,7 @@ namespace FocusRgb.Core.Persistence
                 return Invalid(NativeSetupFileName, errors);
             }
 
-            return await SerializeAndWriteAsync(
+            return await _files.SerializeAndWriteAsync(
                 NativeSetupFileName,
                 () => NativeSetupJson.Serialize(nativeSetup),
                 cancellationToken).ConfigureAwait(false);
@@ -289,7 +292,7 @@ namespace FocusRgb.Core.Persistence
             List<RecoveryNotice> recoveries,
             CancellationToken cancellationToken)
         {
-            var path = PathFor(SettingsFileName);
+            var path = _files.PathFor(SettingsFileName);
             if (!File.Exists(path))
             {
                 var missingFileRecovery = await LoadRecoverySettingsAsync(now, recoveries, cancellationToken).ConfigureAwait(false);
@@ -301,20 +304,20 @@ namespace FocusRgb.Core.Persistence
                     : SettingsStartupResult.Fail(save.Error!);
             }
 
-            var json = await ReadAllTextAsync(SettingsFileName, cancellationToken).ConfigureAwait(false);
+            var json = await _files.ReadAllTextAsync(SettingsFileName, cancellationToken).ConfigureAwait(false);
             var loaded = SettingsJson.Load(json);
             if (loaded.IsSuccess)
             {
                 var loadedVersion = ReadSchemaVersion(json);
                 if (loadedVersion < SettingsJson.CurrentSchemaVersion)
                 {
-                    BackupFile(SettingsFileName, $"schema-{loadedVersion}", now);
+                    _files.BackupFile(SettingsFileName, $"schema-{loadedVersion}", now);
                     var save = await SaveSettingsCoreAsync(loaded.Settings!, cancellationToken).ConfigureAwait(false);
                     if (!save.IsSuccess) return SettingsStartupResult.Fail(save.Error!);
                 }
                 else
                 {
-                    var recoverySave = await SerializeAndWriteAsync(
+                    var recoverySave = await _files.SerializeAndWriteAsync(
                         SettingsRecoveryFileName,
                         () => SettingsJson.Serialize(loaded.Settings!),
                         cancellationToken).ConfigureAwait(false);
@@ -334,7 +337,7 @@ namespace FocusRgb.Core.Persistence
                 return SettingsStartupResult.Fail(InvalidDocument(SettingsFileName, loaded.Errors));
             }
 
-            var recovery = ArchiveInvalid(SettingsFileName, "corrupt", now, loaded.Errors);
+            var recovery = _files.ArchiveInvalid(SettingsFileName, "corrupt", now, loaded.Errors);
             recoveries.Add(recovery);
             var recovered = await LoadRecoverySettingsAsync(now, recoveries, cancellationToken).ConfigureAwait(false);
             if (recovered is not null) return recovered;
@@ -351,13 +354,13 @@ namespace FocusRgb.Core.Persistence
             List<RecoveryNotice> recoveries,
             CancellationToken cancellationToken)
         {
-            var path = PathFor(StateFileName);
+            var path = _files.PathFor(StateFileName);
             if (!File.Exists(path))
             {
                 return await SaveFirstRunStateAsync(settings, now, SelectionReason.FirstRun(), cancellationToken).ConfigureAwait(false);
             }
 
-            var json = await ReadAllTextAsync(StateFileName, cancellationToken).ConfigureAwait(false);
+            var json = await _files.ReadAllTextAsync(StateFileName, cancellationToken).ConfigureAwait(false);
             var loaded = StateJson.Load(json);
             if (!loaded.IsSuccess)
             {
@@ -366,14 +369,14 @@ namespace FocusRgb.Core.Persistence
                     return StateStartupResult.Fail(InvalidDocument(StateFileName, loaded.Errors));
                 }
 
-                recoveries.Add(ArchiveInvalid(StateFileName, "corrupt", now, loaded.Errors));
+                recoveries.Add(_files.ArchiveInvalid(StateFileName, "corrupt", now, loaded.Errors));
                 return await SaveFirstRunStateAsync(settings, now, SelectionReason.InvalidStateReset(), cancellationToken).ConfigureAwait(false);
             }
 
             var referenceErrors = StateJson.ValidateProfileReferences(loaded.State!, settings);
             if (referenceErrors.Count > 0)
             {
-                recoveries.Add(ArchiveInvalid(StateFileName, "invalid", now, referenceErrors));
+                recoveries.Add(_files.ArchiveInvalid(StateFileName, "invalid", now, referenceErrors));
                 return await SaveFirstRunStateAsync(
                     settings,
                     now,
@@ -402,7 +405,7 @@ namespace FocusRgb.Core.Persistence
             List<RecoveryNotice> recoveries,
             CancellationToken cancellationToken)
         {
-            var path = PathFor(NativeSetupFileName);
+            var path = _files.PathFor(NativeSetupFileName);
             if (!File.Exists(path))
             {
                 var initial = NativeSetupJson.CreateDefault();
@@ -412,7 +415,7 @@ namespace FocusRgb.Core.Persistence
                     : NativeStartupResult.Fail(save.Error!);
             }
 
-            var json = await ReadAllTextAsync(NativeSetupFileName, cancellationToken).ConfigureAwait(false);
+            var json = await _files.ReadAllTextAsync(NativeSetupFileName, cancellationToken).ConfigureAwait(false);
             var loaded = NativeSetupJson.Load(json);
             if (loaded.IsSuccess)
             {
@@ -423,7 +426,7 @@ namespace FocusRgb.Core.Persistence
                 return NativeStartupResult.Fail(InvalidDocument(NativeSetupFileName, loaded.Errors));
             }
 
-            recoveries.Add(ArchiveInvalid(NativeSetupFileName, "corrupt", now, loaded.Errors));
+            recoveries.Add(_files.ArchiveInvalid(NativeSetupFileName, "corrupt", now, loaded.Errors));
             var replacement = NativeSetupJson.CreateDefault();
             var result = await SaveNativeSetupCoreAsync(replacement, cancellationToken).ConfigureAwait(false);
             return result.IsSuccess
@@ -437,11 +440,11 @@ namespace FocusRgb.Core.Persistence
             NativeLayoutsDocument? layouts = null;
             foreach (var file in new[] { LayoutsFileName, LayoutsRecoveryFileName })
             {
-                if (!File.Exists(PathFor(file)))
+                if (!File.Exists(_files.PathFor(file)))
                 {
                     continue;
                 }
-                var json = await ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false);
+                var json = await _files.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false);
                 if (HasUnsupportedVersion(json, 1))
                 {
                     return (null, new PersistenceError { FileName = file, Message = "Unsupported native layout version." });
@@ -453,7 +456,7 @@ namespace FocusRgb.Core.Persistence
                 layouts = NativeLayoutsJson.Load(json, out var errors);
                 if (layouts is null)
                 {
-                    recoveries.Add(ArchiveInvalid(file, "corrupt", now, errors));
+                    recoveries.Add(_files.ArchiveInvalid(file, "corrupt", now, errors));
                 }
                 else if (file == LayoutsRecoveryFileName)
                 {
@@ -462,7 +465,7 @@ namespace FocusRgb.Core.Persistence
             }
 
             layouts ??= NativeLayoutsDocument.CreateDefault();
-            var result = await WriteLayoutsAsync(layouts, !File.Exists(PathFor(LayoutsFileName)), cancellationToken)
+            var result = await WriteLayoutsAsync(layouts, !File.Exists(_files.PathFor(LayoutsFileName)), cancellationToken)
                 .ConfigureAwait(false);
             if (result.Warning is { } warning)
             {
@@ -478,8 +481,8 @@ namespace FocusRgb.Core.Persistence
             {
                 foreach (var file in new[] { LayoutsFileName, LayoutsRecoveryFileName })
                 {
-                    if (File.Exists(PathFor(file))
-                        && HasUnsupportedVersion(await ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false), 1))
+                    if (File.Exists(_files.PathFor(file))
+                        && HasUnsupportedVersion(await _files.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false), 1))
                     {
                         return SaveResult.Fail(new() { FileName = file, Message = "Unsupported native layout version." });
                     }
@@ -507,13 +510,13 @@ namespace FocusRgb.Core.Persistence
             var json = NativeLayoutsJson.Serialize(layouts);
             if (writePrimary)
             {
-                var saved = await SerializeAndWriteAsync(LayoutsFileName, () => json, cancellationToken).ConfigureAwait(false);
+                var saved = await _files.SerializeAndWriteAsync(LayoutsFileName, () => json, cancellationToken).ConfigureAwait(false);
                 if (!saved.IsSuccess)
                 {
                     return saved;
                 }
             }
-            var backup = await SerializeAndWriteAsync(LayoutsRecoveryFileName, () => json, cancellationToken).ConfigureAwait(false);
+            var backup = await _files.SerializeAndWriteAsync(LayoutsRecoveryFileName, () => json, cancellationToken).ConfigureAwait(false);
             return SaveResult.Ok(backup.Error);
         }
 
@@ -522,7 +525,7 @@ namespace FocusRgb.Core.Persistence
             List<RecoveryNotice> recoveries,
             CancellationToken cancellationToken)
         {
-            var path = PathFor(GameCatalogFileName);
+            var path = _files.PathFor(GameCatalogFileName);
             if (!File.Exists(path))
             {
                 var recovered = await RecoverGameCatalogAsync(now, recoveries, cancellationToken).ConfigureAwait(false);
@@ -534,11 +537,11 @@ namespace FocusRgb.Core.Persistence
                     : GameCatalogStartupResult.Fail(save.Error!);
             }
 
-            var json = await ReadAllTextAsync(GameCatalogFileName, cancellationToken).ConfigureAwait(false);
+            var json = await _files.ReadAllTextAsync(GameCatalogFileName, cancellationToken).ConfigureAwait(false);
             var loaded = GameCatalogJson.Load(json);
             if (loaded.IsSuccess)
             {
-                var refreshed = await SerializeAndWriteAsync(GameCatalogRecoveryFileName,
+                var refreshed = await _files.SerializeAndWriteAsync(GameCatalogRecoveryFileName,
                     () => GameCatalogJson.Serialize(loaded.Catalog!), cancellationToken).ConfigureAwait(false);
                 if (!refreshed.IsSuccess)
                 {
@@ -553,7 +556,7 @@ namespace FocusRgb.Core.Persistence
             if (HasUnsupportedVersion(json, GameCatalogJson.CurrentSchemaVersion))
                 return GameCatalogStartupResult.Fail(InvalidDocument(GameCatalogFileName, loaded.Errors));
 
-            recoveries.Add(ArchiveInvalid(GameCatalogFileName, "corrupt", now, loaded.Errors));
+            recoveries.Add(_files.ArchiveInvalid(GameCatalogFileName, "corrupt", now, loaded.Errors));
             var recovery = await RecoverGameCatalogAsync(now, recoveries, cancellationToken).ConfigureAwait(false);
             if (recovery is not null) return recovery;
             var replacement = GameCatalogJson.CreateDefault();
@@ -568,15 +571,15 @@ namespace FocusRgb.Core.Persistence
             List<RecoveryNotice> recoveries,
             CancellationToken cancellationToken)
         {
-            if (!File.Exists(PathFor(GameCatalogRecoveryFileName))) return null;
-            var json = await ReadAllTextAsync(GameCatalogRecoveryFileName, cancellationToken).ConfigureAwait(false);
+            if (!File.Exists(_files.PathFor(GameCatalogRecoveryFileName))) return null;
+            var json = await _files.ReadAllTextAsync(GameCatalogRecoveryFileName, cancellationToken).ConfigureAwait(false);
             var loaded = GameCatalogJson.Load(json);
             if (!loaded.IsSuccess)
             {
-                recoveries.Add(ArchiveInvalid(GameCatalogRecoveryFileName, "corrupt", now, loaded.Errors));
+                recoveries.Add(_files.ArchiveInvalid(GameCatalogRecoveryFileName, "corrupt", now, loaded.Errors));
                 return null;
             }
-            var restored = await SerializeAndWriteAsync(GameCatalogFileName,
+            var restored = await _files.SerializeAndWriteAsync(GameCatalogFileName,
                 () => GameCatalogJson.Serialize(loaded.Catalog!), cancellationToken).ConfigureAwait(false);
             if (!restored.IsSuccess) return GameCatalogStartupResult.Fail(restored.Error!);
             recoveries.Add(new RecoveryNotice
@@ -587,99 +590,14 @@ namespace FocusRgb.Core.Persistence
             return GameCatalogStartupResult.Ok(loaded.Catalog!);
         }
 
-        private async Task<SaveResult> SerializeAndWriteAsync(
-            string fileName,
-            Func<string> serialize,
-            CancellationToken cancellationToken)
-        {
-            string? tempPath = null;
-            try
-            {
-                Directory.CreateDirectory(_directory);
-                var content = serialize();
-                tempPath = Path.Combine(_directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
-                await using (var stream = new FileStream(tempPath, new FileStreamOptions
-                {
-                    Mode = FileMode.CreateNew,
-                    Access = FileAccess.Write,
-                    Share = FileShare.None,
-                    Options = FileOptions.Asynchronous | FileOptions.WriteThrough
-                }))
-                {
-                    await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true);
-                    await writer.WriteAsync(content.AsMemory(), cancellationToken).ConfigureAwait(false);
-                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-                    stream.Flush(flushToDisk: true);
-                }
-
-                await RetryPersistenceAsync(
-                    () => File.Move(tempPath, PathFor(fileName), overwrite: true),
-                    cancellationToken).ConfigureAwait(false);
-                return SaveResult.Ok();
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception exception) when (IsPersistenceException(exception))
-            {
-                return SaveResult.Fail(Error(fileName, exception));
-            }
-            finally
-            {
-                if (tempPath is not null)
-                {
-                    try
-                    {
-                        File.Delete(tempPath);
-                    }
-                    catch (Exception exception) when (IsPersistenceException(exception))
-                    {
-                        // The target was never replaced; a later cleanup may remove this unique temp file.
-                    }
-                }
-            }
-        }
-
-        private RecoveryNotice ArchiveInvalid(
-            string fileName,
-            string kind,
-            DateTimeOffset now,
-            IReadOnlyList<ConfigurationError> errors)
-        {
-            var source = PathFor(fileName);
-            var stamp = now.UtcDateTime.ToString("yyyyMMddTHHmmssfffZ", System.Globalization.CultureInfo.InvariantCulture);
-            var archive = Path.Combine(_directory, $"{fileName}.{kind}-{stamp}");
-            for (var suffix = 1; File.Exists(archive); suffix++)
-            {
-                archive = Path.Combine(_directory, $"{fileName}.{kind}-{stamp}-{suffix}");
-            }
-            File.Move(source, archive);
-            return new RecoveryNotice
-            {
-                FileName = fileName,
-                ArchivedPath = archive,
-                Message = FormatErrors(errors)
-            };
-        }
-
-        private void BackupFile(string fileName, string kind, DateTimeOffset now)
-        {
-            var stamp = now.UtcDateTime.ToString("yyyyMMddTHHmmssfffZ", System.Globalization.CultureInfo.InvariantCulture);
-            var backup = Path.Combine(_directory, $"{fileName}.{kind}-{stamp}.backup");
-            for (var suffix = 1; File.Exists(backup); suffix++)
-                backup = Path.Combine(_directory, $"{fileName}.{kind}-{stamp}-{suffix}.backup");
-            File.Copy(PathFor(fileName), backup);
-        }
-
         private async Task<SettingsStartupResult?> LoadRecoverySettingsAsync(
             DateTimeOffset now,
             List<RecoveryNotice> recoveries,
             CancellationToken cancellationToken)
         {
-            var path = PathFor(SettingsRecoveryFileName);
+            var path = _files.PathFor(SettingsRecoveryFileName);
             if (!File.Exists(path)) return null;
-            var json = await ReadAllTextAsync(SettingsRecoveryFileName, cancellationToken).ConfigureAwait(false);
+            var json = await _files.ReadAllTextAsync(SettingsRecoveryFileName, cancellationToken).ConfigureAwait(false);
             var loaded = SettingsJson.Load(json);
             if (loaded.IsSuccess)
             {
@@ -692,60 +610,8 @@ namespace FocusRgb.Core.Persistence
             if (HasUnsupportedVersion(json, SettingsJson.CurrentSchemaVersion))
                 return SettingsStartupResult.Fail(InvalidDocument(SettingsRecoveryFileName, loaded.Errors));
 
-            recoveries.Add(ArchiveInvalid(SettingsRecoveryFileName, "corrupt", now, loaded.Errors));
+            recoveries.Add(_files.ArchiveInvalid(SettingsRecoveryFileName, "corrupt", now, loaded.Errors));
             return null;
-        }
-
-        private async Task<string> ReadAllTextAsync(string fileName, CancellationToken cancellationToken) =>
-            await RetryPersistenceAsync(
-                () => File.ReadAllTextAsync(PathFor(fileName), cancellationToken),
-                cancellationToken).ConfigureAwait(false);
-
-        private static async Task<T> RetryPersistenceAsync<T>(
-            Func<Task<T>> action,
-            CancellationToken cancellationToken)
-        {
-            for (var attempt = 0; ; attempt++)
-            {
-                try
-                {
-                    return await action().ConfigureAwait(false);
-                }
-                catch (Exception exception) when (attempt < 4
-                    && exception is IOException or UnauthorizedAccessException)
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(25 << attempt), cancellationToken).ConfigureAwait(false);
-                }
-            }
-        }
-
-        private static async Task RetryPersistenceAsync(Action action, CancellationToken cancellationToken) =>
-            await RetryPersistenceAsync(() =>
-            {
-                action();
-                return Task.FromResult(true);
-            }, cancellationToken).ConfigureAwait(false);
-
-        private void CleanupTemporaryFiles()
-        {
-            foreach (var fileName in new[]
-            {
-                SettingsFileName, SettingsRecoveryFileName, StateFileName, NativeSetupFileName, GameCatalogFileName,
-                GameCatalogRecoveryFileName, LayoutsFileName, LayoutsRecoveryFileName
-            })
-            {
-                foreach (var path in Directory.EnumerateFiles(_directory, $".{fileName}.*.tmp"))
-                {
-                    try
-                    {
-                        if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromSeconds(5)) continue;
-                        File.Delete(path);
-                    }
-                    catch (Exception exception) when (IsPersistenceException(exception))
-                    {
-                    }
-                }
-            }
         }
 
         private static int? ReadSchemaVersion(string json)
@@ -784,20 +650,8 @@ namespace FocusRgb.Core.Persistence
                 Message = FormatErrors(errors)
             };
 
-        private static string FormatErrors(IReadOnlyList<ConfigurationError> errors) =>
+        internal static string FormatErrors(IReadOnlyList<ConfigurationError> errors) =>
             string.Join("; ", errors.Select(error => $"{error.Path}: {error.Message}"));
-
-        private static PersistenceError Error(string fileName, Exception exception) => new()
-        {
-            FileName = fileName,
-            Message = exception.Message
-        };
-
-        private static bool IsPersistenceException(Exception exception) =>
-            exception is IOException or UnauthorizedAccessException or SecurityException
-                or NotSupportedException or InvalidOperationException;
-
-        private string PathFor(string fileName) => Path.Combine(_directory, fileName);
 
         private sealed class SettingsStartupResult
         {
