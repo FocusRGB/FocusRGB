@@ -3,6 +3,7 @@ using FocusRgb.App.ViewModels.Items;
 using FocusRgb.App.ViewModels.Pages;
 using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Persistence;
+using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Rendering;
 using FocusRgb.TestSupport;
 
@@ -10,6 +11,109 @@ namespace FocusRgb.App.Tests
 {
     public sealed class LayoutEditorTests
     {
+        private static InstalledPluginItemViewModel Desk(bool online, params DriverZone[] zones) =>
+            new(new() { Id = "driver", DisplayName = "Driver" })
+            {
+                Devices = [new("desk", "fake:desk", "Desk", online, zones)]
+            };
+
+        private static readonly Strip Section = new("driver/desk", "left", [new("led-0")], new(0.25, 0.5));
+
+        [Fact]
+        public void SetDrivers_PreservesPlacementWithoutDuplicates_WhenDeviceReconnects()
+        {
+            var editor = new LayoutEditorViewModel(new(1, [new("id", "Desk", [Section])]), BuiltInSelection.Default, null, _ => { });
+            editor.SetTestDevicesEnabled(false);
+            editor.SetDrivers([Desk(true, new DriverZone("left", 1))]);
+            editor.SetDrivers([Desk(false, new DriverZone("right", 2))]);
+            Assert.Contains("(offline)", Assert.Single(editor.PlacedDevices).Label);
+            editor.SetDrivers([]);
+            Assert.Contains("(offline)", Assert.Single(editor.PlacedDevices).Label);
+            editor.SetDrivers([Desk(true, new DriverZone("left", 1))]);
+            Assert.Equal("Desk / left", Assert.Single(editor.Devices).Label);
+            Assert.Equal(Section, editor.Current);
+            Assert.False(editor.IsDirty);
+        }
+
+        [Fact]
+        public void RemoveFromCanvas_DeletesStrip_WhenDriverIsAbsent()
+        {
+            var editor = new LayoutEditorViewModel(new(1, [new("id", "Desk", [Section])]), BuiltInSelection.Default, null, _ => { });
+            editor.SetTestDevicesEnabled(false);
+            editor.RemoveFromCanvas();
+            Assert.Empty(editor.Draft.Strips);
+            Assert.Empty(editor.UnplacedDevices);
+            editor.Cancel();
+            Assert.Single(editor.PlacedDevices);
+        }
+
+        [Fact]
+        public async Task SetDrivers_CleansSavedLayoutsAndGroups_WhenOnlineZonesChange()
+        {
+            using var temp = new TempDirectory(nameof(LayoutEditorTests));
+            var token = TestContext.Current.CancellationToken;
+            var store = new LocalStateStore(temp.Path);
+            var keep = Section with { ZoneId = "right" };
+            var old = Section with { ZoneId = "old", Placement = null, Excluded = true };
+            var layout = new NativeLayout("starter", "Desk", [Section, keep, old])
+            {
+                Groups = [new("pair", [LayoutMember.From(Section), LayoutMember.From(keep)])]
+            };
+            var other = new NativeLayout("other", "Other", [Section with { DeviceId = "fake:desk" }]);
+            Assert.True((await store.SaveLayoutsAsync(new(1, [layout, other]), token)).IsSuccess);
+            var startup = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!;
+            var editor = MainWindowViewModel.CreatePersistent(startup, store).LayoutEditor;
+            editor.SetTestDevicesEnabled(false);
+            editor.Index = 1;
+            editor.ToggleHidden();
+            editor.SetDrivers([Desk(true, new("right", 1), new("top", 2))]);
+            for (var i = 0; editor.IsBusy && i < 500; i++)
+            {
+                await Task.Delay(10, token);
+            }
+            Assert.False(editor.IsDirty);
+            Assert.True(editor.CanSwitch);
+            Assert.Equal("Desk / right", Assert.Single(editor.PlacedDevices).Label);
+            Assert.Equal("Desk / top", Assert.Single(editor.UnplacedDevices).Label);
+            Assert.True(editor.Hidden);
+            Assert.Equal(0, editor.Index);
+            Assert.Empty(editor.Draft.Groups);
+            var json = await File.ReadAllTextAsync(Path.Combine(temp.Path, LocalStateStore.LayoutsFileName), token);
+            var saved = NativeLayoutsJson.Load(json, out var errors);
+            Assert.Empty(errors);
+            Assert.Equal("right", Assert.Single(saved!.Layouts.SelectMany(l => l.Strips)).ZoneId);
+            Assert.Empty(saved.Layouts[0].Groups);
+        }
+
+        [Fact]
+        public void SetDrivers_PreservesUnsavedEditsUntilCancel_WhenZonesChange()
+        {
+            var keep = Section with { ZoneId = "right" };
+            var layout = new NativeLayout("id", "Desk", [Section, keep]);
+            var editor = new LayoutEditorViewModel(new(1, [layout]), BuiltInSelection.Default, null, _ => { });
+            editor.Name = "Edited";
+            editor.SetDrivers([Desk(true, new DriverZone("right", 1))]);
+            Assert.True(editor.IsDirty);
+            Assert.Equal("Edited", editor.Name);
+            Assert.Equal(keep, Assert.Single(editor.Draft.Strips));
+            editor.Cancel();
+            Assert.Equal("Desk", editor.Name);
+            Assert.Equal(keep, Assert.Single(editor.Draft.Strips));
+            Assert.True(editor.CanSwitch);
+        }
+
+        [Fact]
+        public void SetDrivers_ResizesOnlyLinearStrips_WhenLedCountsChange()
+        {
+            var panel = Section with { ZoneId = "panel", Leds = [new("a", new(0, 0))] };
+            var editor = new LayoutEditorViewModel(new(1, [new("id", "Desk", [Section, panel])]), BuiltInSelection.Default, null, _ => { });
+            editor.SetDrivers([Desk(true, new("left", 3), new("panel", 2))]);
+            Assert.Equal(2, editor.PlacedDevices.Length);
+            Assert.Equal(Section.Placement, editor.Current!.Placement);
+            Assert.Equal(3, editor.Current.Leds.Length);
+            Assert.Equal(panel, editor.Draft.Strips[1]);
+        }
+
         [Fact]
         public void Scale_TracksAxesAndLock_WhenResizingAndFitting()
         {

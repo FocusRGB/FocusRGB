@@ -21,6 +21,8 @@ namespace FocusRgb.App.ViewModels.Pages
         private Strip[] _missing = [];
         private readonly Dictionary<(string Device, string Zone), (string Label, DriverZone Zone)> _reported = [];
 
+        private readonly HashSet<string> _onlineDevices = [];
+        private bool _refreshPending;
         private bool _testDevicesEnabled = true;
 
         internal bool Available(Strip strip) => _testDevicesEnabled || TestDevices.Name(strip.DeviceId) is null;
@@ -34,14 +36,19 @@ namespace FocusRgb.App.ViewModels.Pages
 
         internal void SetDrivers(IReadOnlyCollection<InstalledPluginItemViewModel> drivers)
         {
-            var selected = _selected.Index >= Draft.Strips.Length ? Current : null;
-            if (_reported.Count == 0 && drivers.Count == 0) { return; }
+            if (_reported.Count == 0 && _onlineDevices.Count == 0 && drivers.Count == 0) { return; }
             _reported.Clear();
+            _onlineDevices.Clear();
             foreach (var driver in drivers)
             {
                 foreach (var device in driver.Devices)
                 {
                     var id = driver.Id + "/" + device.DeviceId;
+                    if (device.Online)
+                    {
+                        _onlineDevices.Add(id);
+                        if (!string.IsNullOrEmpty(device.PhysicalId)) { _onlineDevices.Add(device.PhysicalId); }
+                    }
                     foreach (var zone in device.Zones)
                     {
                         var label = $"{device.DisplayName} / {zone.ZoneId}" + (device.Online ? "" : " (offline)");
@@ -49,8 +56,104 @@ namespace FocusRgb.App.ViewModels.Pages
                     }
                 }
             }
-            ResetDevices(selected);
+            RefreshDrivers();
         }
+
+        private static Led[] ZoneLeds(DriverZone zone) =>
+            zone.Leds?.Select(led => new Led(led.Id, new(led.X, led.Y))).ToArray()
+            ?? Enumerable.Range(0, zone.LedCount).Select(i => new Led($"led-{i}")).ToArray();
+
+        private NativeLayout SyncZones(NativeLayout layout)
+        {
+            Strip[]? strips = null;
+            HashSet<LayoutMember>? removed = null;
+            for (var i = 0; i < layout.Strips.Length; i++)
+            {
+                var strip = layout.Strips[i];
+                if (!_onlineDevices.Contains(strip.DeviceId)) { continue; }
+                if (!_reported.TryGetValue((strip.DeviceId, strip.ZoneId), out var report))
+                {
+                    (removed ??= []).Add(LayoutMember.From(strip));
+                }
+                else if (strip.Leds.Length != report.Zone.LedCount && strip.Leds.All(led => led.Position is null))
+                {
+                    strips ??= (Strip[])layout.Strips.Clone();
+                    strips[i] = strip with { Leds = ZoneLeds(report.Zone) };
+                }
+            }
+            if (strips is not null) { layout = layout with { Strips = strips }; }
+            return removed is null ? layout : WithoutStrips(layout, removed);
+        }
+
+        private void RefreshDrivers()
+        {
+            // A save replaces the document on completion. Apply the latest report after that swap.
+            _refreshPending = _busy;
+            if (_busy) { return; }
+
+            var selected = _selected.Index >= Draft.Strips.Length ? Current : null;
+            var dirty = IsDirty;
+            var layouts = Layouts.Select(SyncZones).ToArray();
+            var changed = !layouts.SequenceEqual(Layouts);
+            if (changed)
+            {
+                _document = _document with { Layouts = layouts };
+                _original = layouts.FirstOrDefault(l => l.Id == _original?.Id);
+            }
+            UpdateDraft(!dirty && _original is not null ? _original : SyncZones(Draft));
+            ResetDevices(selected);
+            if (changed && _service is not null) { _ = SaveZonesAsync(_service); }
+        }
+
+        private async Task SaveZonesAsync(ApplicationStateService service)
+        {
+            _busy = true;
+            try
+            {
+                Notify();
+                var result = await service.SaveLayoutsAsync(_document, null);
+                if (result.IsSuccess) { _saved(_document); }
+                else { Status = result.Error!.Message; }
+            }
+            catch (Exception ex)
+            {
+                Status = ex.Message;
+            }
+            finally
+            {
+                FinishSave();
+            }
+        }
+
+        private void FinishSave()
+        {
+            _busy = false;
+            if (_refreshPending) { RefreshDrivers(); }
+            else { Notify(); }
+        }
+
+        private void UpdateDraft(NativeLayout updated)
+        {
+            if (updated.Strips.Length != Draft.Strips.Length)
+            {
+                var indices = updated.Strips.Select((strip, i) => (Key: LayoutMember.From(strip), Index: i))
+                    .ToDictionary(item => item.Key, item => item.Index);
+                int Remap(int i) => Draft.Strips.ElementAtOrDefault(i) is { } strip
+                    ? indices.GetValueOrDefault(LayoutMember.From(strip), -1) : -1;
+                void RemapSet(HashSet<int> set)
+                {
+                    var kept = set.Select(Remap).Where(i => i >= 0).ToArray();
+                    set.Clear();
+                    set.UnionWith(kept);
+                }
+                RemapSet(_hidden);
+                RemapSet(_selected.Members);
+                _selected.Index = Remap(_selected.Index);
+                if (_selected.Index < 0) { _selected.Index = _selected.Members.FirstOrDefault(-1); }
+            }
+            Draft = updated;
+        }
+
         private NativeLayoutsDocument _document;
         private NativeLayout? _original;
         private Preset _effect = OfflineRenderer.Presets[0];
@@ -298,8 +401,18 @@ namespace FocusRgb.App.ViewModels.Pages
 
         private LayoutGroup[] WithoutMembers(int[] indices)
         {
-            var removed = indices.Select(i => LayoutMember.From(Draft.Strips[i])).ToHashSet();
-            return Draft.Groups.Select(g => g.Members.Any(removed.Contains)
+            return WithoutMembers(Draft, indices.Select(i => LayoutMember.From(Draft.Strips[i])).ToHashSet());
+        }
+
+        private static NativeLayout WithoutStrips(NativeLayout layout, HashSet<LayoutMember> removed) => layout with
+        {
+            Strips = layout.Strips.Where(s => !removed.Contains(LayoutMember.From(s))).ToArray(),
+            Groups = WithoutMembers(layout, removed)
+        };
+
+        private static LayoutGroup[] WithoutMembers(NativeLayout layout, HashSet<LayoutMember> removed)
+        {
+            return layout.Groups.Select(g => g.Members.Any(removed.Contains)
                 ? g with { Members = g.Members.Where(m => !removed.Contains(m)).ToArray() } : g)
                 .Where(g => g.Members.Length >= 2).ToArray();
         }
@@ -559,7 +672,7 @@ namespace FocusRgb.App.ViewModels.Pages
             var known = Draft.Strips.Select(s => (s.DeviceId, s.ZoneId)).ToHashSet();
             // Allocate per-LED data only when adding a reported zone to the draft.
             return _reported.Keys.Select(key => new Strip(key.Device, key.Zone, []))
-                .Concat(Layouts.SelectMany(l => l.Strips))
+                .Concat(Layouts.SelectMany(l => l.Strips).Where(s => !s.DeviceId.Contains('/')))
                 .Concat(TestDevices.All)
                 .Where(s => Available(s) && known.Add((s.DeviceId, s.ZoneId)));
         }
@@ -640,8 +753,7 @@ namespace FocusRgb.App.ViewModels.Pages
             var key = (Draft.Id, strip.DeviceId, strip.ZoneId);
             if (_reported.TryGetValue((strip.DeviceId, strip.ZoneId), out var report))
             {
-                var leds = report.Zone.Leds?.Select(led => new Led(led.Id, new(led.X, led.Y))).ToArray()
-                    ?? Enumerable.Range(0, report.Zone.LedCount).Select(i => new Led($"led-{i}")).ToArray();
+                var leds = ZoneLeds(report.Zone);
                 if (strip.Leds.Length > 0 && !strip.Leds.SequenceEqual(leds)) { _remembered.Remove(key); }
                 strip = strip with { Leds = leds };
             }
@@ -664,6 +776,12 @@ namespace FocusRgb.App.ViewModels.Pages
         {
             if (!_busy && Current is { Placement: { } placement } strip)
             {
+                if (strip.DeviceId.Contains('/') && !_reported.ContainsKey((strip.DeviceId, strip.ZoneId)))
+                {
+                    UpdateDraft(WithoutStrips(Draft, [LayoutMember.From(strip)]));
+                    ResetDevices();
+                    return;
+                }
                 _remembered[(Draft.Id, strip.DeviceId, strip.ZoneId)] = (placement, GridSize);
                 _hidden.Remove(_selected.Index);
                 Draft = Draft with { Groups = WithoutMembers([_selected.Index]) };
@@ -818,8 +936,7 @@ namespace FocusRgb.App.ViewModels.Pages
             }
             finally
             {
-                _busy = false;
-                Notify();
+                FinishSave();
             }
         }
 
@@ -865,8 +982,7 @@ namespace FocusRgb.App.ViewModels.Pages
             }
             finally
             {
-                _busy = false;
-                Notify();
+                FinishSave();
             }
         }
     }
