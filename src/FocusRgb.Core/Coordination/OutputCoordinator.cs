@@ -109,6 +109,21 @@ namespace FocusRgb.Core.Coordination
             }
         }
 
+        /// <summary>Changes output levels while the current effect keeps running.</summary>
+        internal async Task UpdateBrightnessAsync(SettingsDocument settings)
+        {
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (_settings is not null) { _settings = settings; }
+                Native?.SetBrightness(settings.Application!.Brightness!);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
         public event EventHandler<SelectionRuntimeStatus>? StatusChanged;
         public event EventHandler<(string PluginId, PluginReason? Reason)>? ExternalApplicationStillRunning;
 
@@ -147,6 +162,7 @@ namespace FocusRgb.Core.Coordination
                     await DeactivateAsync(_ownedBinding, false, cancellationToken).ConfigureAwait(false);
                 }
                 _settings = settings;
+                Native?.SetBrightness(settings.Application.Brightness!);
                 _state = state;
                 _reason = reason;
                 status = await ApplyCoreAsync(

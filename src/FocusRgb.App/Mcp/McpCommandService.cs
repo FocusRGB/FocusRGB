@@ -371,6 +371,9 @@ namespace FocusRgb.App.Mcp
             }
             if (current.Application?.LightingSource != candidate.Application?.LightingSource)
                 changes.Add($"Lighting source changed to {candidate.Application?.LightingSource}");
+            if (Json(current.Application?.Brightness) != Json(candidate.Application?.Brightness))
+                changes.Add($"Brightness changed: global {current.Application?.Brightness?.Global}% -> {candidate.Application?.Brightness?.Global}%, "
+                    + $"{candidate.Application?.Brightness?.Devices?.Count ?? 0} device(s) with their own level");
             if (Json(current.Application) != Json(candidate.Application))
                 changes.Add("application preferences changed");
             if (Json(current.Selection) != Json(candidate.Selection))

@@ -15,10 +15,78 @@ namespace FocusRgb.App.ViewModels.Pages
 
         public bool TestDevicesEnabled => _shell.Settings.Application!.TestDevicesEnabled;
 
-        internal void RefreshTestDevices()
+        internal void RefreshSettings()
         {
             _shell.LayoutEditor.SetTestDevicesEnabled(TestDevicesEnabled);
             RaiseChanged(nameof(TestDevicesEnabled));
+            RefreshBrightness();
+        }
+
+        // Sliders report every step. Save once they rest, and keep showing the draft until then.
+        private static readonly TimeSpan BrightnessSaveDelay = TimeSpan.FromMilliseconds(250);
+        private BrightnessSettings? _brightnessDraft;
+
+        internal BrightnessSettings Brightness => _brightnessDraft ?? _shell.Settings.Application!.Brightness!;
+        internal Task BrightnessSave { get; private set; } = Task.CompletedTask;
+
+        public int GlobalBrightness
+        {
+            get => Brightness.Global;
+            set
+            {
+                if (value != GlobalBrightness) { EditBrightness(Brightness.WithGlobal(value)); }
+            }
+        }
+
+        internal void EditBrightness(BrightnessSettings draft)
+        {
+            _brightnessDraft = draft;
+            RefreshBrightness();
+            if (BrightnessSave.IsCompleted) { BrightnessSave = SaveBrightnessAsync(); }
+        }
+
+        private void RefreshBrightness()
+        {
+            RaiseChanged(nameof(GlobalBrightness));
+            foreach (var device in Drivers.SelectMany(driver => driver.DeviceLevels)) { device.Refresh(); }
+        }
+
+        private async Task SaveBrightnessAsync()
+        {
+            try
+            {
+                while (_brightnessDraft is { } draft)
+                {
+                    await Task.Delay(BrightnessSaveDelay);
+                    if (draft != _brightnessDraft || _shell.IsSettingsSavePending) { continue; }
+                    if (!_shell.BeginSettingsSave())
+                    {
+                        DeviceActionStatus = "Brightness was not saved. Settings changed elsewhere; reload them first.";
+                        return;
+                    }
+                    try
+                    {
+                        var application = _shell.Settings.Application!.WithBrightness(draft);
+                        var error = await _shell.SaveCandidateAsync(_shell.Preferences.WithApplication(application), default);
+                        DeviceActionStatus = error ?? _shell.SavedStatus("");
+                        if (error is not null) { return; }
+                    }
+                    finally
+                    {
+                        _shell.EndSettingsSave();
+                    }
+                    if (draft == _brightnessDraft) { _brightnessDraft = null; }
+                }
+            }
+            catch (Exception exception)
+            {
+                DeviceActionStatus = $"Brightness was not saved: {exception.Message}";
+            }
+            finally
+            {
+                _brightnessDraft = null;
+                RefreshBrightness();
+            }
         }
 
         public async Task ToggleTestDevicesAsync(CancellationToken cancellationToken = default)
@@ -36,7 +104,7 @@ namespace FocusRgb.App.ViewModels.Pages
             }
             finally
             {
-                RefreshTestDevices();
+                RefreshSettings();
                 _shell.EndSettingsSave();
             }
         }
@@ -182,9 +250,11 @@ namespace FocusRgb.App.ViewModels.Pages
             Drivers.Clear();
             foreach (var plugin in _shell.InstalledPluginInventory.Where(item => item.IsDriver))
             {
+                var devices = plugin.IsRunning ? (_shell.PluginGateway as PluginRuntimeGateway)?.GetDevices(plugin.Id) ?? [] : [];
                 Drivers.Add(new InstalledPluginItemViewModel(plugin, _driverCatalog.FirstOrDefault(item => item.Id == plugin.Id))
                 {
-                    Devices = plugin.IsRunning ? (_shell.PluginGateway as PluginRuntimeGateway)?.GetDevices(plugin.Id) ?? [] : [],
+                    Devices = devices,
+                    DeviceLevels = devices.Select(device => new DeviceBrightnessViewModel(this, device)).ToArray(),
                     NeedsRecovery = _shell.RuntimeStatus?.Notifications.Any(item => item.PluginId == plugin.Id) == true
                 });
             }

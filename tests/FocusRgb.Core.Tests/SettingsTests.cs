@@ -23,6 +23,53 @@ namespace FocusRgb.Core.Tests
             Assert.False(SettingsJson.Load(SettingsJson.Serialize(saved)).Settings!.Application!.TestDevicesEnabled);
         }
 
+        [Theory]
+        [InlineData(7)]
+        [InlineData(8)]
+        public void Load_DefaultsBrightnessToFullAndPreservesLevels_WhenMigratingOrReloading(int version)
+        {
+            var json = JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            json["schemaVersion"] = version;
+            var application = json["application"]!.AsObject();
+            application.Remove("brightness");
+            var missing = SettingsJson.Load(json.ToJsonString()).Settings!.Application!.Brightness!;
+            Assert.Equal(100, missing.Global);
+            Assert.Equal(100, missing.ForDevice("fake:a"));
+            application["brightness"] = JsonNode.Parse("""{"global":75,"devices":{"fake:a":50}}""");
+            var saved = SettingsJson.Load(SettingsJson.Serialize(SettingsJson.Load(json.ToJsonString()).Settings!));
+            Assert.Equal(75, saved.Settings!.Application!.Brightness!.Global);
+            Assert.Equal(50, saved.Settings.Application.Brightness.ForDevice("fake:a"));
+        }
+
+        [Theory]
+        [InlineData("null", "application.brightness")]
+        [InlineData("""{"devices":null}""", "application.brightness")]
+        [InlineData("""{"global":101}""", "application.brightness.global")]
+        [InlineData("""{"global":-1}""", "application.brightness.global")]
+        [InlineData("""{"devices":{"fake:a":101}}""", "application.brightness.devices")]
+        [InlineData("""{"devices":{" ":50}}""", "application.brightness.devices")]
+        public void Load_RejectsBrightness_WhenLevelsAreInvalid(string brightness, string path)
+        {
+            var json = JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            json["application"]!["brightness"] = JsonNode.Parse(brightness);
+            Assert.Equal(path, Assert.Single(SettingsJson.Load(json.ToJsonString()).Errors).Path);
+        }
+
+        [Theory]
+        [InlineData(100, 100, 200, 200)]
+        [InlineData(75, 50, 200, 75)]
+        [InlineData(75, 50, 255, 96)]
+        [InlineData(75, 100, 200, 150)]
+        [InlineData(100, 50, 200, 100)]
+        [InlineData(0, 100, 255, 0)]
+        [InlineData(100, 0, 255, 0)]
+        public void Scale_MultipliesGlobalByDevice_WhenBothAreSet(int global, int device, byte input, byte expected)
+        {
+            byte[] rgb = [input, 0, input];
+            new BrightnessSettings().WithGlobal(global).WithDevice("fake:a", device).Scale("fake:a", rgb);
+            Assert.Equal([expected, 0, expected], rgb);
+        }
+
         private static readonly string[] ProfileIds = ["default", "programming", "movie", "music"];
         private static readonly string[] EffectIds = ["aurora", "aurora", "screen-ambience", "rainbow"];
         private static readonly string[] RuleOrder = ["programming", "movie", "music"];

@@ -11,6 +11,18 @@
         <TextBlock Text="Devices" FontSize="26" FontWeight="SemiBold" />
         <Button Grid.Column="1" x:Name="AddDeviceButton" Content="Add device" Click="AddDevice_OnClick" />
       </Grid>
+      <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="*,220,48" ColumnSpacing="12">
+          <TextBlock Text="Global brightness" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Slider Grid.Column="1" x:Name="GlobalBrightnessSlider" AutomationProperties.Name="Global brightness"
+                  Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1"
+                  Value="{Binding Device.GlobalBrightness, Mode=TwoWay}" />
+          <TextBlock Grid.Column="2" Text="{Binding Device.GlobalBrightness, StringFormat='{}{0}%'}" VerticalAlignment="Center" />
+        </Grid>
+        <TextBlock Text="Each device below uses its own share of this level." Opacity="0.65" TextWrapping="Wrap" />
+        <TextBlock Text="Brightness only changes lighting that FocusRGB renders. Your external provider uses its own setting."
+                   IsVisible="{Binding !IsBuiltIn}" TextWrapping="Wrap" />
+      </StackPanel>
       <TextBlock Text="No drivers installed. Choose Add device to install one."
                  IsVisible="{Binding Device.HasNoDrivers}" TextWrapping="Wrap" />
       <ItemsControl x:Name="InstalledDrivers" ItemsSource="{Binding Device.Drivers}">
@@ -41,7 +53,20 @@
                           CommandParameter="{Binding}" Click="UpdatePluginOnClick" />
                   <Button Content="Uninstall" CommandParameter="{Binding}" Click="UninstallPluginOnClick" />
                 </StackPanel>
-                <TextBlock Text="{Binding DeviceSummary}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding DeviceSummary}" IsVisible="{Binding HasNoDevices}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding DeviceLevels}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="items:DeviceBrightnessViewModel">
+                      <Grid ColumnDefinitions="*,220,48" ColumnSpacing="12">
+                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" AutomationProperties.Name="{Binding AccessibleName}"
+                                Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1"
+                                Value="{Binding Brightness, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Brightness, StringFormat='{}{0}%'}" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <StackPanel IsVisible="{Binding NeedsRecovery}" Spacing="8">
                   <TextBlock Text="This driver recovered. Resume lighting?" TextWrapping="Wrap" />
                   <StackPanel Orientation="Horizontal" Spacing="8">

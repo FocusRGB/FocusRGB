@@ -154,6 +154,7 @@ namespace FocusRgb.App.ViewModels.Pages
                     Theme = ApplicationTheme.ToLowerInvariant(),
                     VerboseLogging = VerboseLogging,
                     DebuggingMode = DebuggingMode,
+                    Brightness = _shell.Settings.Application!.Brightness,
                     TestDevicesEnabled = _shell.Settings.Application!.TestDevicesEnabled,
                     ShowProfileChangePopup = ShowProfileChangePopup,
                     Notification = new NotificationSettings

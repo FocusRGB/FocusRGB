@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -6,6 +7,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels;
@@ -194,6 +196,43 @@ namespace FocusRgb.App.HeadlessTests
             }
         }
 
+        private static async Task CheckBrightnessAsync(MainWindow window, MainWindowViewModel model, LocalStateStore store,
+            string path, CancellationToken token)
+        {
+            window.UpdateLayout();
+            var global = window.DevicesView.FindControl<Slider>("GlobalBrightnessSlider")!;
+            var sliders = window.GetVisualDescendants().OfType<Slider>().Where(slider => slider != global).ToArray();
+            Assert.Equal(["Desk brightness", "Second brightness"], sliders.Select(AutomationProperties.GetName));
+            Assert.All(sliders.Append(global), slider => Assert.Equal(100, slider.Value));
+            var status = model.RuntimeStatus!.Sequence;
+            global.Value = 90;
+            global.Value = 75;
+            sliders[0].Value = 50;
+            model.RefreshDrivers();
+            window.UpdateLayout();
+            Assert.Equal(50, model.Device.Drivers[0].DeviceLevels[0].Brightness);
+            await model.Device.BrightnessSave.WaitAsync(TimeSpan.FromSeconds(5), token);
+            Assert.Equal(status, model.RuntimeStatus.Sequence);
+            var saved = (await store.InitializeAsync(DateTimeOffset.UtcNow, token)).Snapshot!.Settings.Application!.Brightness!;
+            Assert.Equal(75, saved.Global);
+            Assert.Equal(50, Assert.Single(saved.Devices!).Value);
+
+            model.Preferences.LightingFrameRate = 30;
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
+            Assert.Equal(75, model.Settings.Application!.Brightness!.Global);
+            model.Preferences.LightingFrameRate = 60;
+            Assert.True(await model.Preferences.SaveApplicationSettingsAsync(token));
+
+            await using (var locked = File.Open(Path.Combine(path, LocalStateStore.SettingsFileName),
+                FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                global.Value = 10;
+                await model.Device.BrightnessSave.WaitAsync(TimeSpan.FromSeconds(5), token);
+                Assert.Contains(LocalStateStore.SettingsFileName, model.Device.DeviceActionStatus);
+                Assert.Equal(75, global.Value);
+            }
+        }
+
         [AvaloniaFact]
         public async Task ApplyNativeSetup_WritesOnlyOnClick_WhenDriverZoneIsPlaced()
         {
@@ -251,6 +290,7 @@ namespace FocusRgb.App.HeadlessTests
             {
                 var button = window.DevicesView.FindControl<Button>("ApplyNativeSetupButton")!;
                 Assert.True(button.IsEffectivelyVisible);
+                await CheckBrightnessAsync(window, model, store, temp.Path, token);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 while (model.IsSettingsSavePending) { await Task.Delay(10, timeout.Token); }
                 Assert.StartsWith("Saved", model.Device.NativeSetupStatus);

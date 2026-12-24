@@ -13,6 +13,8 @@ namespace FocusRgb.Core.Coordination
     {
         bool HasDrivers { get; }
         void Publish(IReadOnlyList<NativeFrame> frames);
+        /// <summary>Applies from the next published frame, without a release or restart.</summary>
+        void SetBrightness(BrightnessSettings brightness);
         Task<bool> ReleaseAsync();
         void Approve(string pluginId);
     }

@@ -592,6 +592,19 @@ namespace FocusRgb.Core.Tests
         }
 
         [Fact]
+        public async Task ApplyAsync_PassesBrightnessToNativeOutput_WhenSettingsContainLevels()
+        {
+            var gateway = new ScreenGateway();
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault());
+            var json = JsonNode.Parse(SettingsJson.Serialize(SettingsJson.LoadDefaults().Settings!))!;
+            json["application"]!["brightness"] = JsonNode.Parse("""{"global":75,"devices":{"fake:a":50}}""");
+            await coordinator.ApplyAsync(SettingsJson.Load(json.ToJsonString()).Settings!, State("default"),
+                SelectionReason.Manual(), TestContext.Current.CancellationToken);
+            Assert.Equal(75, gateway.Brightness!.Global);
+            Assert.Equal(50, gateway.Brightness.ForDevice("fake:a"));
+        }
+
+        [Fact]
         public async Task ApplyAsync_ClearsFrameWithoutProviderFallback_WhenLayoutDisappears()
         {
             var token = TestContext.Current.CancellationToken;
@@ -731,6 +744,8 @@ namespace FocusRgb.Core.Tests
             }
 
             public void Publish(IReadOnlyList<NativeFrame> frames) => Frames.Writer.TryWrite(frames[0].Frame);
+            public BrightnessSettings? Brightness { get; private set; }
+            public void SetBrightness(BrightnessSettings brightness) => Brightness = brightness;
             public Task<bool> ReleaseAsync() => Task.FromResult(true);
             public void Approve(string pluginId) { }
         }

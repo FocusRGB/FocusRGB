@@ -490,15 +490,24 @@ namespace FocusRgb.Core.Commands
                                     _selectionEngine = updatedEngine;
                                     _settingsRevision++;
                                 }
-                                var reapplied = await _selectionCommands.ReapplyAsync(
-                                    savedCandidate, currentState, currentReason, cancellationToken)
-                                    .ConfigureAwait(false);
-                                if (reapplied.IsSuccess) ApplySelectionResult(reapplied);
-                                else warning ??= new PersistenceError
+                                if (_outputCoordinator is { IsDisposed: false } && !stateWasSaved
+                                    && OnlyBrightnessChanged(currentSettings, savedCandidate))
                                 {
-                                    FileName = "output",
-                                    Message = reapplied.ErrorMessage!
-                                };
+                                    // A reapply would restart the animation or select the provider effect again.
+                                    await _outputCoordinator.UpdateBrightnessAsync(savedCandidate).ConfigureAwait(false);
+                                }
+                                else
+                                {
+                                    var reapplied = await _selectionCommands.ReapplyAsync(
+                                        savedCandidate, currentState, currentReason, cancellationToken)
+                                        .ConfigureAwait(false);
+                                    if (reapplied.IsSuccess) ApplySelectionResult(reapplied);
+                                    else warning ??= new PersistenceError
+                                    {
+                                        FileName = "output",
+                                        Message = reapplied.ErrorMessage!
+                                    };
+                                }
                                 publish = true;
                             }
                         }
