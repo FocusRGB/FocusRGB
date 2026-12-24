@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -10,7 +11,7 @@ using static FocusRgb.App.Views.Dialogs.PluginSettings.SettingsForm;
 
 namespace FocusRgb.App.Views.Dialogs.PluginSettings
 {
-    internal sealed class LedSectionsEditor : StackPanel
+    internal sealed partial class LedSectionsEditor : StackPanel
     {
         private readonly ComboBox _selector = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
         private readonly TextBlock _hint = new() { Text = "No devices found. Add a device ID to configure sections.", TextWrapping = TextWrapping.Wrap };
@@ -94,10 +95,11 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
         {
             Spacing = 8;
             AutomationProperties.SetName(_selector, "Device");
+            _selector.Items.Add("Add manually");
             var manual = new TextBox { PlaceholderText = "Device ID" };
             AutomationProperties.SetName(manual, "Device ID");
             var addDevice = new Button { Content = "Add device ID" };
-            var input = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            var input = new Grid { IsVisible = false, ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
             Grid.SetColumn(addDevice, 1);
             input.Children.Add(manual);
             input.Children.Add(addDevice);
@@ -114,10 +116,10 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
                 _selector.SelectedItem = GetDevice(manual.Text!);
                 manual.Clear();
             };
-            Children.Add(_hint);
             Children.Add(_selector);
             Children.Add(input);
             Children.Add(deviceError);
+            Children.Add(_hint);
             Children.Add(new TextBlock { Text = "The first LED is 0. Start LED and End LED are inclusive (0 to 19 is 20 LEDs).", TextWrapping = TextWrapping.Wrap });
             Children.Add(_rows);
             Children.Add(_error);
@@ -125,7 +127,17 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
 
             foreach (var device in devices.Where(device => ValidDeviceId(device.DeviceId)))
             {
-                GetDevice(device.DeviceId, $"{SafeDisplayText(device.DisplayName)} ({device.DeviceId})");
+                var match = SectionDeviceId().Match(device.DeviceId);
+                if (!match.Success) { match = WledPhysicalId().Match(device.PhysicalId); }
+                if (match.Success)
+                {
+                    var controller = $"mac:{match.Groups["mac"].Value}";
+                    GetDevice(controller, controller);
+                }
+                else
+                {
+                    GetDevice(device.DeviceId, $"{SafeDisplayText(device.DisplayName)} ({device.DeviceId})");
+                }
             }
             foreach (var (id, sections) in ReadSections(value))
             {
@@ -138,24 +150,34 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
                 Selected!.Rows.Clear();
                 ShowDevice();
             };
-            _selector.SelectionChanged += (_, _) => ShowDevice();
-            if (_selector.Items.Count > 0) { _selector.SelectedIndex = 0; }
+            _selector.SelectionChanged += (_, _) =>
+            {
+                input.IsVisible = _selector.SelectedItem is string;
+                deviceError.IsVisible = false;
+                ShowDevice();
+            };
+            if (_selector.Items.Count > 1) { _selector.SelectedIndex = 0; }
             else { ShowDevice(); }
         }
+
+        [GeneratedRegex(@"^(?:mac:(?<mac>[0-9a-f]{12}):[a-zA-Z0-9._:-]{1,64}|wled:(?<mac>[0-9a-f]{12})(?:[:._-][a-zA-Z0-9._:-]+)?)\z")]
+        private static partial Regex SectionDeviceId();
+
+        [GeneratedRegex(@"^wled:(?<mac>[0-9a-f]{12})(?:[._-][a-z0-9._-]+)?\z")]
+        private static partial Regex WledPhysicalId();
 
         private Device GetDevice(string id, string? label = null)
         {
             var existing = _selector.Items.OfType<Device>().FirstOrDefault(device => device.Id == id);
             if (existing is not null) { return existing; }
             var device = new Device(id, label ?? $"{id} (offline)");
-            _selector.Items.Add(device);
+            _selector.Items.Insert(_selector.Items.Count - 1, device);
             return device;
         }
 
         private void ShowDevice()
         {
-            _hint.IsVisible = Selected is null;
-            _selector.IsVisible = Selected is not null;
+            _hint.IsVisible = _selector.SelectedItem is null;
             _rows.Children.Clear();
             if (Selected is { } device) { _rows.Children.AddRange(device.Rows); }
             Refresh();
