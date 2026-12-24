@@ -34,7 +34,7 @@ namespace FocusRgb.Core.Commands
             return result.Settings ?? throw new InvalidOperationException("Validated settings could not be copied.");
         }
 
-        internal static bool OnlyBrightnessChanged(SettingsDocument current, SettingsDocument candidate)
+        internal static bool EqualExceptBrightness(SettingsDocument current, SettingsDocument candidate)
         {
             string Without(SettingsDocument settings) => SettingsJson.Serialize(new()
             {
@@ -47,8 +47,7 @@ namespace FocusRgb.Core.Commands
                 Rules = settings.Rules,
                 AdditionalProperties = settings.AdditionalProperties
             });
-            return SettingsJson.Serialize(current) != SettingsJson.Serialize(candidate)
-                && Without(current) == Without(candidate);
+            return Without(current) == Without(candidate);
         }
 
         internal static SelectionStateDocument Clone(SelectionStateDocument state)
