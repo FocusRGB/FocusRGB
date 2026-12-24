@@ -44,7 +44,7 @@ namespace FocusRgb.Core.Tests
         }
 
         [Fact]
-        public async Task ApplySettingsAsync_KeepsOutputRunning_WhenOnlyBrightnessChanges()
+        public async Task ApplySettingsAsync_KeepsOutputRunning_WhenSettingsAreUnchangedOrOnlyBrightnessChanges()
         {
             var token = TestContext.Current.CancellationToken;
             var settings = TestSupport.ExternalSettings.Create();
@@ -54,6 +54,13 @@ namespace FocusRgb.Core.Tests
             await coordinator.ApplyAsync(settings, state, SelectionReason.Manual(), token);
             var service = new ApplicationStateService(settings, state, SelectionReason.Manual(), new RecordingStore(), coordinator);
             Assert.Equal(1, gateway.ApplyCalls);
+
+            var current = service.Current;
+            var brightness = gateway.Brightness;
+            Assert.True((await service.ApplySettingsAsync(current.Settings, current.SettingsRevision, "ui", token)).IsSuccess);
+            Assert.Equal(current.SettingsRevision + 1, service.Current.SettingsRevision);
+            Assert.Equal(1, gateway.ApplyCalls);
+            Assert.Same(brightness, gateway.Brightness);
 
             var dimmed = WithApplication(service.Current.Settings, service.Current.Settings.Application!
                 .WithBrightness(new BrightnessSettings().WithGlobal(75)));

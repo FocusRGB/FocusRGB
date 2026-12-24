@@ -59,6 +59,13 @@ namespace FocusRgb.App.ViewModels.Pages
                 {
                     await Task.Delay(BrightnessSaveDelay);
                     if (draft != _brightnessDraft || _shell.IsSettingsSavePending) { continue; }
+                    var saved = _shell.Settings.Application!.Brightness!;
+                    if (draft.Global == saved.Global
+                        && draft.Devices!.All(pair => saved.ForDevice(pair.Key) == pair.Value)
+                        && saved.Devices!.All(pair => draft.ForDevice(pair.Key) == pair.Value))
+                    {
+                        return;
+                    }
                     if (!_shell.BeginSettingsSave())
                     {
                         DeviceActionStatus = "Brightness was not saved. Settings changed elsewhere; reload them first.";

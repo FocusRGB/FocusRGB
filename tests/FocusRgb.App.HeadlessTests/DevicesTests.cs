@@ -226,6 +226,16 @@ namespace FocusRgb.App.HeadlessTests
             await using (var locked = File.Open(Path.Combine(path, LocalStateStore.SettingsFileName),
                 FileMode.Open, FileAccess.Read, FileShare.Read))
             {
+                var revision = model.SettingsRevision;
+                var sequence = model.RuntimeStatus.Sequence;
+                var actionStatus = model.Device.DeviceActionStatus;
+                global.Value = 10;
+                global.Value = 75;
+                await model.Device.BrightnessSave.WaitAsync(TimeSpan.FromSeconds(5), token);
+                Assert.Equal(actionStatus, model.Device.DeviceActionStatus);
+                Assert.Equal(revision, model.SettingsRevision);
+                Assert.Equal(sequence, model.RuntimeStatus.Sequence);
+
                 global.Value = 10;
                 await model.Device.BrightnessSave.WaitAsync(TimeSpan.FromSeconds(5), token);
                 Assert.Contains(LocalStateStore.SettingsFileName, model.Device.DeviceActionStatus);

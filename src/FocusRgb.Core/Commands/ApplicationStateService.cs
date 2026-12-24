@@ -490,13 +490,14 @@ namespace FocusRgb.Core.Commands
                                     _selectionEngine = updatedEngine;
                                     _settingsRevision++;
                                 }
-                                if (_outputCoordinator is { IsDisposed: false } && !stateWasSaved
-                                    && OnlyBrightnessChanged(currentSettings, savedCandidate))
+                                var settingsChanged = SettingsJson.Serialize(currentSettings) != SettingsJson.Serialize(savedCandidate);
+                                if (settingsChanged && !stateWasSaved && _outputCoordinator is { IsDisposed: false }
+                                    && EqualExceptBrightness(currentSettings, savedCandidate))
                                 {
                                     // A reapply would restart the animation or select the provider effect again.
                                     await _outputCoordinator.UpdateBrightnessAsync(savedCandidate).ConfigureAwait(false);
                                 }
-                                else
+                                else if (settingsChanged || stateWasSaved)
                                 {
                                     var reapplied = await _selectionCommands.ReapplyAsync(
                                         savedCandidate, currentState, currentReason, cancellationToken)
