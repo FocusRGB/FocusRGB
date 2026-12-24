@@ -390,7 +390,7 @@ namespace FocusRgb.App.Plugins.Packages
                 }
                 catch (JsonException)
                 {
-                    return $"Plugin setting '{field.Id}' requires a device map with section IDs, starts and counts.";
+                    return $"Plugin setting '{field.Id}' requires a device map with section names, starts and counts.";
                 }
             }
             if (field.Format == "color" && value.GetString() is { } color
@@ -426,9 +426,9 @@ namespace FocusRgb.App.Plugins.Packages
                 if (section?.Id is not { Length: >= 1 and <= 64 } id
                     || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '-'))
                 {
-                    return "Use 1 to 64 letters (A-Z, a-z), digits, dots, underscores, colons or hyphens for each section ID.";
+                    return "Use 1 to 64 letters (A-Z, a-z), digits, dots, underscores, colons or hyphens for each section name.";
                 }
-                if (!ids.Add(id)) { return "Section IDs must be unique per device."; }
+                if (!ids.Add(id)) { return "Section names must be unique per device."; }
                 if (section.Start < 0 || section.Count < 1 || (long)section.Start + section.Count > int.MaxValue)
                 {
                     return "Start LED must be at least 0, LED count at least 1 and their sum at most 2147483647.";

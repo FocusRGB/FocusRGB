@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels;
@@ -40,6 +42,51 @@ namespace FocusRgb.App.HeadlessTests
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
         [AvaloniaFact]
+        public void Configure_ShiftsFollowingRanges_WhenInclusiveEndGrows()
+        {
+            var window = SectionsWindow("""{"desk":[{"id":"top","start":0,"count":20}]}""");
+            window.Show();
+            try
+            {
+                IEnumerable<T> Controls<T>() => window.GetLogicalDescendants().OfType<T>();
+                TextBox[] Fields(string name) => Controls<TextBox>().Where(box => AutomationProperties.GetName(box) == name).ToArray();
+                Assert.Contains(Controls<TextBlock>(), label => label.Text == "Section Name");
+                Assert.Equal("top", Assert.Single(Fields("Section Name")).Text);
+                Assert.Equal("19", Assert.Single(Fields("End LED")).Text);
+                Click(window, "Add section");
+                Assert.Equal("20", Fields("Start LED")[1].Text);
+                Assert.Equal("20", Fields("End LED")[1].Text);
+                Fields("End LED")[1].Text = "39";
+                Assert.True(JsonElement.DeepEquals(JsonElement.Parse("""
+                    {"desk":[{"id":"top","start":0,"count":20},{"id":"section-1","start":20,"count":20}]}
+                    """), window.CollectValues()!["sections"]));
+                Click(window, "Add section");
+                var starts = Fields("Start LED");
+                var ends = Fields("End LED");
+                ends[0].Text = "20";
+                Assert.Equal(["0", "21", "41"], starts.Select(box => box.Text));
+                Assert.Equal(["20", "40", "41"], ends.Select(box => box.Text));
+                ends[0].Text = "18";
+                Assert.Equal("21", starts[1].Text);
+                ends[1].Text = "20";
+                var error = Assert.Single(Controls<TextBlock>(), label => label.Text?.Contains("End LED must", StringComparison.Ordinal) == true);
+                Assert.Equal(Color.Parse("#EF4444"), Assert.IsAssignableFrom<ISolidColorBrush>(error.Foreground).Color);
+                Assert.Null(window.CollectValues());
+                ends[1].Text = "2147483648";
+                Assert.Null(window.CollectValues());
+                ends[1].Text = "40";
+                Assert.NotNull(window.CollectValues());
+                ends[0].Text = "2147483647";
+                Assert.Null(window.CollectValues());
+                ends[0].Text = "2147483646";
+                Assert.Equal("2147483647", starts[1].Text);
+                Assert.Equal("2147483666", ends[1].Text);
+                Assert.Null(window.CollectValues());
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
         public void Configure_PreservesDraftsAndBlocksInvalidSave_WhenSwitchingLedDevices()
         {
             var window = SectionsWindow("""{"saved":[{"id":"a","start":0,"count":3}]}""", false,
@@ -55,12 +102,12 @@ namespace FocusRgb.App.HeadlessTests
                 Click(window, "Add section");
                 Assert.Equal("0", Inputs()[2].Text);
                 Inputs()[1].Text = "section-2";
-                Inputs()[3].Text = "30";
+                Inputs()[3].Text = "29";
                 Click(window, "Add section");
                 Assert.Equal("section-1", Inputs()[4].Text);
                 Assert.Equal("30", Inputs()[5].Text);
                 Inputs()[4].Text = "bad id";
-                Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("section ID", StringComparison.Ordinal) == true);
+                Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("section name", StringComparison.Ordinal) == true);
                 Inputs()[4].Text = "section-2";
                 Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("unique", StringComparison.Ordinal) == true);
                 Inputs()[4].Text = "next";
@@ -108,6 +155,8 @@ namespace FocusRgb.App.HeadlessTests
                 input.Text = "bad\u202e";
                 Click(window, "Add device ID");
                 Assert.Empty(selector.Items);
+                var error = Assert.Single(controls.OfType<TextBlock>(), label => label.Text?.StartsWith("Enter a device ID", StringComparison.Ordinal) == true);
+                Assert.Equal(Color.Parse("#EF4444"), Assert.IsAssignableFrom<ISolidColorBrush>(error.Foreground).Color);
                 input.Text = "new";
                 Click(window, "Add device ID");
                 Assert.Equal("new (offline)", selector.SelectedItem!.ToString());
@@ -127,7 +176,7 @@ namespace FocusRgb.App.HeadlessTests
             {
                 var editor = Assert.Single(window.GetLogicalDescendants().OfType<LedSectionsEditor>());
                 Assert.False(editor.IsEnabled);
-                Assert.Equal(["", "strip", "0", "4"], editor.GetLogicalDescendants().OfType<TextBox>().Select(box => box.Text ?? ""));
+                Assert.Equal(["", "strip", "0", "3"], editor.GetLogicalDescendants().OfType<TextBox>().Select(box => box.Text ?? ""));
                 Assert.Empty(window.CollectValues()!);
             }
             finally { window.Close(); }
