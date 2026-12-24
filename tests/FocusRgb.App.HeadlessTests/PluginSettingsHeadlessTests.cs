@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels;
@@ -20,6 +22,166 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class PluginSettingsHeadlessTests
     {
+        private static PluginSettingsWindow SectionsWindow(string json, bool readOnly = false, params DriverDevice[] devices)
+        {
+            var schema = new PluginConfigurationSchema
+            {
+                SchemaVersion = 1,
+                Fields = [new PluginConfigurationField
+                {
+                    Id = "sections", DisplayName = "Sections", Type = "json", Format = "led-sections",
+                    Default = JsonElement.Parse("{}"), ReadOnly = readOnly
+                }]
+            };
+            return new PluginSettingsWindow(Plugin("example", true), schema,
+                new Dictionary<string, JsonElement> { ["sections"] = JsonElement.Parse(json) }, devices: devices);
+        }
+
+        private static void Click(PluginSettingsWindow window, string name) =>
+            window.GetLogicalDescendants().OfType<Button>().First(button => Equals(button.Content, name))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        [AvaloniaFact]
+        public void Configure_ShiftsFollowingRanges_WhenInclusiveEndGrows()
+        {
+            var window = SectionsWindow("""{"desk":[{"id":"top","start":0,"count":20}]}""");
+            window.Show();
+            try
+            {
+                IEnumerable<T> Controls<T>() => window.GetLogicalDescendants().OfType<T>();
+                TextBox[] Fields(string name) => Controls<TextBox>().Where(box => AutomationProperties.GetName(box) == name).ToArray();
+                Assert.Contains(Controls<TextBlock>(), label => label.Text == "Section Name");
+                Assert.Equal("top", Assert.Single(Fields("Section Name")).Text);
+                Assert.Equal("19", Assert.Single(Fields("End LED")).Text);
+                Click(window, "Add section");
+                Assert.Equal("20", Fields("Start LED")[1].Text);
+                Assert.Equal("20", Fields("End LED")[1].Text);
+                Fields("End LED")[1].Text = "39";
+                Assert.True(JsonElement.DeepEquals(JsonElement.Parse("""
+                    {"desk":[{"id":"top","start":0,"count":20},{"id":"section-1","start":20,"count":20}]}
+                    """), window.CollectValues()!["sections"]));
+                Click(window, "Add section");
+                var starts = Fields("Start LED");
+                var ends = Fields("End LED");
+                ends[0].Text = "20";
+                Assert.Equal(["0", "21", "41"], starts.Select(box => box.Text));
+                Assert.Equal(["20", "40", "41"], ends.Select(box => box.Text));
+                ends[0].Text = "18";
+                Assert.Equal("21", starts[1].Text);
+                ends[1].Text = "20";
+                var error = Assert.Single(Controls<TextBlock>(), label => label.Text?.Contains("End LED must", StringComparison.Ordinal) == true);
+                Assert.Equal(Color.Parse("#EF4444"), Assert.IsAssignableFrom<ISolidColorBrush>(error.Foreground).Color);
+                Assert.Null(window.CollectValues());
+                ends[1].Text = "2147483648";
+                Assert.Null(window.CollectValues());
+                ends[1].Text = "40";
+                Assert.NotNull(window.CollectValues());
+                ends[0].Text = "2147483647";
+                Assert.Null(window.CollectValues());
+                ends[0].Text = "2147483646";
+                Assert.Equal("2147483647", starts[1].Text);
+                Assert.Equal("2147483666", ends[1].Text);
+                Assert.Null(window.CollectValues());
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public void Configure_PreservesDraftsAndBlocksInvalidSave_WhenSwitchingLedDevices()
+        {
+            var window = SectionsWindow("""{"saved":[{"id":"a","start":0,"count":3}]}""", false,
+                new DriverDevice("desk", "device", "D\u202eesk", true, [new DriverZone("main", 2)]));
+            window.Show();
+            try
+            {
+                IEnumerable<T> Controls<T>() => window.GetLogicalDescendants().OfType<T>();
+                TextBox[] Inputs() => Controls<TextBox>().ToArray();
+                var selector = Assert.Single(Controls<ComboBox>());
+                Assert.Equal("Desk (desk)", selector.SelectedItem!.ToString());
+                Assert.Equal("saved (offline)", selector.Items[1]!.ToString());
+                Click(window, "Add section");
+                Assert.Equal("0", Inputs()[2].Text);
+                Inputs()[1].Text = "section-2";
+                Inputs()[3].Text = "29";
+                Click(window, "Add section");
+                Assert.Equal("section-1", Inputs()[4].Text);
+                Assert.Equal("30", Inputs()[5].Text);
+                Inputs()[4].Text = "bad id";
+                Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("section name", StringComparison.Ordinal) == true);
+                Inputs()[4].Text = "section-2";
+                Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("unique", StringComparison.Ordinal) == true);
+                Inputs()[4].Text = "next";
+                Inputs()[5].Text = "1.5";
+                Assert.Null(window.CollectValues());
+                Inputs()[5].Text = "29";
+                Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("overlap", StringComparison.Ordinal) == true);
+                selector.SelectedIndex = 1;
+                Assert.Equal("a", Inputs()[1].Text);
+                Click(window, "Save");
+                Assert.True(window.IsVisible);
+                Assert.Contains("desk", window.FindControl<TextBlock>("StatusText")!.Text!, StringComparison.Ordinal);
+                Click(window, "Reset device");
+                Inputs()[0].Text = "desk";
+                Click(window, "Add device ID");
+                Assert.Equal(2, selector.Items.Count);
+                Assert.Equal("29", Inputs()[5].Text);
+                Inputs()[5].Text = "30";
+                Assert.True(JsonElement.DeepEquals(JsonElement.Parse("""
+                    {"desk":[{"id":"section-2","start":0,"count":30},{"id":"next","start":30,"count":1}]}
+                    """), window.CollectValues()!["sections"]));
+                Click(window, "Remove");
+                Assert.Equal("next", Inputs()[1].Text);
+                Click(window, "Remove");
+                Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
+                Click(window, "Add section");
+                Click(window, "Reset to defaults");
+                Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
+                Assert.Single(Assert.Single(Controls<ComboBox>()).Items);
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public void Configure_AllowsManualDevice_WhenInventoryIsEmpty()
+        {
+            var window = SectionsWindow("{}");
+            window.Show();
+            try
+            {
+                var controls = window.GetLogicalDescendants();
+                Assert.Contains(controls.OfType<TextBlock>(), label => label.Text?.Contains("No devices", StringComparison.Ordinal) == true);
+                var input = Assert.Single(controls.OfType<TextBox>());
+                var selector = Assert.Single(controls.OfType<ComboBox>());
+                input.Text = "bad\u202e";
+                Click(window, "Add device ID");
+                Assert.Empty(selector.Items);
+                var error = Assert.Single(controls.OfType<TextBlock>(), label => label.Text?.StartsWith("Enter a device ID", StringComparison.Ordinal) == true);
+                Assert.Equal(Color.Parse("#EF4444"), Assert.IsAssignableFrom<ISolidColorBrush>(error.Foreground).Color);
+                input.Text = "new";
+                Click(window, "Add device ID");
+                Assert.Equal("new (offline)", selector.SelectedItem!.ToString());
+                Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
+                Click(window, "Add section");
+                Assert.Equal(1, window.CollectValues()!["sections"].GetProperty("new").GetArrayLength());
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public void Configure_ShowsDisabledRows_WhenLedSectionsAreReadOnly()
+        {
+            var window = SectionsWindow("""{"saved":[{"id":"strip","start":0,"count":4}]}""", true);
+            window.Show();
+            try
+            {
+                var editor = Assert.Single(window.GetLogicalDescendants().OfType<LedSectionsEditor>());
+                Assert.False(editor.IsEnabled);
+                Assert.Equal(["", "strip", "0", "3"], editor.GetLogicalDescendants().OfType<TextBox>().Select(box => box.Text ?? ""));
+                Assert.Empty(window.CollectValues()!);
+            }
+            finally { window.Close(); }
+        }
+
         [AvaloniaFact]
         public void Image_DecodesEachPackageFormat_WithSkiaBackend()
         {

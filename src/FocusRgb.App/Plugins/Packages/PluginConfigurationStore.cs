@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -105,8 +107,20 @@ namespace FocusRgb.App.Plugins.Packages
             if (schemaError is not null) return schemaError;
             var validation = Validate(schema, values);
             if (validation is not null) return validation;
-            var writable = schema.Fields.Where(field => !field.ReadOnly)
-                .ToDictionary(field => field.Id, field => values[field.Id], StringComparer.Ordinal);
+            using var buffer = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+            {
+                writer.WriteStartObject();
+                foreach (var field in schema.Fields.Where(field => !field.ReadOnly))
+                {
+                    writer.WritePropertyName(field.Id);
+                    var value = values[field.Id];
+                    // Indentation or re-escaping could push a validated map over the raw character limit.
+                    if (field.Format == "led-sections") { writer.WriteRawValue(value.GetRawText()); }
+                    else { value.WriteTo(writer); }
+                }
+                writer.WriteEndObject();
+            }
             await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -116,8 +130,7 @@ namespace FocusRgb.App.Plugins.Packages
                 var temporary = path + ".tmp";
                 try
                 {
-                    await File.WriteAllTextAsync(temporary,
-                        JsonSerializer.Serialize(writable, PluginJsonOptions), cancellationToken).ConfigureAwait(false);
+                    await File.WriteAllBytesAsync(temporary, buffer.ToArray(), cancellationToken).ConfigureAwait(false);
                     File.Move(temporary, path, true);
                     return null;
                 }
@@ -240,7 +253,7 @@ namespace FocusRgb.App.Plugins.Packages
                 if (field.Type is not ("string" or "integer" or "number" or "boolean" or "json"))
                     return $"Plugin setting '{field.Id}' has an unsupported type.";
                 if (field.Format == "directory" && field.Type != "string"
-                    || field.Format == "directory-list" && field.Type != "json")
+                    || field.Format is "directory-list" or "led-sections" && field.Type != "json")
                     return $"Plugin setting '{field.Id}' has an unsupported format/type combination.";
                 if (field.Minimum > field.Maximum) return $"Plugin setting '{field.Id}' has an inverted range.";
                 if (field.Minimum is double min && !double.IsFinite(min)
@@ -365,10 +378,67 @@ namespace FocusRgb.App.Plugins.Packages
             {
                 return $"Plugin setting '{field.Id}' must match an option.";
             }
+            if (field.Format == "led-sections")
+            {
+                try
+                {
+                    foreach (var (device, sections) in ReadSections(value))
+                    {
+                        if (!ValidDeviceId(device)) { return "Invalid LED device ID."; }
+                        if (ValidateSections(sections) is { } problem) { return problem; }
+                    }
+                }
+                catch (JsonException)
+                {
+                    return $"Plugin setting '{field.Id}' requires a device map with section names, starts and counts.";
+                }
+            }
             if (field.Format == "color" && value.GetString() is { } color
                 && (color.Length != 7 || color[0] != '#' || !color.Skip(1).All(char.IsAsciiHexDigit)))
             {
                 return $"Plugin setting '{field.Id}' requires #RRGGBB.";
+            }
+            return null;
+        }
+
+        internal sealed record LedSection([property: JsonRequired] string Id,
+            [property: JsonRequired] int Start, [property: JsonRequired] int Count);
+
+        private static readonly JsonSerializerOptions SectionOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            AllowDuplicateProperties = false,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        };
+
+        internal static Dictionary<string, LedSection[]> ReadSections(JsonElement value) =>
+            value.Deserialize<Dictionary<string, LedSection[]>>(SectionOptions)!;
+
+        internal static bool ValidDeviceId(string? id) => id is { Length: <= 128 } && !string.IsNullOrWhiteSpace(id)
+            && !id.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format);
+
+        internal static string? ValidateSections(LedSection[]? sections)
+        {
+            if (sections is not { Length: >= 1 and <= 64 }) { return "Use 1 to 64 sections per device."; }
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var section in sections)
+            {
+                if (section?.Id is not { Length: >= 1 and <= 64 } id
+                    || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '-'))
+                {
+                    return "Use 1 to 64 letters (A-Z, a-z), digits, dots, underscores, colons or hyphens for each section name.";
+                }
+                if (!ids.Add(id)) { return "Section names must be unique per device."; }
+                if (section.Start < 0 || section.Count < 1 || (long)section.Start + section.Count > int.MaxValue)
+                {
+                    return "Start LED must be at least 0, LED count at least 1 and their sum at most 2147483647.";
+                }
+            }
+            var end = 0;
+            foreach (var section in sections.OrderBy(section => section.Start))
+            {
+                if (section.Start < end) { return "LED sections must not overlap."; }
+                end = section.Start + section.Count;
             }
             return null;
         }

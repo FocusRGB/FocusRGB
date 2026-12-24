@@ -212,6 +212,10 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
 
         private Control CreateEditor(PluginConfigurationField field, JsonElement value)
         {
+            if (field.Format == "led-sections")
+            {
+                return new LedSectionsEditor(value, _devices) { IsEnabled = !field.ReadOnly };
+            }
             if (field.Format == "loopback-url")
             {
                 var url = value.GetString()!;
@@ -345,6 +349,7 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
                     : JsonSerializer.SerializeToElement(slider.Value);
             }
             if (field.Type == "boolean") return JsonSerializer.SerializeToElement(((CheckBox)editor).IsChecked == true);
+            if (editor is LedSectionsEditor sections) { return sections.ReadValue(); }
             if (editor is FolderListEditor folders) return JsonSerializer.SerializeToElement(folders.Folders);
             var text = ((TextBox)editor).Text ?? string.Empty;
             return field.Type switch
