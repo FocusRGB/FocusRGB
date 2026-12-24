@@ -20,6 +20,119 @@ namespace FocusRgb.App.HeadlessTests
 {
     public sealed class PluginSettingsHeadlessTests
     {
+        private static PluginSettingsWindow SectionsWindow(string json, bool readOnly = false, params DriverDevice[] devices)
+        {
+            var schema = new PluginConfigurationSchema
+            {
+                SchemaVersion = 1,
+                Fields = [new PluginConfigurationField
+                {
+                    Id = "sections", DisplayName = "Sections", Type = "json", Format = "led-sections",
+                    Default = JsonElement.Parse("{}"), ReadOnly = readOnly
+                }]
+            };
+            return new PluginSettingsWindow(Plugin("example", true), schema,
+                new Dictionary<string, JsonElement> { ["sections"] = JsonElement.Parse(json) }, devices: devices);
+        }
+
+        private static void Click(PluginSettingsWindow window, string name) =>
+            window.GetLogicalDescendants().OfType<Button>().First(button => Equals(button.Content, name))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        [AvaloniaFact]
+        public void Configure_PreservesDraftsAndBlocksInvalidSave_WhenSwitchingLedDevices()
+        {
+            var window = SectionsWindow("""{"saved":[{"id":"a","start":0,"count":3}]}""", false,
+                new DriverDevice("desk", "device", "D\u202eesk", true, [new DriverZone("main", 2)]));
+            window.Show();
+            try
+            {
+                IEnumerable<T> Controls<T>() => window.GetLogicalDescendants().OfType<T>();
+                TextBox[] Inputs() => Controls<TextBox>().ToArray();
+                var selector = Assert.Single(Controls<ComboBox>());
+                Assert.Equal("Desk (desk)", selector.SelectedItem!.ToString());
+                Assert.Equal("saved (offline)", selector.Items[1]!.ToString());
+                Click(window, "Add section");
+                Assert.Equal("0", Inputs()[2].Text);
+                Inputs()[1].Text = "section-2";
+                Inputs()[3].Text = "30";
+                Click(window, "Add section");
+                Assert.Equal("section-1", Inputs()[4].Text);
+                Assert.Equal("30", Inputs()[5].Text);
+                Inputs()[4].Text = "bad id";
+                Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("section ID", StringComparison.Ordinal) == true);
+                Inputs()[4].Text = "section-2";
+                Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("unique", StringComparison.Ordinal) == true);
+                Inputs()[4].Text = "next";
+                Inputs()[5].Text = "1.5";
+                Assert.Null(window.CollectValues());
+                Inputs()[5].Text = "29";
+                Assert.Contains(Controls<TextBlock>(), text => text.Text?.Contains("overlap", StringComparison.Ordinal) == true);
+                selector.SelectedIndex = 1;
+                Assert.Equal("a", Inputs()[1].Text);
+                Click(window, "Save");
+                Assert.True(window.IsVisible);
+                Assert.Contains("desk", window.FindControl<TextBlock>("StatusText")!.Text!, StringComparison.Ordinal);
+                Click(window, "Reset device");
+                Inputs()[0].Text = "desk";
+                Click(window, "Add device ID");
+                Assert.Equal(2, selector.Items.Count);
+                Assert.Equal("29", Inputs()[5].Text);
+                Inputs()[5].Text = "30";
+                Assert.True(JsonElement.DeepEquals(JsonElement.Parse("""
+                    {"desk":[{"id":"section-2","start":0,"count":30},{"id":"next","start":30,"count":1}]}
+                    """), window.CollectValues()!["sections"]));
+                Click(window, "Remove");
+                Assert.Equal("next", Inputs()[1].Text);
+                Click(window, "Remove");
+                Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
+                Click(window, "Add section");
+                Click(window, "Reset to defaults");
+                Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
+                Assert.Single(Assert.Single(Controls<ComboBox>()).Items);
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public void Configure_AllowsManualDevice_WhenInventoryIsEmpty()
+        {
+            var window = SectionsWindow("{}");
+            window.Show();
+            try
+            {
+                var controls = window.GetLogicalDescendants();
+                Assert.Contains(controls.OfType<TextBlock>(), label => label.Text?.Contains("No devices", StringComparison.Ordinal) == true);
+                var input = Assert.Single(controls.OfType<TextBox>());
+                var selector = Assert.Single(controls.OfType<ComboBox>());
+                input.Text = "bad\u202e";
+                Click(window, "Add device ID");
+                Assert.Empty(selector.Items);
+                input.Text = "new";
+                Click(window, "Add device ID");
+                Assert.Equal("new (offline)", selector.SelectedItem!.ToString());
+                Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
+                Click(window, "Add section");
+                Assert.Equal(1, window.CollectValues()!["sections"].GetProperty("new").GetArrayLength());
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public void Configure_ShowsDisabledRows_WhenLedSectionsAreReadOnly()
+        {
+            var window = SectionsWindow("""{"saved":[{"id":"strip","start":0,"count":4}]}""", true);
+            window.Show();
+            try
+            {
+                var editor = Assert.Single(window.GetLogicalDescendants().OfType<LedSectionsEditor>());
+                Assert.False(editor.IsEnabled);
+                Assert.Equal(["", "strip", "0", "4"], editor.GetLogicalDescendants().OfType<TextBox>().Select(box => box.Text ?? ""));
+                Assert.Empty(window.CollectValues()!);
+            }
+            finally { window.Close(); }
+        }
+
         [AvaloniaFact]
         public void Image_DecodesEachPackageFormat_WithSkiaBackend()
         {
