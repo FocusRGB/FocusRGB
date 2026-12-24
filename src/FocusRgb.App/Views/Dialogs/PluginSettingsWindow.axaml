@@ -13,7 +13,7 @@
       <TextBlock Name="PluginDetailsText" Opacity="0.7" TextWrapping="Wrap" />
     </StackPanel>
     <ScrollViewer Grid.Row="1">
-      <StackPanel Name="FieldsPanel" Spacing="14" />
+      <StackPanel Name="FieldsPanel" Margin="8,8,20,8" Spacing="14" />
     </ScrollViewer>
     <Grid Grid.Row="2" RowDefinitions="Auto,Auto" RowSpacing="10">
       <TextBlock Name="StatusText" TextWrapping="Wrap" />

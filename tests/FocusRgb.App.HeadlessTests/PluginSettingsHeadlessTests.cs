@@ -42,6 +42,54 @@ namespace FocusRgb.App.HeadlessTests
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
         [AvaloniaFact]
+        public void Configure_LeavesClearanceAroundFields_WhenSettingsOpen()
+        {
+            var window = SectionsWindow("{}");
+            window.Show();
+            try
+            {
+                Assert.Equal(new Thickness(24), Assert.IsType<Grid>(window.Content).Margin);
+                var margin = window.FindControl<StackPanel>("FieldsPanel")!.Margin;
+                Assert.True(margin.Left >= 8 && margin.Top >= 8 && margin.Bottom >= 8 && margin.Right >= 16);
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
+        public void Configure_RestoresControllerSections_WhenInventoryContainsSplitDevices()
+        {
+            const string saved = """
+                {"mac:001122aabbcc":[{"id":"desk","start":0,"count":20}],
+                 "mac:112233445566":[{"id":"wall","start":1,"count":4}],
+                 "mac:001122aabbcc:legacy":[{"id":"old","start":0,"count":1}]}
+                """;
+            var window = SectionsWindow(saved, false,
+                new DriverDevice("mac:001122aabbcc:desk", "device", "Desk", true, []),
+                new DriverDevice("wled:001122aabbcc-top", "device", "Top", true, []),
+                new DriverDevice("wall", "wled:112233445566.wall", "Wall", true, []),
+                new DriverDevice("wled:112233445566:bottom", "device", "Bottom", true, []),
+                new DriverDevice("other", "mac:001122aabbcc", "Other", true, []),
+                new DriverDevice("mac:001122aabbcc:", "device", "Empty", true, []),
+                new DriverDevice("wled:001122aabbccd", "device", "Long", true, []),
+                new DriverDevice("mac:001122aabbcg:desk", "device", "Invalid", true, []));
+            window.Show();
+            try
+            {
+                var selector = Assert.Single(window.GetLogicalDescendants().OfType<ComboBox>());
+                Assert.Equal(["mac:001122aabbcc", "mac:112233445566", "Other (other)", "Empty (mac:001122aabbcc:)",
+                    "Long (wled:001122aabbccd)", "Invalid (mac:001122aabbcg:desk)", "mac:001122aabbcc:legacy (offline)",
+                    "Add manually"], selector.Items.Select(item => item!.ToString()));
+                TextBox NameField() => Assert.Single(window.GetLogicalDescendants().OfType<TextBox>(),
+                    box => AutomationProperties.GetName(box) == "Section Name");
+                Assert.Equal("desk", NameField().Text);
+                selector.SelectedIndex = 1;
+                Assert.Equal("wall", NameField().Text);
+                Assert.True(JsonElement.DeepEquals(JsonElement.Parse(saved), window.CollectValues()!["sections"]));
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
         public void Configure_ShiftsFollowingRanges_WhenInclusiveEndGrows()
         {
             var window = SectionsWindow("""{"desk":[{"id":"top","start":0,"count":20}]}""");
@@ -121,9 +169,13 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.True(window.IsVisible);
                 Assert.Contains("desk", window.FindControl<TextBlock>("StatusText")!.Text!, StringComparison.Ordinal);
                 Click(window, "Reset device");
+                Assert.False(Inputs()[0].IsEffectivelyVisible);
+                selector.SelectedIndex = 2;
+                Assert.True(Inputs()[0].IsEffectivelyVisible);
                 Inputs()[0].Text = "desk";
                 Click(window, "Add device ID");
-                Assert.Equal(2, selector.Items.Count);
+                Assert.Equal(3, selector.Items.Count);
+                Assert.False(Inputs()[0].IsEffectivelyVisible);
                 Assert.Equal("29", Inputs()[5].Text);
                 Inputs()[5].Text = "30";
                 Assert.True(JsonElement.DeepEquals(JsonElement.Parse("""
@@ -136,7 +188,10 @@ namespace FocusRgb.App.HeadlessTests
                 Click(window, "Add section");
                 Click(window, "Reset to defaults");
                 Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
-                Assert.Single(Assert.Single(Controls<ComboBox>()).Items);
+                selector = Assert.Single(Controls<ComboBox>());
+                Assert.Equal(["Desk (desk)", "Add manually"], selector.Items.Select(item => item!.ToString()));
+                Assert.Equal(0, selector.SelectedIndex);
+                Assert.False(Inputs()[0].IsEffectivelyVisible);
             }
             finally { window.Close(); }
         }
@@ -152,13 +207,26 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.Contains(controls.OfType<TextBlock>(), label => label.Text?.Contains("No devices", StringComparison.Ordinal) == true);
                 var input = Assert.Single(controls.OfType<TextBox>());
                 var selector = Assert.Single(controls.OfType<ComboBox>());
+                var add = Assert.Single(controls.OfType<Button>(), button => Equals(button.Content, "Add device ID"));
+                Assert.Same(selector, Assert.Single(controls.OfType<LedSectionsEditor>()).Children[0]);
+                Assert.True(selector.IsEffectivelyVisible);
+                Assert.Null(selector.SelectedItem);
+                Assert.Equal("Add manually", Assert.Single(selector.Items));
+                Assert.False(input.IsEffectivelyVisible);
+                Assert.False(add.IsEffectivelyVisible);
+                selector.SelectedIndex = 0;
+                Assert.True(input.IsEffectivelyVisible);
+                Assert.True(add.IsEffectivelyVisible);
                 input.Text = "bad\u202e";
                 Click(window, "Add device ID");
-                Assert.Empty(selector.Items);
+                Assert.Single(selector.Items);
                 var error = Assert.Single(controls.OfType<TextBlock>(), label => label.Text?.StartsWith("Enter a device ID", StringComparison.Ordinal) == true);
                 Assert.Equal(Color.Parse("#EF4444"), Assert.IsAssignableFrom<ISolidColorBrush>(error.Foreground).Color);
                 input.Text = "new";
                 Click(window, "Add device ID");
+                Assert.False(input.IsEffectivelyVisible);
+                Assert.False(add.IsEffectivelyVisible);
+                Assert.Equal("Add manually", selector.Items[1]);
                 Assert.Equal("new (offline)", selector.SelectedItem!.ToString());
                 Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
                 Click(window, "Add section");
@@ -176,6 +244,8 @@ namespace FocusRgb.App.HeadlessTests
             {
                 var editor = Assert.Single(window.GetLogicalDescendants().OfType<LedSectionsEditor>());
                 Assert.False(editor.IsEnabled);
+                Assert.False(Assert.Single(editor.GetLogicalDescendants().OfType<ComboBox>()).IsEffectivelyEnabled);
+                Assert.False(editor.GetLogicalDescendants().OfType<TextBox>().First().IsEffectivelyVisible);
                 Assert.Equal(["", "strip", "0", "3"], editor.GetLogicalDescendants().OfType<TextBox>().Select(box => box.Text ?? ""));
                 Assert.Empty(window.CollectValues()!);
             }
