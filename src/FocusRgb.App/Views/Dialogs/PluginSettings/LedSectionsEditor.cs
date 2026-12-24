@@ -26,7 +26,8 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
         {
             public string Id => id;
             public List<Row> Rows { get; } = [];
-            public override string ToString() => label;
+            public string Label { get; set; } = label;
+            public override string ToString() => Label;
 
             public string? Read(out LedSection[] sections)
             {
@@ -125,20 +126,7 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
             Children.Add(_error);
             Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _add, _reset } });
 
-            foreach (var device in devices.Where(device => ValidDeviceId(device.DeviceId)))
-            {
-                var match = SectionDeviceId().Match(device.DeviceId);
-                if (!match.Success) { match = WledPhysicalId().Match(device.PhysicalId); }
-                if (match.Success)
-                {
-                    var controller = $"mac:{match.Groups["mac"].Value}";
-                    GetDevice(controller, controller);
-                }
-                else
-                {
-                    GetDevice(device.DeviceId, $"{SafeDisplayText(device.DisplayName)} ({device.DeviceId})");
-                }
-            }
+            AddDevices(devices);
             foreach (var (id, sections) in ReadSections(value))
             {
                 var device = GetDevice(id);
@@ -160,6 +148,30 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
             else { ShowDevice(); }
         }
 
+        internal void UpdateDevices(IReadOnlyList<DriverDevice> devices)
+        {
+            AddDevices(devices);
+            if (_selector.SelectedItem is null && _selector.Items.Count > 1) { _selector.SelectedIndex = 0; }
+        }
+
+        private void AddDevices(IReadOnlyList<DriverDevice> devices)
+        {
+            foreach (var device in devices.Where(device => ValidDeviceId(device.DeviceId)))
+            {
+                var match = SectionDeviceId().Match(device.DeviceId);
+                if (!match.Success) { match = WledPhysicalId().Match(device.PhysicalId); }
+                if (match.Success)
+                {
+                    var controller = $"mac:{match.Groups["mac"].Value}";
+                    GetDevice(controller, controller);
+                }
+                else
+                {
+                    GetDevice(device.DeviceId, $"{SafeDisplayText(device.DisplayName)} ({device.DeviceId})");
+                }
+            }
+        }
+
         [GeneratedRegex(@"^(?:mac:(?<mac>[0-9a-f]{12}):[a-zA-Z0-9._:-]{1,64}|wled:(?<mac>[0-9a-f]{12})(?:[:._-][a-zA-Z0-9._:-]+)?)\z")]
         private static partial Regex SectionDeviceId();
 
@@ -169,7 +181,17 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
         private Device GetDevice(string id, string? label = null)
         {
             var existing = _selector.Items.OfType<Device>().FirstOrDefault(device => device.Id == id);
-            if (existing is not null) { return existing; }
+            if (existing is not null)
+            {
+                if (label is not null && label != existing.Label)
+                {
+                    var selected = Selected == existing;
+                    existing.Label = label;
+                    _selector.Items[_selector.Items.IndexOf(existing)] = existing;
+                    if (selected) { _selector.SelectedItem = existing; }
+                }
+                return existing;
+            }
             var device = new Device(id, label ?? $"{id} (offline)");
             _selector.Items.Insert(_selector.Items.Count - 1, device);
             return device;

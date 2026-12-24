@@ -3,6 +3,7 @@ using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.Plugins.Runtime;
 using FocusRgb.App.ViewModels.Items;
 using FocusRgb.Core.Configuration;
+using FocusRgb.Core.Protocol;
 using FocusRgb.Core.Rendering;
 
 namespace FocusRgb.App.ViewModels.Pages
@@ -251,13 +252,18 @@ namespace FocusRgb.App.ViewModels.Pages
             }
         }
 
+        internal event Action? InventoryChanged;
+
+        internal DriverDevice[] GetDevices(string id) =>
+            (_shell.PluginGateway as PluginRuntimeGateway)?.GetDevices(id) ?? [];
+
         internal void RefreshDrivers()
         {
             RefreshAvailableDrivers();
             Drivers.Clear();
             foreach (var plugin in _shell.InstalledPluginInventory.Where(item => item.IsDriver))
             {
-                var devices = plugin.IsRunning ? (_shell.PluginGateway as PluginRuntimeGateway)?.GetDevices(plugin.Id) ?? [] : [];
+                var devices = GetDevices(plugin.Id);
                 Drivers.Add(new InstalledPluginItemViewModel(plugin, _driverCatalog.FirstOrDefault(item => item.Id == plugin.Id))
                 {
                     Devices = devices,
@@ -267,6 +273,7 @@ namespace FocusRgb.App.ViewModels.Pages
             }
             RaiseChanged(nameof(HasNoDrivers));
             _shell.LayoutEditor.SetDrivers(Drivers);
+            InventoryChanged?.Invoke();
         }
     }
 }
