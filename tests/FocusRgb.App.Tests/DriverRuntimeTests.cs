@@ -19,7 +19,9 @@ namespace FocusRgb.App.Tests
         private readonly ConcurrentQueue<string> _logs = new();
         private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-        private async Task<PluginProcessClient> StartAsync(string id, params string[] args)
+        private Task<PluginProcessClient> StartAsync(string id, params string[] args) => StartAsync(id, false, args);
+
+        private async Task<PluginProcessClient> StartAsync(string id, bool intentional, params string[] args)
         {
             var index = Array.IndexOf(args, "--contract-version");
             var version = index >= 0 ? args[index + 1] : "1.5";
@@ -34,7 +36,7 @@ namespace FocusRgb.App.Tests
             Assert.True(started.IsSuccess, started.ErrorMessage);
             var client = started.Client!;
             client.LogReceived += (_, line) => _logs.Enqueue(id + " " + line);
-            _gateway.Attach([PluginRuntimeEntry.Ok(id, client, started.Handshake!)]);
+            _gateway.Attach([PluginRuntimeEntry.Ok(id, client, started.Handshake!)], intentional);
             return client;
         }
 
@@ -281,6 +283,40 @@ namespace FocusRgb.App.Tests
             await _gateway.DetachAsync("a");
             Publish(8);
             await WaitAsync(() => _logs.Contains("b frame 3 strip 080203"));
+        }
+
+        [Fact]
+        public async Task Attach_ResumesBlockedDriver_WhenRestartIsIntentional()
+        {
+            await using var first = await StartAsync("a");
+            await _gateway.DetachAsync("a");
+            await using var recovered = await StartAsync("a");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            Assert.False(_gateway.HasDrivers);
+            await _gateway.DetachAsync("a");
+            await using var replacement = await StartAsync("a", intentional: true);
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            var changes = new ConcurrentQueue<PluginAvailabilityChangedEventArgs>();
+            _gateway.AvailabilityChanged += (_, change) => changes.Enqueue(change);
+            recovered.MarkUnhealthy();
+            _gateway.ReportAvailability(recovered, new("a", false));
+            Assert.Empty(changes);
+            Assert.True(_gateway.HasDrivers);
+            Publish();
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203"));
+        }
+
+        [Fact]
+        public async Task ReportAvailability_BlocksFramesButKeepsDevices_WhenSameDriverRecovers()
+        {
+            await using var driver = await StartAsync("a");
+            await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            _gateway.ReportAvailability(driver, new("a", false));
+            _gateway.ReportAvailability(driver, new("a", true));
+            Assert.False(_gateway.HasDrivers);
+            Assert.NotEmpty(_gateway.GetDevices("a")!);
+            _gateway.Approve("a");
+            Assert.True(_gateway.HasDrivers);
         }
 
         [Fact]

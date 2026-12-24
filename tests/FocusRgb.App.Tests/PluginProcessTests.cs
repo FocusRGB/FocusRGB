@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FocusRgb.App.Plugins.Packages;
 using FocusRgb.App.Plugins.Runtime;
@@ -651,6 +652,71 @@ namespace FocusRgb.App.Tests
             {
                 tempDirectory.Dispose();
             }
+        }
+
+        [Theory]
+        [InlineData("enable")]
+        [InlineData("save")]
+        [InlineData("reinstall")]
+        [InlineData("failed-save")]
+        public async Task ManagedStart_ResumesOnlyOnSuccess_WhenPluginPreviouslyRecovered(string action)
+        {
+            const string id = "fake-output";
+            var token = TestContext.Current.CancellationToken;
+            using var temp = new TempDirectory(nameof(PluginProcessTests));
+            var packages = Path.Combine(temp.Path, "plugins");
+            await FakePluginPackage.CreateAsync(packages, token);
+            var archive = Path.Combine(temp.Path, "plugin.zip");
+            System.IO.Compression.ZipFile.CreateFromDirectory(Path.Combine(packages, id), archive);
+            var store = new Core.Persistence.LocalStateStore(temp.Path);
+            var startup = await store.InitializeAsync(DateTimeOffset.UtcNow, token);
+            using var app = new App();
+            app.ViewModel = ViewModels.MainWindowViewModel.CreatePersistent(startup.Snapshot!, store);
+            var manager = app.Manager;
+            var gateway = new PluginRuntimeGateway([]);
+            manager.Initialize(temp.Path, packages, gateway);
+            await manager.StartPluginsAsync(packages, []);
+            using var output = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault());
+            manager.Output = output;
+            try
+            {
+                Assert.True((await manager.SetPluginEnabledAsync(id, true, token)).IsSuccess);
+                await output.ApplyAsync(startup.Snapshot!.Settings, startup.Snapshot.State, SelectionReason.Manual(), token);
+                await output.ReportAvailabilityAsync(id, false, token);
+                await output.ReportAvailabilityAsync(id, true, token);
+                Assert.Single(output.CurrentStatus!.Notifications);
+                PluginManagementResult result;
+                if (action == "enable")
+                {
+                    Assert.True((await manager.SetPluginEnabledAsync(id, false, token)).IsSuccess);
+                    result = await manager.SetPluginEnabledAsync(id, true, token);
+                }
+                else if (action == "reinstall")
+                {
+                    var approval = await manager.InspectCustomPluginAsync(archive, false, token);
+                    Assert.True(approval.IsSuccess, approval.ErrorMessage);
+                    result = await manager.InstallCustomPluginAsync(archive, id, approval.Sha256!, true, false, cancellationToken: token);
+                }
+                else
+                {
+                    if (action == "save") { Assert.Single(manager.Runtime!.Entries).Client!.MarkUnhealthy(); }
+                    var schema = new PluginConfigurationSchema
+                    {
+                        SchemaVersion = 1,
+                        Fields = [new PluginConfigurationField
+                        {
+                            Id = "name", DisplayName = "Name", Type = "string", Default = JsonElement.Parse("\"desk\"")
+                        }]
+                    };
+                    var values = PluginConfigurationStore.Defaults(schema);
+                    result = await manager.SavePluginConfigurationAsync(id, schema,
+                        action == "save" ? values : new Dictionary<string, JsonElement>(), token);
+                }
+                Assert.Equal(action != "failed-save", result.IsSuccess);
+                Assert.True(Assert.Single(manager.Runtime!.Entries).IsRunning, result.Message);
+                Assert.Equal(action == "failed-save", output.CurrentStatus.Notifications.Any());
+            }
+            finally { await manager.StopAsync(); }
         }
 
         [Fact]

@@ -46,7 +46,7 @@ namespace FocusRgb.App.Plugins.Runtime
             public Task? Release { get; set; }
         }
 
-        public void Attach(PluginRuntimeEntry entry)
+        public void Attach(PluginRuntimeEntry entry, bool intentional)
         {
             lock (_gate)
             {
@@ -69,7 +69,11 @@ namespace FocusRgb.App.Plugins.Runtime
                     if (previous.Client == client) { return; }
                     _ = StopAsync(previous);
                 }
-                if (!_seen.Add(session.Id)) { _blocked.Add(session.Id); }
+                if (!_seen.Add(session.Id))
+                {
+                    if (intentional && entry.IsRunning) { _blocked.Remove(session.Id); }
+                    else { _blocked.Add(session.Id); }
+                }
                 _sessions[session.Id] = session;
                 client.StatusChanged += (_, _) =>
                 {
@@ -194,6 +198,18 @@ namespace FocusRgb.App.Plugins.Runtime
                 && device.PhysicalId is { Length: <= 128 } && physical.Add(device.PhysicalId)
                 && Regex.IsMatch(device.PhysicalId, @"\A(?:mac:[0-9a-f]{12}|(?!mac:)[a-z][a-z0-9-]*:[a-z0-9._-]+)\z")
                 && ValidZones(device.Zones, geometry));
+        }
+
+        public void Block(string id, PluginProcessClient client)
+        {
+            lock (_gate)
+            {
+                if (!_sessions.TryGetValue(id, out var session) || session.Client != client
+                    || !Current(session) || !_blocked.Add(session.Id)) { return; }
+                session.Pending = null;
+                session.Accepted.Clear();
+                ReplaceInventory(session.Id);
+            }
         }
 
         public void Approve(string id)
