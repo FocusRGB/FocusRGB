@@ -6,6 +6,80 @@ namespace FocusRgb.App.Tests
 {
     public sealed class PluginConfigurationStoreTests : IDisposable
     {
+        private const string SectionsSchema = """
+            {"schemaVersion":1,"fields":[{"id":"sections","displayName":"Sections","type":"json","format":"led-sections","default":{}}]}
+            """;
+
+        [Fact]
+        public void Validate_ChecksSectionMap_WhenFieldUsesLedSections()
+        {
+            var schema = JsonSerializer.Deserialize<PluginConfigurationSchema>(SectionsSchema, JsonSerializerOptions.Web)!;
+            string? Validate(string json) => PluginConfigurationStore.Validate(schema,
+                new Dictionary<string, JsonElement> { ["sections"] = JsonElement.Parse(json) });
+            const string row = """{"id":"a","start":0,"count":2}""";
+            string Map(string device, string rows) => "{\"" + device + "\":[" + rows + "]}";
+            Assert.Null(Validate("{}"));
+            Assert.Null(Validate(Map(new string('x', 128),
+                """{"id":"A._:-9","start":2,"count":2147483645},""" + row)));
+            Assert.Null(Validate(Map("x", row.Replace("\"a\"", $"\"{new string('a', 64)}\""))));
+            Assert.Null(Validate("{" + new string(' ', 8190) + "}"));
+            Assert.NotNull(Validate("{" + new string(' ', 8191) + "}"));
+            foreach (var device in new[] { "", " ", "a\\n", "a\\u202e", "a\\udb40\\udc01", new string('a', 129) })
+            {
+                Assert.NotNull(Validate(Map(device, row)));
+            }
+            Assert.NotNull(Validate("[]"));
+            Assert.NotNull(Validate("""{"x":null}"""));
+            Assert.NotNull(Validate(Map("x", row).TrimEnd('}') + "," + Map("x", row).TrimStart('{')));
+            foreach (var invalid in new[]
+            {
+                "", "null", "1", "{}", row + "," + row,
+                """{"id":"a","count":1}""",
+                """{"id":"a","start":0,"count":1,"extra":null}""",
+                """{"id":"a","id":"b","start":0,"count":1}""",
+                """{"id":null,"start":0,"count":1}""",
+                row.Replace("\"a\"", "\"\""), row.Replace("\"a\"", "\"a b\""),
+                row.Replace("\"a\"", $"\"{new string('a', 65)}\""),
+                row.Replace("0", "-1"), row.Replace("2", "0"), row.Replace("2", "1.5"),
+                row.Replace("2", "\"1\""), row.Replace("0", "2147483646"), row.Replace("2", "2147483648"),
+                row + """,{"id":"b","start":1,"count":1}""",
+                string.Join(",", Enumerable.Range(0, 65).Select(i => JsonSerializer.Serialize(new { id = $"a{i}", start = i, count = 1 })))
+            })
+            {
+                Assert.NotNull(Validate(Map("x", invalid)));
+            }
+        }
+
+        [Fact]
+        public void Load_RestoresDefaultWithNotice_WhenSavedSectionsAreInvalid()
+        {
+            var package = Directory.CreateDirectory(Path.Combine(_temporaryDirectory.Path, "example"));
+            File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SchemaFileName), SectionsSchema);
+            File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SettingsFileName), """{"sections":{"desk":[]}}""");
+            using var store = new PluginConfigurationStore(_temporaryDirectory.Path, _temporaryDirectory.Path);
+            var loaded = store.Load("example");
+            Assert.Contains("sections", Assert.Single(loaded.Notices), StringComparison.Ordinal);
+            Assert.Empty(loaded.Values!["sections"].EnumerateObject());
+        }
+
+        [Fact]
+        public async Task SaveAsync_PreservesSections_WhenIndentationWouldExceedFieldLimit()
+        {
+            var package = Directory.CreateDirectory(Path.Combine(_temporaryDirectory.Path, "example"));
+            File.WriteAllText(Path.Combine(package.FullName, PluginConfigurationStore.SchemaFileName), SectionsSchema);
+            using var store = new PluginConfigurationStore(_temporaryDirectory.Path, _temporaryDirectory.Path);
+            var schema = store.Load("example").Schema!;
+            var rows = Enumerable.Range(0, 64).Select(i => new { id = $"s{i}", start = i, count = 1 });
+            var map = JsonSerializer.SerializeToElement(new { first = rows, second = rows, third = rows });
+            Assert.InRange(map.GetRawText().Length, 6500, 8192);
+            var values = new Dictionary<string, JsonElement> { ["sections"] = map };
+            Assert.Null(await store.SaveAsync("example", schema, values, TestContext.Current.CancellationToken));
+
+            var loaded = store.Load("example");
+            Assert.Empty(loaded.Notices);
+            Assert.True(JsonElement.DeepEquals(map, loaded.Values!["sections"]));
+        }
+
         [Fact]
         public void Load_RejectsInvalidControlsAndReferences_WhenSchemaIsExtended()
         {
@@ -47,6 +121,7 @@ namespace FocusRgb.App.Tests
             Reject(text, string.Join(",", Enumerable.Repeat("""{"type":"divider"}""", 128)) + "," + reference);
             Reject(text, $$"""{"type":"section","visibleWhen":{"field":"a","equals":"bad"},"title":"A","items":[{{reference}}]}""");
             Reject(text + ""","format":"color" """);
+            Reject(text + ""","format":"led-sections" """);
             Reject(text + ""","format":"loopback-url" """);
             Reject(text + ""","options":[{"value":"bad"},{"value":"bad"}]""");
             Reject(text + ""","options":[{"value":1}]""");
