@@ -78,6 +78,32 @@ namespace FocusRgb.Core.Tests
         }
 
         [Fact]
+        public async Task Recovery_ReplaysOnlyCurrentIntent_WhenRestartIsIntentional()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var gateway = new FakeGateway("fake-output", "other");
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault());
+            var settings = Settings(("default", "fake-output", "provider-managed", null),
+                ("movie", "fake-output", "provider-managed", null));
+            await coordinator.ApplyAsync(settings, State("default"), SelectionReason.Manual(), token);
+            foreach (var id in new[] { "fake-output", "other" })
+            {
+                await coordinator.ReportAvailabilityAsync(id, false, token);
+                await coordinator.ReportAvailabilityAsync(id, true, token);
+            }
+            await coordinator.ApplyAsync(settings, State("movie"), SelectionReason.Manual(), token);
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                coordinator.ReportIntentionalStartAsync("fake-output", cancelled.Token));
+            Assert.Equal(2, coordinator.CurrentStatus!.Notifications.Count);
+            Assert.Single(gateway.Applied);
+            await coordinator.ReportIntentionalStartAsync("fake-output", token);
+            Assert.Equal("other", Assert.Single(coordinator.CurrentStatus!.Notifications).PluginId);
+            Assert.Equal("movie", gateway.Applied.Last().Profile);
+        }
+
+        [Fact]
         public async Task Recovery_CoalescesAndWaitsForAccept_ThenUsesCurrentIntent()
         {
             var gateway = new FakeGateway();

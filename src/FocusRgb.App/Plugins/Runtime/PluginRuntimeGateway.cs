@@ -41,13 +41,13 @@ namespace FocusRgb.App.Plugins.Runtime
             Attach(entries);
         }
 
-        public void Attach(IEnumerable<PluginRuntimeEntry> entries)
+        public void Attach(IEnumerable<PluginRuntimeEntry> entries, bool intentional = false)
         {
             ArgumentNullException.ThrowIfNull(entries);
             foreach (var entry in entries)
             {
                 _entries[entry.PluginId] = entry;
-                _drivers.Attach(entry);
+                _drivers.Attach(entry, intentional);
                 if (entry.Client is not null)
                     entry.Client.StatusChanged += (_, _) => _ = RefreshAvailabilityAsync(entry);
             }
@@ -144,26 +144,31 @@ namespace FocusRgb.App.Plugins.Runtime
         private static PluginGatewayResult<T> Missing<T>(string pluginId) =>
             new("plugin-absent", $"Plugin '{pluginId}' is not running.");
 
+        internal void ReportAvailability(PluginProcessClient client, PluginAvailabilityChangedEventArgs change)
+        {
+            if (_entries.GetValueOrDefault(change.PluginId)?.Client != client) { return; }
+            if (!change.IsAvailable) { _drivers.Block(change.PluginId, client); }
+            AvailabilityChanged?.Invoke(this, change);
+        }
+
         private async Task RefreshAvailabilityAsync(PluginRuntimeEntry entry)
         {
             if (!_entries.TryGetValue(entry.PluginId, out var current) || !ReferenceEquals(current, entry)) return;
             try
             {
-                if (entry.Client!.Health is "exited" or "unhealthy" &&
-                    entry.Handshake!.Capabilities.Any(item => item.Id == "driver.devices"))
+                if (entry.Client!.Health is "exited" or "unhealthy")
                 {
-                    AvailabilityChanged?.Invoke(this, new(entry.PluginId, false,
-                        entry.Client.Health == "exited" ? "plugin-exited" : "timeout", "The driver stopped responding."));
+                    ReportAvailability(entry.Client, new(entry.PluginId, false,
+                        entry.Client.Health == "exited" ? "plugin-exited" : "timeout", "The plugin stopped responding."));
                     return;
                 }
                 var status = await entry.Client.GetStatusAsync().ConfigureAwait(false);
-                if (_entries.GetValueOrDefault(entry.PluginId) != entry) { return; }
                 if (status.IsSuccess)
                 {
                     var value = status.Value!;
                     var available = entry.Client.Health == "healthy"
                         && value.Availability is "available" or "degraded";
-                    AvailabilityChanged?.Invoke(this, new PluginAvailabilityChangedEventArgs(
+                    ReportAvailability(entry.Client, new(
                         entry.PluginId,
                         available,
                         available ? null : entry.Client.Health == "unhealthy"
@@ -175,13 +180,13 @@ namespace FocusRgb.App.Plugins.Runtime
                 }
                 else if (status.ErrorCode is "plugin-absent" or "plugin-exited")
                 {
-                    AvailabilityChanged?.Invoke(this, new PluginAvailabilityChangedEventArgs(
+                    ReportAvailability(entry.Client, new(
                         entry.PluginId, false, status.ErrorCode, status.ErrorMessage));
                 }
             }
             catch (Exception exception) when (exception is IOException or ObjectDisposedException)
             {
-                AvailabilityChanged?.Invoke(this, new PluginAvailabilityChangedEventArgs(
+                ReportAvailability(entry.Client!, new(
                     entry.PluginId, false, "plugin-exited", exception.Message));
             }
         }

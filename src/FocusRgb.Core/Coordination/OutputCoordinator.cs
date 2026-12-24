@@ -184,12 +184,25 @@ namespace FocusRgb.Core.Coordination
             CancellationToken cancellationToken = default) =>
             ReportAvailabilityAsync(pluginId, available, null, null, cancellationToken);
 
-        public async Task<SelectionRuntimeStatus?> ReportAvailabilityAsync(
+        public Task<SelectionRuntimeStatus?> ReportAvailabilityAsync(
             string pluginId,
             bool available,
             string? reasonCode,
             string? message,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            ReportAvailabilityAsync(pluginId, available, reasonCode, message, false, cancellationToken);
+
+        public Task<SelectionRuntimeStatus?> ReportIntentionalStartAsync(
+            string pluginId, CancellationToken cancellationToken = default) =>
+            ReportAvailabilityAsync(pluginId, true, null, null, true, cancellationToken);
+
+        private async Task<SelectionRuntimeStatus?> ReportAvailabilityAsync(
+            string pluginId,
+            bool available,
+            string? reasonCode,
+            string? message,
+            bool intentional,
+            CancellationToken cancellationToken)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
             ObjectDisposedException.ThrowIf(IsDisposed, this);
@@ -203,13 +216,35 @@ namespace FocusRgb.Core.Coordination
                         reasonCode ?? "provider-not-running",
                         message ?? "The plugin is unavailable.");
                     _recoveryBlockedPlugins.Remove(pluginId);
-                    _notifications.Remove(NotificationId(pluginId));
+                    if (_notifications.Remove(NotificationId(pluginId)))
+                    {
+                        CurrentStatus = CopyWithNotifications(CurrentStatus);
+                    }
                     var ownedBindingLost = _ownedBinding?.PluginId == pluginId;
                     if (ownedBindingLost && reasonCode is "plugin-exited" or "plugin-absent") _ownedBinding = null;
                     if (ownedBindingLost && _settings is not null && _state is not null && _reason is not null)
                     {
                         CurrentStatus = await ApplyCoreAsync(
                             _settings, _state, _reason, false, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                else if (intentional)
+                {
+                    _unavailablePlugins.Remove(pluginId);
+                    _recoveryBlockedPlugins.Remove(pluginId);
+                    _notifications.Remove(NotificationId(pluginId));
+                    if (_settings?.Application?.LightingSource == "external" && _state is not null && _reason is not null
+                        && CurrentStatus is { } current && _settings.Profiles!.Any(profile =>
+                            (profile.Id == current.Desired.ProfileId || current.Effective.Skipped.Any(item => item.ProfileId == profile.Id))
+                            && profile.Bindings?.FirstOrDefault() is { RenderingAuthority: "provider" } binding
+                            && binding.Plugin == pluginId))
+                    {
+                        CurrentStatus = await ApplyCoreAsync(
+                            _settings, _state, _reason, false, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        CurrentStatus = CopyWithNotifications(CurrentStatus);
                     }
                 }
                 else if (_unavailablePlugins.Remove(pluginId))

@@ -144,9 +144,9 @@ namespace FocusRgb.App.Hosting
         {
             if (app.ShutdownApproved
                 || Runtime is not { } runtime
+                || runtime.Entries.FirstOrDefault(entry => entry.PluginId == pluginId) is not { IsRunning: false } previous
                 || _pluginPackageChanges.ContainsKey(pluginId)
                 || !_pluginRestartsPending.TryAdd(pluginId, 0)) return;
-            var previous = runtime.Entries.FirstOrDefault(entry => entry.PluginId == pluginId);
             var retry = false;
             var attempt = 0;
             try
@@ -160,7 +160,7 @@ namespace FocusRgb.App.Hosting
                 await Task.Delay(attempt switch { 1 => 1000, 2 => 5000, _ => 30000 });
                 if (app.ShutdownApproved || !ReferenceEquals(Runtime, runtime)
                     || _pluginPackageChanges.ContainsKey(pluginId)
-                    || previous is null || !runtime.Entries.Contains(previous)) { return; }
+                    || !runtime.Entries.Contains(previous)) { return; }
                 var entry = await runtime.RestartAsync(packagesDirectory, pluginId);
                 if (app.ShutdownApproved || !ReferenceEquals(Runtime, runtime)
                     || _pluginPackageChanges.ContainsKey(pluginId) || !runtime.Entries.Contains(entry)) { return; }
@@ -366,7 +366,7 @@ namespace FocusRgb.App.Hosting
                 {
                     var error = await _viewModel.Plugin.SetPluginEnabledAsync(pluginId, true, cancellationToken);
                     if (error is not null) return PluginManagementResult.Fail(error);
-                    var started = await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
+                    var started = await StartManagedPluginAsync(runtime, pluginId, cancellationToken, intentional: true);
                     return started.IsRunning
                         ? PluginManagementResult.Ok($"Enabled and started {pluginId}.")
                         : PluginManagementResult.Fail(started.ErrorMessage ?? $"Enabled {pluginId}, but it did not start.");
@@ -400,11 +400,11 @@ namespace FocusRgb.App.Hosting
                 return PluginManagementResult.Fail("Plugin configuration is not ready.");
             if (!_pluginPackageChanges.TryAdd(pluginId, 0))
                 return PluginManagementResult.Fail($"Plugin '{pluginId}' already has an action in progress.");
-            var wasRunning = runtime.Entries.Any(entry => entry.PluginId == pluginId && entry.IsRunning);
+            var wasEnabled = _viewModel?.EnabledPluginIds.Contains(pluginId) == true;
             var stopped = false;
             try
             {
-                if (wasRunning)
+                if (wasEnabled)
                 {
                     await StopManagedPluginAsync(runtime, pluginId, cancellationToken);
                     stopped = true;
@@ -413,17 +413,17 @@ namespace FocusRgb.App.Hosting
                     pluginId, schema, values, cancellationToken);
                 if (error is not null)
                 {
-                    if (wasRunning) await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
+                    if (wasEnabled) await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
                     return PluginManagementResult.Fail(error);
                 }
-                if (!wasRunning) return PluginManagementResult.Ok($"Saved settings for {pluginId}.");
-                var restarted = await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
+                if (!wasEnabled) return PluginManagementResult.Ok($"Saved settings for {pluginId}.");
+                var restarted = await StartManagedPluginAsync(runtime, pluginId, cancellationToken, intentional: true);
                 return restarted.IsRunning
                     ? PluginManagementResult.Ok($"Saved settings and restarted {pluginId}.")
                     : PluginManagementResult.Fail(
                         $"Saved settings, but {pluginId} did not restart: {restarted.ErrorMessage}");
             }
-            catch (OperationCanceledException) when (stopped)
+            catch (OperationCanceledException) when (stopped && !runtime.Entries.Any(entry => entry.PluginId == pluginId))
             {
                 await StartManagedPluginAsync(runtime, pluginId, CancellationToken.None);
                 throw;
@@ -513,7 +513,10 @@ namespace FocusRgb.App.Hosting
                 var saveError = await _viewModel.Plugin.SetPluginEnabledAsync(pluginId, enable, cancellationToken);
                 var shouldRun = _viewModel.EnabledPluginIds.Contains(pluginId, StringComparer.Ordinal);
                 PluginRuntimeEntry? started = null;
-                if (shouldRun) started = await StartManagedPluginAsync(runtime, pluginId, cancellationToken);
+                if (shouldRun)
+                {
+                    started = await StartManagedPluginAsync(runtime, pluginId, cancellationToken, intentional: saveError is null);
+                }
                 if (saveError is not null)
                     return PluginManagementResult.Fail($"Installed {pluginId}, but settings could not be saved: {saveError}");
                 if (started is not null && !started.IsRunning)
@@ -554,19 +557,31 @@ namespace FocusRgb.App.Hosting
         private async Task<PluginRuntimeEntry> StartManagedPluginAsync(
             PluginRuntime runtime,
             string pluginId,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool intentional = false)
         {
             var entry = await runtime.StartPluginAsync(_packagesDirectory!, pluginId, cancellationToken);
             ConfigurePluginLogging([entry]);
-            _pluginGateway?.Attach([entry]);
+            // Once the start commits, finish both output transitions even if the caller stops waiting.
+            intentional = intentional && entry.IsRunning && !cancellationToken.IsCancellationRequested;
+            if (intentional)
+            {
+                _pluginRestartAttempts.TryRemove(pluginId, out _);
+                _pluginRestartLimits.TryRemove(pluginId, out _);
+            }
+            _pluginGateway?.Attach([entry], intentional);
             if (entry.IsRunning && Output is not null)
-                await Output.ReportAvailabilityAsync(pluginId, true, cancellationToken: cancellationToken);
+            {
+                if (intentional) { await Output.ReportIntentionalStartAsync(pluginId, CancellationToken.None); }
+                else { await Output.ReportAvailabilityAsync(pluginId, true, CancellationToken.None); }
+            }
             if (_viewModel is not null && _pluginGateway is not null)
                 await RefreshManagedGameCatalogAsync(
                     _viewModel,
                     pluginId,
                     token => _pluginGateway.ListGameCatalogAsync(pluginId, token),
-                    cancellationToken);
+                    CancellationToken.None);
+            if (!intentional) { cancellationToken.ThrowIfCancellationRequested(); }
             return entry;
         }
 

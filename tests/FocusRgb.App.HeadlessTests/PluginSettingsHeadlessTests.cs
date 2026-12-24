@@ -42,6 +42,27 @@ namespace FocusRgb.App.HeadlessTests
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
         [AvaloniaFact]
+        public void Configure_PreservesDraft_WhenDiscoveryFinishesWhileEditing()
+        {
+            var window = SectionsWindow("""{"saved":[{"id":"desk","start":0,"count":20}]}""");
+            window.Show();
+            try
+            {
+                var selector = Assert.Single(window.GetLogicalDescendants().OfType<ComboBox>());
+                var name = Assert.Single(window.GetLogicalDescendants().OfType<TextBox>(),
+                    box => AutomationProperties.GetName(box) == "Section Name");
+                name.Text = "draft";
+                window.UpdateDevices([new DriverDevice("strip", "device", "Strip", true, [])]);
+                Assert.Equal(["saved (offline)", "Strip (strip)", "Add manually"],
+                    selector.Items.Select(item => item!.ToString()));
+                window.UpdateDevices([new DriverDevice("saved", "device", "Desk", true, [])]);
+                Assert.Equal("Desk (saved)", selector.SelectedItem!.ToString());
+                Assert.Equal("draft", window.CollectValues()!["sections"].GetProperty("saved")[0].GetProperty("id").GetString());
+            }
+            finally { window.Close(); }
+        }
+
+        [AvaloniaFact]
         public void Configure_LeavesClearanceAroundFields_WhenSettingsOpen()
         {
             var window = SectionsWindow("{}");
@@ -227,6 +248,8 @@ namespace FocusRgb.App.HeadlessTests
                 Assert.False(input.IsEffectivelyVisible);
                 Assert.False(add.IsEffectivelyVisible);
                 Assert.Equal("Add manually", selector.Items[1]);
+                Assert.Equal("new (offline)", selector.SelectedItem!.ToString());
+                window.UpdateDevices([new DriverDevice("strip", "device", "Strip", true, [])]);
                 Assert.Equal("new (offline)", selector.SelectedItem!.ToString());
                 Assert.Empty(window.CollectValues()!["sections"].EnumerateObject());
                 Click(window, "Add section");

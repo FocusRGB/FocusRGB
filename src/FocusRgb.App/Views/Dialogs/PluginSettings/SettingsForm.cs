@@ -16,6 +16,15 @@ namespace FocusRgb.App.Views.Dialogs.PluginSettings
         private static JsonSerializerOptions IndentedJson { get; } = new() { WriteIndented = true };
         private readonly Dictionary<string, Control> _editors = new(StringComparer.Ordinal);
         private readonly List<DevicePreview> _previews = [];
+        internal void UpdateDevices(IReadOnlyList<DriverDevice> devices)
+        {
+            _devices = devices;
+            foreach (var editor in _editors.Values.OfType<LedSectionsEditor>())
+            {
+                editor.UpdateDevices(devices);
+            }
+        }
+
         internal IReadOnlyDictionary<string, JsonElement>? CollectValues()
         {
             var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);

@@ -133,8 +133,15 @@ namespace FocusRgb.App.Views.Pages
                     ViewModel.ReportPluginAction(loaded.Error ?? "The plugin settings could not be loaded.", item.Plugin.IsDriver);
                     return;
                 }
+                var devices = ViewModel.Device;
                 var window = new PluginSettingsWindow(
-                    item.Plugin, loaded.Schema!, loaded.Values!, loaded.Notices, loaded.DefaultValues, item.Devices);
+                    item.Plugin, loaded.Schema!, loaded.Values!, loaded.Notices, loaded.DefaultValues, devices.GetDevices(item.Id));
+                if (item.Plugin.IsDriver)
+                {
+                    void RefreshDevices() => window.UpdateDevices(devices.GetDevices(item.Id));
+                    devices.InventoryChanged += RefreshDevices;
+                    window.Closed += (_, _) => devices.InventoryChanged -= RefreshDevices;
+                }
                 var values = await window.ShowDialog<IReadOnlyDictionary<string, System.Text.Json.JsonElement>?>(Shell);
                 if (values is null) return;
                 var result = await app.SavePluginConfigurationAsync(item.Id, loaded.Schema!, values);

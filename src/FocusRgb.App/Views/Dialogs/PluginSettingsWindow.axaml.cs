@@ -49,6 +49,8 @@ namespace FocusRgb.App.Views.Dialogs
             this.FindControl<TextBlock>("StatusText")!.Text = string.Join(Environment.NewLine, notices ?? []);
         }
 
+        internal void UpdateDevices(IReadOnlyList<DriverDevice> devices) => _form?.UpdateDevices(devices);
+
         internal IReadOnlyDictionary<string, JsonElement>? CollectValues() => _form?.CollectValues();
 
         private async Task<IReadOnlyList<string>> PickLocalFoldersAsync(bool multiple)
