@@ -48,12 +48,16 @@ namespace FocusRgb.App.ViewModels.Items
         }
 
         public IReadOnlyList<DriverDevice> Devices { get; init; } = [];
+        public IReadOnlyList<DeviceBrightnessViewModel> DeviceLevels { get; init; } = [];
+        public bool HasNoDevices => Devices.Count == 0;
         public bool NeedsRecovery { get; init; }
         public string DeviceSummary => Devices.Count == 0
             ? Plugin.IsRunning ? "No devices reported." : "Driver offline."
-            : string.Join(Environment.NewLine, Devices.Select(device =>
-                $"{device.DisplayName} ({(device.Online ? "Online" : "Offline")})  " +
-                string.Join(", ", device.Zones.Select(zone => $"{zone.ZoneId} ({zone.LedCount} {(zone.LedCount == 1 ? "LED" : "LEDs")})"))));
+            : string.Join(Environment.NewLine, Devices.Select(Describe));
+
+        internal static string Describe(DriverDevice device) =>
+            $"{device.DisplayName} ({(device.Online ? "Online" : "Offline")})  " +
+            string.Join(", ", device.Zones.Select(zone => $"{zone.ZoneId} ({zone.LedCount} {(zone.LedCount == 1 ? "LED" : "LEDs")})"));
 
         public InstalledPluginInfo Plugin { get; }
         public string Id => Plugin.Id;

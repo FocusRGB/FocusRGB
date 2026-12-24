@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using FocusRgb.App.Diagnostics;
+using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Protocol;
 
@@ -22,6 +23,7 @@ namespace FocusRgb.App.Plugins.Runtime
         public bool HasDrivers => _drivers.HasDrivers;
         public DriverDevice[]? GetDevices(string pluginId) => _drivers.Inventory(pluginId);
         public void Publish(IReadOnlyList<NativeFrame> frames) => _drivers.Publish(frames);
+        public void SetBrightness(BrightnessSettings brightness) => _drivers.SetBrightness(brightness);
         public Task<bool> ReleaseAsync() => _drivers.ReleaseAllAsync();
         public void Approve(string pluginId) => _drivers.Approve(pluginId);
 

@@ -73,6 +73,22 @@ namespace FocusRgb.Core.Configuration
                 {
                     Error("application.lightingFrameRate", "must be 15, 30 or 60");
                 }
+                if (document.Application.Brightness is not { Devices: { } deviceLevels } brightness)
+                {
+                    Error("application.brightness", "required object with a devices object");
+                }
+                else
+                {
+                    if (brightness.Global is < 0 or > BrightnessSettings.Maximum)
+                    {
+                        Error("application.brightness.global", "must be 0 to 100");
+                    }
+                    if (deviceLevels.Any(item => string.IsNullOrWhiteSpace(item.Key)
+                        || item.Value is < 0 or > BrightnessSettings.Maximum))
+                    {
+                        Error("application.brightness.devices", "must map device IDs to 0 to 100");
+                    }
+                }
                 Choice(document.Application.LightingSource, "application.lightingSource", "external", "built-in");
                 Choice(
                     document.Application.CloseButtonBehavior,

@@ -44,6 +44,37 @@ namespace FocusRgb.Core.Tests
         }
 
         [Fact]
+        public async Task ApplySettingsAsync_KeepsOutputRunning_WhenOnlyBrightnessChanges()
+        {
+            var token = TestContext.Current.CancellationToken;
+            var settings = TestSupport.ExternalSettings.Create();
+            var state = State("manual", "default", "default");
+            var gateway = new FakeGateway();
+            using var coordinator = new OutputCoordinator(gateway, NativeSetupJson.CreateDefault());
+            await coordinator.ApplyAsync(settings, state, SelectionReason.Manual(), token);
+            var service = new ApplicationStateService(settings, state, SelectionReason.Manual(), new RecordingStore(), coordinator);
+            Assert.Equal(1, gateway.ApplyCalls);
+
+            var dimmed = WithApplication(service.Current.Settings, service.Current.Settings.Application!
+                .WithBrightness(new BrightnessSettings().WithGlobal(75)));
+            Assert.True((await service.ApplySettingsAsync(dimmed, service.Current.SettingsRevision, "ui", token)).IsSuccess);
+            Assert.Equal(75, service.Current.Settings.Application!.Brightness!.Global);
+            Assert.Equal(75, gateway.Brightness!.Global);
+            Assert.Equal(1, gateway.ApplyCalls);
+
+            Assert.True((await service.ApplySettingsAsync(
+                WithTheme(service.Current.Settings, "dark"), service.Current.SettingsRevision, "ui", token)).IsSuccess);
+            Assert.Equal(2, gateway.ApplyCalls);
+        }
+
+        private static SettingsDocument WithApplication(SettingsDocument settings, ApplicationSettings application) => new()
+        {
+            SchemaVersion = settings.SchemaVersion, Application = application, Plugins = settings.Plugins,
+            Selection = settings.Selection, Profiles = settings.Profiles,
+            ApplicationGroups = settings.ApplicationGroups, Rules = settings.Rules
+        };
+
+        [Fact]
         public async Task ApplySettingsAsync_PublishesAnIndependentRevisionedSnapshot()
         {
             var store = new RecordingStore();
@@ -509,8 +540,16 @@ namespace FocusRgb.Core.Tests
             Message = "disk unavailable"
         });
 
-        private sealed class FakeGateway : IPluginOutputGateway
+        private sealed class FakeGateway : IPluginOutputGateway, INativeOutput
         {
+            public int ApplyCalls { get; private set; }
+            public BrightnessSettings? Brightness { get; private set; }
+            public bool HasDrivers => false;
+            public void Publish(IReadOnlyList<NativeFrame> frames) { }
+            public void SetBrightness(BrightnessSettings brightness) => Brightness = brightness;
+            public Task<bool> ReleaseAsync() => Task.FromResult(true);
+            public void Approve(string pluginId) { }
+
             public IReadOnlyList<PluginCapability>? GetCapabilities(string pluginId) =>
             [
                 new PluginCapability { Id = "provider.effect.catalog", Support = "supported" },
@@ -539,8 +578,11 @@ namespace FocusRgb.Core.Tests
             public Task<PluginGatewayResult<BindingApplyResult>> ApplyBindingAsync(
                 string pluginId,
                 BindingApplyParameters parameters,
-                CancellationToken cancellationToken = default) => Task.FromResult(
-                    new PluginGatewayResult<BindingApplyResult>(new BindingApplyResult { Outcome = "applied" }));
+                CancellationToken cancellationToken = default)
+            {
+                ApplyCalls++;
+                return Task.FromResult(new PluginGatewayResult<BindingApplyResult>(new BindingApplyResult { Outcome = "applied" }));
+            }
 
             public Task<PluginGatewayResult<BindingReleaseResult>> ReleaseBindingAsync(
                 string pluginId,

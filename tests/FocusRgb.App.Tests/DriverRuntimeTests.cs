@@ -140,6 +140,21 @@ namespace FocusRgb.App.Tests
             _gateway.Publish([new(new("default", [Sample(Physical), Sample(Second), Sample("fake:a"), Sample("fake:b")]), null)]);
         }
 
+        [Fact]
+        public async Task Publish_ScalesOnlyTheChosenDevice_WhenBrightnessChangesLive()
+        {
+            await using var first = await StartAsync("a");
+            await using var other = await StartAsync("b", "--physical-id", Second);
+            await WaitAsync(() => _gateway.GetDevices("a") is not null && _gateway.GetDevices("b") is not null);
+            Publish(200);
+            await WaitAsync(() => _logs.Contains("a frame 1 strip C80203") && _logs.Contains("b frame 1 strip C80203"));
+            // 75% x 50% = 37.5% for the first device, 75% for the other.
+            _gateway.SetBrightness(new BrightnessSettings().WithGlobal(75).WithDevice(Physical, 50));
+            Publish(200);
+            await WaitAsync(() => _logs.Contains("a frame 2 strip 4B0101") && _logs.Contains("b frame 2 strip 960202"));
+            Assert.DoesNotContain("a release", _logs);
+        }
+
         [Theory]
         [InlineData("built-in")]
         [InlineData("application")]

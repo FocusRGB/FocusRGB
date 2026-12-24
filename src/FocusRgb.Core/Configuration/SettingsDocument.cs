@@ -49,11 +49,56 @@ namespace FocusRgb.Core.Configuration
             return copy;
         }
 
+        private BrightnessSettings? _brightness = new();
+        public BrightnessSettings? Brightness { get => _brightness; init => _brightness = value; }
+
+        public ApplicationSettings WithBrightness(BrightnessSettings? brightness)
+        {
+            var copy = (ApplicationSettings)MemberwiseClone();
+            copy._brightness = brightness;
+            return copy;
+        }
+
         public bool? DebuggingMode { get; init; } = false;
         public bool? ShowProfileChangePopup { get; init; } = true;
         public NotificationSettings? Notification { get; init; } = new();
         public bool? IncludeBetaPlugins { get; init; }
         public string? SwitchingSpeed { get; init; } = "normal";
+    }
+
+    /// <summary>Output levels in percent. A device's level is a share of the global level.</summary>
+    public sealed class BrightnessSettings : ExtensibleConfiguration
+    {
+        public const int Maximum = 100;
+        private const int FullLevel = Maximum * Maximum;
+
+        public int Global { get; init; } = Maximum;
+
+        /// <summary>Levels by physical device ID. A device that is not listed uses the full global level.</summary>
+        public Dictionary<string, int>? Devices { get; init; } = [];
+
+        public int ForDevice(string physicalId) => Devices?.TryGetValue(physicalId, out var level) == true ? level : Maximum;
+
+        public BrightnessSettings WithGlobal(int level) =>
+            new() { Global = level, Devices = Devices, AdditionalProperties = AdditionalProperties };
+
+        public BrightnessSettings WithDevice(string physicalId, int level)
+        {
+            var devices = new Dictionary<string, int>(Devices ?? [], StringComparer.Ordinal) { [physicalId] = level };
+            if (level == Maximum) { devices.Remove(physicalId); }
+            return new() { Global = Global, Devices = devices, AdditionalProperties = AdditionalProperties };
+        }
+
+        /// <summary>Scales color bytes in place by global x device, rounding once.</summary>
+        public void Scale(string physicalId, Span<byte> rgb)
+        {
+            var level = Global * ForDevice(physicalId);
+            if (level == FullLevel) { return; }
+            foreach (ref var value in rgb)
+            {
+                value = (byte)((value * level + FullLevel / 2) / FullLevel);
+            }
+        }
     }
 
     public sealed class NotificationSettings : ExtensibleConfiguration

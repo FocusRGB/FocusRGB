@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using FocusRgb.Core.Configuration;
 using FocusRgb.Core.Coordination;
 using FocusRgb.Core.Protocol;
 
@@ -14,7 +15,11 @@ namespace FocusRgb.App.Plugins.Runtime
         private readonly HashSet<string> _conflicts = [];
         private readonly HashSet<string> _seen = [];
 
+        private volatile BrightnessSettings _brightness = new();
+
         public event EventHandler? InventoryChanged;
+
+        public void SetBrightness(BrightnessSettings brightness) => _brightness = brightness;
 
         public bool HasDrivers
         {
@@ -242,7 +247,7 @@ namespace FocusRgb.App.Plugins.Runtime
                     session.Pending = null;
                     inventory = session.Devices;
                 }
-                var targets = Build(session.Id, inventory, frames);
+                var targets = Build(session.Id, inventory, frames, _brightness);
                 string[] retired;
                 lock (_gate)
                 {
@@ -324,7 +329,8 @@ namespace FocusRgb.App.Plugins.Runtime
 
         private sealed record Target(DriverDevice Device, DriverFrameDevice Pixels);
 
-        private static List<Target> Build(string id, DriverDevice[] inventory, IReadOnlyList<NativeFrame> frames)
+        private static List<Target> Build(string id, DriverDevice[] inventory, IReadOnlyList<NativeFrame> frames,
+            BrightnessSettings brightness)
         {
             var targets = new List<Target>();
             foreach (var device in inventory.Where(item => item.Online))
@@ -353,6 +359,7 @@ namespace FocusRgb.App.Plugins.Runtime
                             rgb[i * 3 + 1] = color.G;
                             rgb[i * 3 + 2] = color.B;
                         }
+                        brightness.Scale(device.PhysicalId, rgb);
                         zones.Add(new(zone.ZoneId, rgb));
                     }
                 }

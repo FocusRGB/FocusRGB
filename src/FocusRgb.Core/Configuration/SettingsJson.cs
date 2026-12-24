@@ -94,6 +94,7 @@ namespace FocusRgb.Core.Configuration
         private static ApplicationSettings? MigrateApplication(ApplicationSettings? application, int schemaVersion) => application is null ? null : new()
         {
             TestDevicesEnabled = application.TestDevicesEnabled,
+            Brightness = application.Brightness,
             LightingFrameRate = application.LightingFrameRate,
             LightingSource = application.LightingSource,
             CloseButtonBehavior = application.CloseButtonBehavior,
