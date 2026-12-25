@@ -109,23 +109,33 @@ namespace FocusRgb.App.Tests
         {
             await using var driver = await StartAsync("a");
             await WaitAsync(() => _gateway.GetDevices("a") is not null);
+            // Shared maximum-length names keep the snapshot above 768,000 bytes with fewer drivers.
+            var name = new string('D', 128);
+            InstalledPluginInfo[] inventory = [Installed("a"),
+                .. Enumerable.Range(0, 4000).Select(i => Installed($"disabled-driver-{i}", false, name))];
+
             var started = await PluginProcessClient.StartAsync(new PluginLaunchSpec
             {
                 FileName = "dotnet", Arguments = [RepositoryPaths.FakePlugin, "--preview-delay-ms", "1200"]
             }, new PluginManifest { Id = "fake-output", ContractVersion = ContractVersion.Current, Roles = ["output"] }, Token);
             await using var preview = started.Client!;
             preview.LogReceived += (_, line) => _logs.Enqueue("viewer " + line);
+
+            // Complete a cold frame round trip before the viewer starts its timed stall.
+            Publish(7);
+            await WaitAsync(() => _logs.Contains("a frame 1 strip 070203"));
+            Assert.True(await _gateway.ReleaseAsync());
+
             _gateway.Attach([PluginRuntimeEntry.Ok("fake-output", preview, started.Handshake!)]);
             await WaitAsync(() => Received("inventory 1 0"));
-            _gateway.UpdateInstalledPlugins([Installed("a"),
-                .. Enumerable.Range(0, 10000).Select(i => Installed($"disabled-driver-{i}", false))]);
+            _gateway.UpdateInstalledPlugins(inventory);
             Publish();
-            await WaitAsync(() => _logs.Contains("a frame 1 strip 010203"));
+            await WaitAsync(() => _logs.Contains("a frame 2 strip 010203"));
             Publish(9);
-            await WaitAsync(() => _logs.Contains("a frame 2 strip 090203"));
-            Assert.False(Received("inventory 2 10001"));
+            await WaitAsync(() => _logs.Contains("a frame 3 strip 090203"));
+            Assert.DoesNotContain("viewer inventory 2 4001", _logs);
             await WaitAsync(() => Received("\"rgb\":\"CQID\""));
-            Assert.True(Received("inventory 2 10001"));
+            Assert.Contains("viewer inventory 2 4001", _logs);
             Assert.False(Received("\"rgb\":\"AQID\""));
         }
 
