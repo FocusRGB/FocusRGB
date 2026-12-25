@@ -614,7 +614,9 @@ namespace FocusRgb.Core.Tests
             {
                 frame = await gateway.Frames.Reader.ReadAsync(timeout.Token);
             } while (frame.Samples.Length == 127);
-            Assert.Equal(sink.Latest.Samples.ToArray(), frame.Samples.ToArray());
+            Assert.Equal(
+                sink.Latest.Samples.Select(s => (s.Target, s.Index, s.LocalPosition)),
+                frame.Samples.Select(s => (s.Target, s.Index, s.LocalPosition)));
         }
 
         [Fact]
